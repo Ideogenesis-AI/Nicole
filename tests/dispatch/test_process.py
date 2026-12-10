@@ -30,14 +30,34 @@ from typing import Optional
 
 import pytest
 
+from nicole import config
 from nicole.config import ENGINE_ENV_VAR, ENGINE_MODULES, PYTHON_ENGINE, RUST_ENGINE
 
 # Prelude that hides the compiled extension from the child interpreter, so the
 # outcome does not depend on whether the extension happens to be installed.
 HIDE_RUST_ENGINE = f"import sys; sys.modules[{ENGINE_MODULES[RUST_ENGINE]!r}] = None\n"
 
+# Prelude that swaps the compiled extension for a stand-in built against a
+# torch that is never installed, so the torch guard has something to refuse.
+FAKE_STALE_ENGINE = (
+    "import sys, types\n"
+    "from importlib.machinery import ModuleSpec\n"
+    f"name = {ENGINE_MODULES[RUST_ENGINE]!r}\n"
+    "stale = types.ModuleType(name)\n"
+    "stale.__spec__ = ModuleSpec(name, loader=None)\n"
+    "stale.TORCH_VERSION = '0.0.0'\n"
+    "sys.modules[name] = stale\n"
+)
+
 # Reports the active engine on standard output.
 PRINT_ENGINE = "import nicole; print(nicole.get_engine())\n"
+
+# The tests of a working Rust engine need the real extension, built against
+# the installed torch.
+needs_rust_engine = pytest.mark.skipif(
+    config.rust_engine_problem() is not None,
+    reason=f"the Rust engine is unavailable: {config.rust_engine_problem()}",
+)
 
 
 def run_python(code: str, engine: Optional[str]) -> subprocess.CompletedProcess:
@@ -187,3 +207,64 @@ def test_submodule_import_alone_triggers_selection():
 
     assert process.returncode == 0, process.stderr
     assert process.stdout.strip() == f"{PYTHON_ENGINE} True"
+
+
+# Torch guard
+
+
+def test_explicit_rust_built_against_another_torch_fails_to_import():
+    """`NICOLE_ENGINE=rust` with a stale extension is an import error naming both versions."""
+    process = run_python(FAKE_STALE_ENGINE + PRINT_ENGINE, RUST_ENGINE)
+
+    assert process.returncode != 0
+    assert process.stdout == ""
+    assert "EngineUnavailableError" in process.stderr
+    assert "built against torch 0.0.0" in process.stderr
+
+
+# Rust engine
+
+
+@needs_rust_engine
+def test_explicit_rust_selects_the_engine():
+    """`NICOLE_ENGINE=rust` activates the compiled engine, silently."""
+    process = run_python(PRINT_ENGINE, RUST_ENGINE)
+
+    assert process.returncode == 0, process.stderr
+    assert process.stdout.strip() == RUST_ENGINE
+    assert "RuntimeWarning" not in process.stderr
+
+
+@needs_rust_engine
+def test_explicit_rust_never_loads_the_prototype():
+    """Selecting the Rust engine leaves the prototype unimported."""
+    code = f"import sys, nicole\nprint({ENGINE_MODULES[PYTHON_ENGINE]!r} in sys.modules)\n"
+    process = run_python(code, RUST_ENGINE)
+
+    assert process.returncode == 0, process.stderr
+    assert process.stdout.strip() == "False"
+
+
+@needs_rust_engine
+def test_prototype_stays_importable_on_the_rust_engine():
+    """`nicole.proto` addresses the prototype while the Rust engine is active."""
+    code = (
+        "import nicole, nicole.proto\nprint(nicole.get_engine(), nicole.proto.Tensor.__module__)\n"
+    )
+    process = run_python(code, RUST_ENGINE)
+
+    assert process.returncode == 0, process.stderr
+    assert process.stdout.strip() == f"{RUST_ENGINE} nicole.proto.tensor"
+
+
+@needs_rust_engine
+def test_engine_reports_the_torch_it_was_built_against():
+    """The extension records the torch version the guard compares against."""
+    code = (
+        "import torch, nicole._engine as engine\n"
+        "print(engine.TORCH_VERSION == torch.__version__.split('+')[0])\n"
+    )
+    process = run_python(code, RUST_ENGINE)
+
+    assert process.returncode == 0, process.stderr
+    assert process.stdout.strip() == "True"

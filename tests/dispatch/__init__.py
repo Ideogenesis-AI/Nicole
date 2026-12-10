@@ -27,7 +27,7 @@ Test Modules
 test_config.py
     Tests for the selection rules in `nicole.config`:
     - Reading and validating `NICOLE_ENGINE`
-    - Probing the Rust engine
+    - Probing the Rust engine, including the torch version guard
     - Explicit requests, defaults, and the fallback to the prototype
 
 test_namespace.py
@@ -40,7 +40,8 @@ test_process.py
     Tests that need a fresh interpreter, because the engine is fixed at first
     import:
     - Selection through the environment, end to end
-    - Errors for unknown and unavailable engines
+    - Errors for unknown, missing, and stale engines
+    - Activation of the Rust engine when the extension is built
     - Immutability of the selection after import
 
 test_replay.py

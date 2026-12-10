@@ -20,8 +20,11 @@
 
 import sys
 import warnings
+from importlib.machinery import ModuleSpec
+from types import ModuleType
 
 import pytest
+import torch
 
 from nicole import config
 from nicole.config import (
@@ -32,10 +35,12 @@ from nicole.config import (
     PYTHON_ENGINE,
     RUST_ENGINE,
     EngineUnavailableError,
+    public_version,
     requested_engine,
     resolve_engine,
     rust_engine_problem,
     select_engine,
+    torch_mismatch,
 )
 
 # A stand-in reason for the Rust engine being unloadable.
@@ -48,6 +53,27 @@ def rust_engine_missing(monkeypatch):
     # A `None` entry in `sys.modules` is the import system's own marker for a
     # module that must not be found.
     monkeypatch.setitem(sys.modules, ENGINE_MODULES[RUST_ENGINE], None)
+
+
+@pytest.fixture
+def fake_extension(monkeypatch):
+    """Install a stand-in for the compiled extension, built against a chosen torch.
+
+    The fixture yields a function taking the torch version to record. The
+    stand-in replaces the real extension for the duration of the test, so the
+    outcome does not depend on whether, or how, the real one was built.
+    """
+    name = ENGINE_MODULES[RUST_ENGINE]
+
+    def install(torch_version: str) -> ModuleType:
+        module = ModuleType(name)
+        # `find_spec` answers for a module in `sys.modules` from its spec.
+        module.__spec__ = ModuleSpec(name, loader=None)
+        module.TORCH_VERSION = torch_version  # type: ignore[attr-defined]
+        monkeypatch.setitem(sys.modules, name, module)
+        return module
+
+    return install
 
 
 @pytest.fixture
@@ -144,6 +170,69 @@ def test_requested_engine_reads_the_process_environment(monkeypatch):
     assert requested_engine() is None
 
 
+# public_version
+
+
+@pytest.mark.parametrize(
+    "version, expected",
+    [
+        ("2.15.0", "2.15.0"),
+        ("2.15.0+cpu", "2.15.0"),
+        ("2.15.0+cu129", "2.15.0"),
+        ("2.16.0a0+git1a2b3c4", "2.16.0a0"),
+        ("  2.15.0\n", "2.15.0"),
+        ("2.15.0+local+more", "2.15.0"),
+    ],
+)
+def test_public_version_drops_the_local_segment(version, expected):
+    """Everything from the first `+` on is removed, along with outer whitespace."""
+    assert public_version(version) == expected
+
+
+def test_public_version_accepts_the_torch_version_object():
+    """`torch.__version__` is a `str` subclass and is handled like one."""
+    assert public_version(torch.__version__) == str(torch.__version__).split("+")[0]
+
+
+# torch_mismatch
+
+
+@pytest.mark.parametrize(
+    "built, installed",
+    [
+        ("2.15.0", "2.15.0"),
+        ("2.15.0", "2.15.0+cu129"),
+        ("2.15.0+cpu", "2.15.0+cu129"),
+    ],
+)
+def test_torch_mismatch_accepts_the_same_public_version(built, installed):
+    """Versions that differ at most in the local segment are compatible."""
+    assert torch_mismatch(built, installed) is None
+
+
+@pytest.mark.parametrize(
+    "built, installed",
+    [
+        ("2.15.0", "2.15.1"),
+        ("2.15.0", "2.14.0"),
+        ("2.15.0", "3.15.0"),
+        ("2.15.0", "2.15.0a0+git1a2b3c4"),
+    ],
+)
+def test_torch_mismatch_rejects_any_other_version(built, installed):
+    """A difference in any public component, even the patch level, is a mismatch."""
+    assert torch_mismatch(built, installed) is not None
+
+
+def test_torch_mismatch_names_both_versions_without_local_segments():
+    """The reason quotes the two public versions and the extension."""
+    problem = torch_mismatch("2.15.0+cpu", "2.11.0+cu129")
+    assert problem == (
+        "the compiled extension `nicole._engine` was built against torch 2.15.0, "
+        "but torch 2.11.0 is installed"
+    )
+
+
 # rust_engine_problem
 
 
@@ -153,12 +242,6 @@ def test_rust_engine_problem_names_the_missing_extension(rust_engine_missing):
     assert problem is not None
     assert "nicole._engine" in problem
     assert "not installed" in problem
-
-
-def test_rust_engine_problem_is_none_when_the_extension_is_found(monkeypatch):
-    """A locatable extension is not a problem."""
-    monkeypatch.setattr(config.importlib.util, "find_spec", lambda name: object())
-    assert rust_engine_problem() is None
 
 
 def test_rust_engine_problem_probes_the_rust_module(monkeypatch):
@@ -171,6 +254,46 @@ def test_rust_engine_problem_probes_the_rust_module(monkeypatch):
     monkeypatch.setattr(config.importlib.util, "find_spec", find_spec)
     rust_engine_problem()
     assert probed == [ENGINE_MODULES[RUST_ENGINE]]
+
+
+def test_rust_engine_problem_does_not_load_a_missing_extension(monkeypatch, rust_engine_missing):
+    """Nothing is imported when the extension cannot be located."""
+
+    def fail(name):
+        raise AssertionError(f"{name} must not be imported")
+
+    monkeypatch.setattr(config.importlib, "import_module", fail)
+    assert rust_engine_problem() is not None
+
+
+def test_rust_engine_problem_is_none_for_a_matching_build(fake_extension):
+    """An extension built against the installed torch is loadable."""
+    fake_extension(public_version(torch.__version__))
+    assert rust_engine_problem() is None
+
+
+def test_rust_engine_problem_compares_with_the_installed_torch(fake_extension):
+    """An extension built against another torch is reported with both versions."""
+    fake_extension("0.0.0")
+    problem = rust_engine_problem()
+    assert problem is not None
+    assert "built against torch 0.0.0" in problem
+    assert f"torch {public_version(torch.__version__)} is installed" in problem
+
+
+def test_rust_engine_problem_reports_a_failed_load(monkeypatch, fake_extension):
+    """An extension that is found but cannot be imported is reported with the cause."""
+    fake_extension(public_version(torch.__version__))
+
+    def fail(name):
+        raise ImportError("symbol not found in flat namespace")
+
+    monkeypatch.setattr(config.importlib, "import_module", fail)
+    problem = rust_engine_problem()
+    assert problem == (
+        "the compiled extension `nicole._engine` failed to load "
+        "(symbol not found in flat namespace)"
+    )
 
 
 # select_engine
@@ -292,3 +415,21 @@ def test_resolve_engine_does_not_probe_rust_for_the_prototype(monkeypatch):
     monkeypatch.setattr(config, "rust_engine_problem", fail)
     monkeypatch.setenv(ENGINE_ENV_VAR, PYTHON_ENGINE)
     assert resolve_engine() == PYTHON_ENGINE
+
+
+def test_resolve_engine_raises_for_a_torch_mismatch(monkeypatch, fake_extension):
+    """Requesting a Rust engine built against another torch is an error."""
+    fake_extension("0.0.0")
+    monkeypatch.setenv(ENGINE_ENV_VAR, RUST_ENGINE)
+    with pytest.raises(EngineUnavailableError, match="built against torch 0.0.0"):
+        resolve_engine()
+
+
+def test_resolve_engine_falls_back_on_a_torch_mismatch(monkeypatch, fake_extension):
+    """A Rust default built against another torch resolves to the prototype."""
+    fake_extension("0.0.0")
+    monkeypatch.delenv(ENGINE_ENV_VAR, raising=False)
+    monkeypatch.setattr(config, "DEFAULT_ENGINE", RUST_ENGINE)
+
+    with pytest.warns(RuntimeWarning, match="built against torch 0.0.0"):
+        assert resolve_engine() == PYTHON_ENGINE

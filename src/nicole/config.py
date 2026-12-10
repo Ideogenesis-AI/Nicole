@@ -39,6 +39,14 @@ Selection rules
    same failure under the default is downgraded to a warning and the prototype
    takes over, so an installation without the compiled extension keeps working.
 
+Torch guard
+-----------
+The engine links the libtorch inside the installed `torch` package, and is
+compiled against one release of it. Running it on another release is undefined
+at the binary level, so the engine counts as unavailable unless `torch` reports
+the version recorded in the extension. Only the local segment may differ: a
+build against `2.15.0` runs on `2.15.0+cu129`.
+
 Examples
 --------
 Run a script on the prototype while developing a feature:
@@ -54,10 +62,13 @@ Query the engine in use:
 
 from __future__ import annotations
 
+import importlib
 import importlib.util
 import os
 import warnings
 from typing import Mapping, Optional
+
+import torch
 
 # Name of the environment variable that selects the engine.
 ENGINE_ENV_VAR = "NICOLE_ENGINE"
@@ -119,6 +130,48 @@ def requested_engine(environ: Optional[Mapping[str, str]] = None) -> Optional[st
     return name
 
 
+def public_version(version: str) -> str:
+    """Drop the local segment of a version, so `2.15.0+cu129` becomes `2.15.0`.
+
+    Parameters
+    ----------
+    version:
+        A version string, as `torch.__version__` reports it.
+
+    Returns
+    -------
+    str
+        The version up to, and excluding, the first `+`.
+    """
+    # The local segment names the accelerator a build targets. It leaves the
+    # interface of libtorch unchanged, so it takes no part in the guard.
+    return version.strip().split("+", 1)[0]
+
+
+def torch_mismatch(built: str, installed: str) -> Optional[str]:
+    """Explain why an engine built against one torch cannot run on another.
+
+    Parameters
+    ----------
+    built:
+        Version of torch the extension was compiled against.
+    installed:
+        Version of torch installed in this environment.
+
+    Returns
+    -------
+    Optional[str]
+        A one-sentence reason, or `None` when the two versions are compatible.
+    """
+    module = ENGINE_MODULES[RUST_ENGINE]
+    if public_version(built) == public_version(installed):
+        return None
+    return (
+        f"the compiled extension `{module}` was built against torch "
+        f"{public_version(built)}, but torch {public_version(installed)} is installed"
+    )
+
+
 def rust_engine_problem() -> Optional[str]:
     """Explain why the Rust engine cannot be loaded.
 
@@ -127,12 +180,24 @@ def rust_engine_problem() -> Optional[str]:
     Optional[str]
         A one-sentence reason, or `None` when the engine is loadable.
     """
-    # `find_spec` locates the extension without executing it, so probing stays
-    # free of side effects when the prototype ends up being selected.
     module = ENGINE_MODULES[RUST_ENGINE]
+
+    # `find_spec` locates the extension without executing it, which keeps the
+    # common case of a missing extension free of side effects.
     if importlib.util.find_spec(module) is None:
         return f"the compiled extension `{module}` is not installed"
-    return None
+
+    # The version the extension was built against is recorded inside it, so it
+    # has to be loaded to be asked. Loading runs no libtorch code, and `torch`
+    # is already imported at this point, so its libraries are in the process
+    # for the extension to bind to wherever it is installed. A torch too
+    # different to bind against surfaces here as an `ImportError`.
+    try:
+        engine = importlib.import_module(module)
+    except ImportError as exc:
+        return f"the compiled extension `{module}` failed to load ({exc})"
+
+    return torch_mismatch(engine.TORCH_VERSION, torch.__version__)
 
 
 def select_engine(
