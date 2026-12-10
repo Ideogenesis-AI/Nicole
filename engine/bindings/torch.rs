@@ -150,6 +150,31 @@ pub(crate) fn kind_from_py(value: &Bound<'_, PyAny>) -> PyResult<Kind> {
     )))
 }
 
+/// Convert a core kind into its `torch.dtype`.
+///
+/// # Errors
+///
+/// `RuntimeError` for a kind torch has no dtype for, which no core tensor
+/// carries.
+pub(crate) fn kind_to_py(py: Python<'_>, kind: Kind) -> PyResult<Bound<'_, PyAny>> {
+    dtypes(py)?
+        .iter()
+        .find(|(candidate, _)| *candidate == kind)
+        .map(|(_, dtype)| dtype.bind(py).clone())
+        .ok_or_else(|| PyRuntimeError::new_err(format!("internal error: no dtype for {kind:?}")))
+}
+
+/// Convert a core device into a `torch.device`.
+pub(crate) fn device_to_py(py: Python<'_>, device: Device) -> PyResult<Bound<'_, PyAny>> {
+    let name = match device {
+        Device::Cpu => "cpu".to_owned(),
+        Device::Cuda(ordinal) => format!("cuda:{ordinal}"),
+        Device::Mps => "mps".to_owned(),
+        Device::Vulkan => "vulkan".to_owned(),
+    };
+    py.import("torch")?.getattr("device")?.call1((name,))
+}
+
 /// Convert a device as torch accepts one, a `torch.device` or its string such
 /// as `'cpu'` or `'cuda:1'`, into a core device.
 ///

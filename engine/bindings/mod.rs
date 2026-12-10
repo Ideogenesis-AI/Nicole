@@ -23,8 +23,8 @@
 //!
 //! The extension reproduces the layout of the prototype package: its top level
 //! exports the public names the engine provides so far, and the submodules
-//! `typing`, `symmetry`, with the modules of the latter, `index`, and `blocks`
-//! sit at the paths of their prototype counterparts. The dispatcher aliases
+//! `typing`, `symmetry`, with the modules of the latter, `index`, `blocks`, and
+//! `tensor` sit at the paths of their prototype counterparts. The dispatcher aliases
 //! them under `nicole`.
 //! Two more names serve the dispatcher, to decide whether the engine may be
 //! activated:
@@ -38,6 +38,7 @@ mod bridge;
 mod error;
 mod index;
 mod symmetry;
+mod tensor;
 mod torch;
 mod typing;
 
@@ -57,6 +58,7 @@ fn engine_module(module: &Bound<'_, PyModule>) -> PyResult<()> {
     let index = index::module(module, &typing)?;
     let delegate = bridge::module(&symmetry, &typing)?;
     blocks::module(module, &typing, &delegate)?;
+    let tensor = tensor::module(module, &typing, &index)?;
 
     // The public names of the prototype's top level, in its order, as far as
     // they are ported.
@@ -64,6 +66,7 @@ fn engine_module(module: &Bound<'_, PyModule>) -> PyResult<()> {
         module.add(name, typing.getattr(name)?)?;
     }
     module.add("Index", index.getattr("Index")?)?;
+    module.add("Tensor", tensor.getattr("Tensor")?)?;
     for name in ["U1Group", "Z2Group", "SU2Group", "ProductGroup"] {
         module.add(name, symmetry.getattr(name)?)?;
     }

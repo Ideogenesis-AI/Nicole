@@ -269,7 +269,9 @@ impl PyAdmissibleKeys {
 }
 
 /// The indices of an iterable, each an `Index` of the engine.
-fn indices_from_py<'py>(indices: &Bound<'py, PyAny>) -> PyResult<Vec<Bound<'py, PyIndex>>> {
+pub(crate) fn indices_from_py<'py>(
+    indices: &Bound<'py, PyAny>,
+) -> PyResult<Vec<Bound<'py, PyIndex>>> {
     indices
         .try_iter()?
         .map(|item| {
@@ -310,7 +312,7 @@ fn key_from_py(indices: &[&Index], key: &Bound<'_, PyAny>) -> PyResult<Vec<Charg
 }
 
 /// The `(key, value)` pairs of a mapping.
-fn mapping_items<'py>(
+pub(crate) fn mapping_items<'py>(
     mapping: &Bound<'py, PyAny>,
 ) -> PyResult<Vec<(Bound<'py, PyAny>, Bound<'py, PyAny>)>> {
     mapping
@@ -321,7 +323,10 @@ fn mapping_items<'py>(
 }
 
 /// A `Bridge` of the engine, or a `TypeError` naming `what` the value was.
-fn bridge_from_py<'py>(value: &Bound<'py, PyAny>, what: &str) -> PyResult<Bound<'py, PyBridge>> {
+pub(crate) fn bridge_from_py<'py>(
+    value: &Bound<'py, PyAny>,
+    what: &str,
+) -> PyResult<Bound<'py, PyBridge>> {
     match value.cast::<PyBridge>() {
         Ok(bridge) => Ok(bridge.clone()),
         Err(_) => Err(PyTypeError::new_err(format!(

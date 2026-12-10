@@ -130,7 +130,7 @@ impl PyIndex {
 
     /// Symmetry group object responsible for validating and fusing charges.
     #[getter]
-    fn group(&self, py: Python<'_>) -> Py<PyAny> {
+    pub(crate) fn group(&self, py: Python<'_>) -> Py<PyAny> {
         self.group.clone_ref(py)
     }
 
@@ -222,7 +222,7 @@ impl PyIndex {
     }
 
     /// An index the core computed, with new `Sector` objects and `group`.
-    fn from_core(py: Python<'_>, index: Index, group: &Py<PyAny>) -> PyResult<Self> {
+    pub(crate) fn from_core(py: Python<'_>, index: Index, group: &Py<PyAny>) -> PyResult<Self> {
         let sectors = index
             .sectors()
             .iter()
