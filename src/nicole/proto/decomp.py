@@ -69,7 +69,10 @@ from .symmetry import delegate as dg
 
 # Library logger: deliberately left without a handler or a level, so its records
 # stay inert until the application configures logging.getLogger("nicole").
-logger = logging.getLogger(__name__)
+# The name is spelled out instead of taken from `__name__`: it is part of the
+# public behavior, shared by every engine, and must not follow this module's
+# location inside the package.
+logger = logging.getLogger("nicole.decomp")
 
 # Default randomized-SVD parameters. The randomized method resolves the leading
 # singular values accurately-enough only when oversampled: a subspace of exactly
