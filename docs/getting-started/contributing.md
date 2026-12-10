@@ -97,7 +97,7 @@ Where a test lives is determined by what it asserts, not by what it happens to c
 | --- | --- | --- |
 | `tests/proto/` | The behavior of the public API, written against the prototype | `pytest` |
 | Inline `#[cfg(test)]` modules in `engine/` | Unit tests of one Rust function, every error branch, and anything touching a private item | `cargo test` |
-| `tests/engine/*.rs` | Mathematical properties of the engine, through its public Rust API only | `cargo test` |
+| `tests/engine/**/*.rs` | Mathematical properties of the engine, through its public Rust API only | `cargo test` |
 | `tests/engine/bindings/` | The PyO3 layer alone: exported names, argument conversion, exception mapping | `pytest` |
 | `tests/align/` | The same computation on both implementations, required to agree bit for bit | `pytest` |
 | `tests/dispatch/` | Engine selection and the namespace republished under `nicole` | `pytest` |
@@ -109,7 +109,7 @@ A few rules follow from this table:
 - Alignment is exact. `tests/align/` compares with `assert_bitwise_equal`, never with a tolerance, because both implementations run the same libtorch kernels in the same order.
 - Alignment draws valid inputs. A refusal belongs in `tests/align/` only where both implementations refuse an input for the same reason, which `assert_refused_alike` checks without comparing messages.
 - Alignment stays fast. Strategies keep shapes and spins small, and a test that builds bridges through yuzuha draws a few dozen examples, so the suite runs in seconds.
-- New Rust integration files are registered in `tests/engine/main.rs`, the single entry point Cargo compiles.
+- The Rust integration tests mirror the source tree: those of `engine/foundation/tensor.rs` live in `tests/engine/foundation/test_tensor.rs`. A new file is registered in the `mod.rs` of its directory, or in `tests/engine/main.rs` at the top level, the single entry point Cargo compiles.
 - No existing test is weakened or skipped to make the engine pass.
 
 ### Test Coverage
