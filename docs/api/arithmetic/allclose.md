@@ -2,7 +2,7 @@
 
 Compare two tensors numerically within tolerances and return a `bool`. Where `==` demands exact agreement of values and dtype, `allclose` asks only that the numbers match to `rtol` and `atol`, which makes it the check to use after any computation that accumulates rounding error. For a generic symmetry group it compares physical content, so it is blind to the gauge freedom of the reduced representation.
 
-::: nicole.maneuver.allclose
+::: nicole.allclose
     options:
       show_source: false
       heading_level: 2

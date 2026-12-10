@@ -2,7 +2,7 @@
 
 High-level tensor decomposition with multiple output modes. This is the front door to factorization: name the axes that go to the left factor and a mode, and the tensor is factorized along a fresh bond with every charge sector decomposed on its own. The modes differ in how the singular values are distributed over the factors returned, so an algorithm can ask for the grouping it will actually require without ever bothering to absorb one back in afterwards.
 
-::: nicole.decomp.decomp
+::: nicole.decomp
     options:
       show_source: false
       heading_level: 2

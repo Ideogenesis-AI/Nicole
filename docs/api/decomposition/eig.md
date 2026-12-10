@@ -2,7 +2,7 @@
 
 Eigenvalue decomposition of square matrices. The input must be a 2nd-order tensor whose two indices have opposite directions and matching charge structure, and each charge block is diagonalized on its own, so the spectrum comes back labeled by sector. Eigenvalues are returned as plain arrays keyed by block, and they can be sorted from either end and truncated, making this the routine useful for e.g. spectrum analysis and dominant-mode searches.
 
-::: nicole.decomp.eig
+::: nicole.proto.decomp.eig
     options:
       show_source: false
       heading_level: 2

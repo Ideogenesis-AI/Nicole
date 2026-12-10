@@ -2,7 +2,7 @@
 
 QR decomposition returning orthogonal and upper triangular tensors. One axis is separated from all the others and the tensor is factored as `T = Q @ R`, with the isometric factor `Q` carrying the designated axis and `R` carrying the rest. No truncation is involved, so the factorization is exact and the bond it opens is as small as the tensor allows: this is the cheap way to put a tensor into canonical form when no compression is required.
 
-::: nicole.decomp.qr
+::: nicole.proto.decomp.qr
     options:
       show_source: false
       heading_level: 2

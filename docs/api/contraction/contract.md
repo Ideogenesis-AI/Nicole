@@ -2,7 +2,7 @@
 
 Contract two tensors over one or more index pairs, computing only the blocks that charge conservation admits. It generalizes matrix multiplication to tensors of any order, and in the default mode, it works out the pairs itself by matching itags with opposing directions. The output carries the free axes of `A` followed by those of `B`.
 
-::: nicole.contract.contract
+::: nicole.contract
     options:
       show_source: false
       heading_level: 2
