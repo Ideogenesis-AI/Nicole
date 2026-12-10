@@ -38,6 +38,8 @@ tch = "0.27"
 # libtorch through the `links` metadata of torch-sys.
 torch-sys = "0.27"
 thiserror = "2.0"
+# The blocks of a tensor, kept in insertion order as a Python dict keeps them.
+indexmap = "2"
 # SU(2) recoupling: Clebsch-Gordan specifications, X-symbols, and R-symbols,
 # with persistent caches. Its `python` feature builds bindings of its own,
 # which the engine has no use for.

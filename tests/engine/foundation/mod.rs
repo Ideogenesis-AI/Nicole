@@ -21,4 +21,5 @@
 mod test_blocks;
 mod test_bridge;
 mod test_index;
+mod test_tensor;
 mod test_typing;

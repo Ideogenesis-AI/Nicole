@@ -41,7 +41,7 @@ use tch::{Kind, Tensor};
 use crate::bridge::{Bridge, deep_copy, size_repr};
 use crate::index::Index;
 use crate::symmetry::SymmetryGroup;
-use crate::typing::{Charge, Direction};
+use crate::typing::{Charge, Direction, is_complex};
 use crate::{Error, Result};
 
 /// The key of a block, one charge per index of its tensor.
@@ -429,7 +429,7 @@ pub fn block_add(
                 // tensor of the dtype a Python `complex` promotes `data_b` to.
                 let factor = Tensor::f_from_slice(&[re, im])?
                     .f_view_as_complex()?
-                    .f_to_kind(complex_kind_for(data_b.kind()))?;
+                    .f_to_kind(promoted_by_complex(data_b.kind()))?;
                 data_b.f_mul(&factor)?
             }
         };
@@ -489,18 +489,10 @@ pub fn block_compress(
     Ok(Some((new_data, new_bridge)))
 }
 
-/// Whether `kind` is a complex dtype.
-const fn is_complex(kind: Kind) -> bool {
-    matches!(
-        kind,
-        Kind::ComplexHalf | Kind::ComplexFloat | Kind::ComplexDouble
-    )
-}
-
 /// The dtype of a tensor of `kind` multiplied by a Python `complex`: its own
 /// when complex, the complex dtype of its precision when floating, and
 /// `complex64` otherwise.
-const fn complex_kind_for(kind: Kind) -> Kind {
+const fn promoted_by_complex(kind: Kind) -> Kind {
     match kind {
         Kind::ComplexHalf | Kind::Half => Kind::ComplexHalf,
         Kind::ComplexDouble | Kind::Double => Kind::ComplexDouble,
@@ -536,7 +528,7 @@ fn same_shape(shape: &[i64], sizes: &[usize]) -> bool {
 }
 
 /// A tuple as Python shows it, such as `(1, 2)`, `(1,)`, or `()`.
-fn tuple_repr<T: Display>(items: &[T]) -> String {
+pub(crate) fn tuple_repr<T: Display>(items: &[T]) -> String {
     let entries: Vec<String> = items.iter().map(ToString::to_string).collect();
     match entries.as_slice() {
         [single] => format!("({single},)"),

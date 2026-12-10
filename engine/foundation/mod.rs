@@ -27,8 +27,13 @@
 //!   yuzuha; mirrors `nicole.proto.symmetry.delegate`.
 //! - [`blocks`]: block keys and shapes, charge conservation, and the
 //!   addition and compression of generic blocks.
+//! - [`tensor`]: block-sparse tensors, their construction, arithmetic, and
+//!   structural operations, with their text form from the private module
+//!   `display`.
 
 pub mod blocks;
 pub mod bridge;
+mod display;
 pub mod index;
+pub mod tensor;
 pub mod typing;
