@@ -33,6 +33,7 @@ test_config.py
 test_namespace.py
     Tests for the namespace republished under `nicole`:
     - Completeness of the public API against the prototype
+    - Names the active engine does not provide yet
     - Submodule aliases and their identity with the engine's modules
     - Precedence of public functions over same-named submodules
 

@@ -37,7 +37,7 @@ import pkgutil
 import sys
 from importlib.metadata import version
 from types import ModuleType
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NoReturn
 
 from . import config
 
@@ -78,8 +78,9 @@ if TYPE_CHECKING:
 
 __version__ = version("nicole")
 
-# The public API. Every engine must provide each of these names, except
-# `get_engine`, which belongs to the dispatcher itself.
+# The public API. The prototype provides each of these names except
+# `get_engine`, which belongs to the dispatcher itself. The Rust engine provides
+# the ones it has ported so far.
 __all__ = [
     "Charge",
     "Direction",
@@ -166,10 +167,25 @@ def _alias_submodules(engine: ModuleType) -> None:
 
 
 def _bind_public_names(engine: ModuleType) -> None:
-    """Publish the engine's implementation of every public name."""
+    """Publish the engine's implementation of every public name it provides."""
     for name in __all__:
-        if name not in _DISPATCHER_NAMES:
+        if name not in _DISPATCHER_NAMES and hasattr(engine, name):
             globals()[name] = getattr(engine, name)
+
+
+def __getattr__(name: str) -> NoReturn:
+    """Explain a failed lookup of a public name the active engine lacks.
+
+    Python calls this only after normal attribute lookup has failed. While the
+    Rust engine is being ported it covers part of the public API, and a name it
+    does not provide yet ends up here.
+    """
+    if name in __all__:
+        raise AttributeError(
+            f"`{__name__}.{name}` is not available on the {_ACTIVE_ENGINE!r} engine yet; "
+            f"set {config.ENGINE_ENV_VAR}={config.PYTHON_ENGINE!r} to use the Python prototype"
+        )
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 # The order matters. Several public functions share a name with the submodule

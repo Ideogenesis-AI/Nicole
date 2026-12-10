@@ -36,6 +36,13 @@ ACTIVE_MODULE = importlib.import_module(config.ENGINE_MODULES[nicole.get_engine(
 # Names the dispatcher defines itself instead of taking them from an engine.
 DISPATCHER_NAMES = {"get_engine"}
 
+# Public names the engines are responsible for, and the split of them into what
+# the active engine provides and what it lacks. The prototype provides all of
+# them; the Rust engine provides the part it has ported.
+PUBLIC_NAMES = sorted(set(nicole.__all__) - DISPATCHER_NAMES)
+PROVIDED_NAMES = [name for name in PUBLIC_NAMES if hasattr(ACTIVE_MODULE, name)]
+MISSING_NAMES = [name for name in PUBLIC_NAMES if not hasattr(ACTIVE_MODULE, name)]
+
 # Names inside the `nicole` package that belong to the dispatcher, and that no
 # engine submodule may therefore claim.
 RESERVED_SUBMODULES = {"config", "proto", "_engine"}
@@ -54,6 +61,11 @@ SHADOWED_SUBMODULES = sorted(
 needs_prototype = pytest.mark.skipif(
     nicole.get_engine() != config.PYTHON_ENGINE,
     reason="compares the public namespace with the prototype, which is not the active engine",
+)
+
+needs_complete_engine = pytest.mark.skipif(
+    bool(MISSING_NAMES),
+    reason="the active engine does not provide the whole public API yet",
 )
 
 
@@ -104,18 +116,59 @@ def test_all_keeps_the_prototype_order():
     assert set(nicole.__all__[len(engine_names) :]) == DISPATCHER_NAMES
 
 
-@pytest.mark.parametrize("name", nicole.__all__)
-def test_every_public_name_is_bound(name):
-    """Each name in `__all__` is an attribute of the package."""
+@pytest.mark.parametrize("name", sorted(DISPATCHER_NAMES))
+def test_dispatcher_names_are_bound(name):
+    """The dispatcher's own names are attributes of the package on any engine."""
     assert hasattr(nicole, name)
 
 
-@pytest.mark.parametrize("name", sorted(set(nicole.__all__) - DISPATCHER_NAMES))
-def test_public_names_come_from_the_active_engine(name):
-    """Each public name is the active engine's object, not a copy or a wrapper."""
-    assert getattr(nicole, name) is getattr(ACTIVE_MODULE, name)
+@pytest.mark.parametrize("name", PUBLIC_NAMES)
+def test_prototype_provides_every_public_name(name):
+    """The prototype is complete: it specifies each public name."""
+    assert hasattr(nicole.proto, name)
 
 
+def test_active_engine_names_partition_the_public_api():
+    """Every public name is either provided by the active engine or reported missing."""
+    assert sorted(PROVIDED_NAMES + MISSING_NAMES) == PUBLIC_NAMES
+    if nicole.get_engine() == config.PYTHON_ENGINE:
+        assert not MISSING_NAMES
+
+
+def test_public_names_come_from_the_active_engine():
+    """Each provided name is the active engine's object, not a copy or a wrapper."""
+    for name in PROVIDED_NAMES:
+        assert getattr(nicole, name) is getattr(ACTIVE_MODULE, name), name
+
+
+def test_names_the_active_engine_lacks_are_not_bound():
+    """A public name is never filled in from another engine."""
+    for name in MISSING_NAMES:
+        assert not hasattr(nicole, name), name
+
+
+@pytest.mark.parametrize("name", PUBLIC_NAMES)
+def test_lookup_of_an_unported_public_name_explains_itself(name):
+    """The fallback for a public name says which engine lacks it and what to do."""
+    # The hook is called directly, since normal lookup reaches it only for the
+    # names the active engine lacks, and the prototype lacks none.
+    with pytest.raises(AttributeError) as excinfo:
+        nicole.__getattr__(name)
+
+    message = str(excinfo.value)
+    assert f"`nicole.{name}` is not available" in message
+    assert f"{nicole.get_engine()!r} engine" in message
+    assert "NICOLE_ENGINE='python'" in message
+
+
+def test_lookup_of_an_unknown_name_raises_the_usual_error():
+    """A name outside the public API fails the way any missing attribute does."""
+    with pytest.raises(AttributeError, match="module 'nicole' has no attribute 'no_such_name'"):
+        nicole.no_such_name  # noqa: B018
+    assert not hasattr(nicole, "no_such_name")
+
+
+@needs_complete_engine
 def test_star_import_yields_exactly_the_public_api():
     """`from nicole import *` binds the names in `__all__` and nothing else."""
     # A star import is only legal at module level, so it is executed as source.
@@ -135,7 +188,7 @@ def test_prototype_is_always_importable():
 
 
 @needs_prototype
-@pytest.mark.parametrize("name", sorted(set(nicole.__all__) - DISPATCHER_NAMES))
+@pytest.mark.parametrize("name", PUBLIC_NAMES)
 def test_public_names_are_the_prototype_objects(name):
     """On the prototype engine, `nicole.X` and `nicole.proto.X` are one object."""
     assert getattr(nicole, name) is getattr(nicole.proto, name)
@@ -217,6 +270,7 @@ def test_some_public_functions_share_a_submodule_name():
     assert {"contract", "decomp", "einsum", "identity"} <= set(SHADOWED_SUBMODULES)
 
 
+@needs_complete_engine
 @pytest.mark.parametrize("name", SHADOWED_SUBMODULES)
 def test_public_function_takes_precedence_over_its_submodule(name):
     """`nicole.contract` is the function, as it was before the dispatcher existed."""
