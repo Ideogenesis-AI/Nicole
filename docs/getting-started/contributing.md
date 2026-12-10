@@ -14,13 +14,14 @@ We welcome contributions from the community! Whether you're fixing bugs, adding 
 When contributing to Nicole, please follow these guidelines:
 
 - **Testing**: Ensure all contributions include appropriate tests
-- **Code style**: Follow the existing code style (enforced by `ruff`)
+- **Code style**: Follow the existing code style (enforced by `ruff` for Python, `rustfmt` and `clippy` for Rust)
+- **Prototype first**: Land new behavior in the Python prototype before porting it to the Rust engine
 - **Type hints**: Add type hints for new functions and classes
 - **Documentation**: Update documentation for user-facing changes
 
 ## Development Setup
 
-To set up a development environment:
+Nicole is a mixed Python and Rust project. Besides Python you need a [Rust toolchain](https://rustup.rs) (1.85 or newer), since the editable install compiles the Rust engine:
 
 ```bash
 # Clone the repository
@@ -40,43 +41,109 @@ ruff check src/
 mkdocs serve
 ```
 
-## Testing
+The engine links the libtorch inside the installed `torch` package and is compiled against exactly one release of it, currently 2.15.0. Keep that release in your development environment. With any other, Nicole still works, on the Python prototype, and the engine counts as unavailable.
 
-Nicole uses `pytest` for testing. The test suite is comprehensive with 2000+ tests covering all functionality:
+Edits to Python files take effect immediately. After editing Rust, rebuild the extension, and run Cargo from the same environment so that it finds the same `torch`:
 
 ```bash
-# Run all tests
+maturin develop --release             # rebuild nicole._engine
+cargo test --features test-utils      # Rust unit and integration tests
+```
+
+## Engines
+
+Nicole carries two implementations of one public API, and `import nicole` binds the public names to one of them, chosen once at import time:
+
+- The **prototype** is pure Python, in `src/nicole/proto/`. It is the specification: its behavior defines what Nicole does.
+- The **engine** is written in Rust, in `engine/`, and compiled into the extension module `nicole._engine`. It reproduces the prototype exactly, down to the order of the blocks and the bits of every number. The same crate is an ordinary Rust library, `nicole`, that Rust-based algorithms can depend on directly, so its public Rust API is held to the standard of a public interface.
+
+Set the `NICOLE_ENGINE` environment variable to `python` or `rust` to choose explicitly, and call `nicole.get_engine()` to see which one is active. An explicit request for an engine that cannot be loaded is an error; without a request, Nicole warns and falls back to the prototype. While the engine is being ported, the prototype is the default, and the engine provides only the part of the public API it already covers.
+
+### Prototype First
+
+A change to behavior always lands in the prototype first:
+
+1. Implement it in `src/nicole/proto/`, with tests in `tests/proto/`. This settles what the feature does.
+2. Port it to `engine/`, with inline unit tests and, for mathematical properties, tests in `tests/engine/`.
+3. Add cases to `tests/align/` that run the feature on both implementations and require identical output.
+
+If the two disagree, the prototype is right by definition. When the prototype itself looks wrong, fix it there, with a test, and let the engine follow; never make the engine deviate on its own.
+
+## Testing
+
+Nicole uses `pytest` for the Python suites and Cargo for the Rust ones:
+
+```bash
+# Run all Python suites on the default engine
 pytest
 
 # Run specific test file
 pytest tests/proto/operations/test_contract.py
 
-# Run with coverage
-pytest --cov=nicole --cov-report=html
+# Run the session on a specific engine
+pytest --engine rust
+
+# Run the Rust unit and integration tests
+cargo test --features test-utils
 ```
 
-The suite is split by what it exercises:
+### Where to Place a Test
 
-- `tests/proto/` specifies the behavior of the public API and runs against the Python prototype in `src/nicole/proto/`. Tests that reach into prototype internals carry the `proto_only` marker.
-- `tests/dispatch/` covers engine selection and the dispatcher in `src/nicole/`.
+Where a test lives is determined by what it asserts, not by what it happens to call.
 
-## Engines
+| Location | Holds | Runs with |
+| --- | --- | --- |
+| `tests/proto/` | The behavior of the public API, written against the prototype | `pytest` |
+| Inline `#[cfg(test)]` modules in `engine/` | Unit tests of one Rust function, every error branch, and anything touching a private item | `cargo test` |
+| `tests/engine/*.rs` | Mathematical properties of the engine, through its public Rust API only | `cargo test` |
+| `tests/engine/bindings/` | The PyO3 layer alone: exported names, argument conversion, exception mapping | `pytest` |
+| `tests/align/` | The same computation on both implementations, required to agree bit for bit | `pytest` |
+| `tests/dispatch/` | Engine selection and the namespace republished under `nicole` | `pytest` |
 
-`import nicole` binds the public API to one engine, chosen once at import time. The Python prototype in `src/nicole/proto/` is the specification: new features land there first. Set the `NICOLE_ENGINE` environment variable to `python` or `rust` to choose explicitly, and call `nicole.get_engine()` to see which one is active:
+A few rules follow from this table:
+
+- A test in `tests/proto/` uses the public API, imported from `nicole`. One that has to reach into prototype internals imports them from `nicole.proto` and carries the `proto_only` marker.
+- `pytest --engine rust` replays the unmarked tests of `tests/proto/` on the engine, for the directories listed in `ENGINE_REPLAY_DIRS` in `tests/conftest.py`. A port is finished when its directory is on that list and passes.
+- Alignment is exact. `tests/align/` compares with `assert_bitwise_equal`, never with a tolerance, because both implementations run the same libtorch kernels in the same order.
+- New Rust integration files are registered in `tests/engine/main.rs`, the single entry point Cargo compiles.
+- No existing test is weakened or skipped to make the engine pass.
+
+### Test Coverage
+
+The project holds production line coverage above 95% for the engine, the bindings, the dispatcher, and the prototype independently. Production coverage excludes the lines inside inline `#[cfg(test)]` modules, so a file cannot raise its score by testing its own test code. One script measures all four and fails if any falls below the gate:
 
 ```bash
-# Run the test suite on a specific engine
-pytest --engine python
+# One-off tooling setup
+cargo install cargo-llvm-cov
+rustup component add llvm-tools-preview
+
+python scripts/coverage.py                # everything
+python scripts/coverage.py --rust-only    # the engine alone
 ```
+
+The script builds the extension with coverage instrumentation, runs pytest once per engine, and restores a clean release build before it exits. When adding code, look at the uncovered lines it lists instead of the percentage.
 
 ## Code Style
 
-Nicole follows modern Python best practices:
+Python follows modern best practices:
 
 - Use `ruff` for linting and formatting
 - Follow PEP 8 conventions
 - Use type hints throughout
 - Write clear docstrings in NumPy style
+
+Rust is held to the following, all of which must pass without warnings:
+
+```bash
+cargo fmt --check
+cargo clippy --all-targets --features python,test-utils -- -D warnings
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
+```
+
+- Every public item is documented, with `# Errors` and `# Panics` sections where they apply; undocumented items do not compile.
+- `unsafe` code is denied. Where the PyO3 layer cannot avoid it, the exception is allowed locally with a `// SAFETY:` comment.
+- Library code never calls `unwrap`, `expect`, or `panic!`. Failures are returned as `nicole::Error`, which carries the exception type and the message the prototype raises.
+- Types, functions, and modules carry the prototype's names, so the two implementations read side by side.
 
 ## Submitting Changes
 
