@@ -78,7 +78,7 @@ If you see a tensor summary instead of a traceback, the installation is complete
 
 ## Installing from Source
 
-Install from source if you want the latest development version or intend to contribute:
+Install from source if you want the latest development version or intend to contribute. A source install compiles the Rust engine, so it needs a [Rust toolchain](https://rustup.rs) (1.85 or newer) in addition to Python:
 
 === "pip"
 
@@ -96,14 +96,17 @@ Install from source if you want the latest development version or intend to cont
     uv sync --all-extras
     ```
 
-The editable install means edits under `src/nicole/` take effect immediately, without reinstalling. Day-to-day commands once the environment is ready:
+The editable install means edits to the Python files under `src/nicole/` take effect immediately, without reinstalling. Edits to the Rust engine under `engine/` need a rebuild with `maturin develop --release`. Day-to-day commands once the environment is ready:
 
 ```bash
-pytest                  # run the test suite
-ruff check src/         # lint
-mypy src/               # type check
-mkdocs serve            # preview the documentation at http://127.0.0.1:8000
+pytest                              # run the Python test suites
+cargo test --features test-utils    # run the Rust test suites
+ruff check src/                     # lint
+mypy src/                           # type check
+mkdocs serve                        # preview the documentation at http://127.0.0.1:8000
 ```
+
+The engine is compiled against one release of PyTorch, currently 2.15.0, and is used only when that release is installed. With any other supported release, Nicole runs on its Python implementation, with identical results.
 
 Development on Nicole starts from the `develop` branch; see [Contributing](contributing.md) for the branch workflow, code style, and pull request guidelines.
 
