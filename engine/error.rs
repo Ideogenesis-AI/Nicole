@@ -21,7 +21,8 @@
 //! its tests match on both the exception type and the message. The engine has
 //! to raise the same exception with the same text, so [`Error`] is organized
 //! by the Python exception a failure becomes: one variant per exception type
-//! the prototype raises, each holding the message verbatim.
+//! the prototype raises, each holding the message verbatim. The one addition is
+//! [`Error::Overflow`], for the bounded integers of the engine.
 //!
 //! The conversion into a Python exception belongs to the PyO3 layer. This
 //! module stays free of Python so the core of the crate can be tested without
@@ -59,6 +60,14 @@ pub enum Error {
     /// A division by zero. Raised in Python as `ZeroDivisionError`.
     #[error("{0}")]
     ZeroDivision(String),
+
+    /// An integer left the range the engine represents it in. Raised in Python
+    /// as `OverflowError`.
+    ///
+    /// Python integers are unbounded, so the prototype never fails this way:
+    /// this is the one variant whose message is the engine's own.
+    #[error("{0}")]
+    Overflow(String),
 }
 
 impl Error {
@@ -71,7 +80,8 @@ impl Error {
             | Self::Key(message)
             | Self::Index(message)
             | Self::Runtime(message)
-            | Self::ZeroDivision(message) => message,
+            | Self::ZeroDivision(message)
+            | Self::Overflow(message) => message,
         }
     }
 }
@@ -84,7 +94,7 @@ mod tests {
     use super::*;
 
     /// One error of each variant, all carrying the same message.
-    fn every_variant(message: &str) -> [Error; 6] {
+    fn every_variant(message: &str) -> [Error; 7] {
         [
             Error::Value(message.to_owned()),
             Error::Type(message.to_owned()),
@@ -92,6 +102,7 @@ mod tests {
             Error::Index(message.to_owned()),
             Error::Runtime(message.to_owned()),
             Error::ZeroDivision(message.to_owned()),
+            Error::Overflow(message.to_owned()),
         ]
     }
 
