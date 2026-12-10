@@ -20,7 +20,7 @@
 
 import sys
 from importlib.machinery import ModuleSpec
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from types import ModuleType, SimpleNamespace
 
 import pytest
@@ -30,7 +30,7 @@ from nicole import config
 
 from .. import conftest
 from ..conftest import (
-    ENGINE_REPLAY_DIRS,
+    ENGINE_REPLAY_PATHS,
     PROTO_ONLY_MARKER,
     PROTO_ONLY_REASON,
     PROTO_SUITE,
@@ -80,10 +80,12 @@ def test_proto_suite_points_at_the_prototype_tests():
     assert PROTO_SUITE.is_dir()
 
 
-def test_replay_directories_exist():
-    """Every directory enabled for replay is a directory of the prototype suite."""
-    for directory in ENGINE_REPLAY_DIRS:
-        assert (PROTO_SUITE / directory).is_dir(), directory
+def test_replay_paths_exist():
+    """Every path enabled for replay is a directory or a test module of the prototype suite."""
+    for enabled in ENGINE_REPLAY_PATHS:
+        path = PROTO_SUITE / enabled
+        is_module = path.is_file() and path.name.startswith("test_") and path.suffix == ".py"
+        assert path.is_dir() or is_module, enabled
 
 
 def test_proto_only_marker_is_registered(pytestconfig):
@@ -168,7 +170,7 @@ def _raiser(exc: Exception):
 def test_proto_only_tests_are_skipped_everywhere():
     """The marker wins, even inside a directory enabled for replay."""
     path = PROTO_SUITE / "symmetry" / "test_delegate.py"
-    reason = replay_skip_reason(path, proto_only=True, replay_dirs=("symmetry",))
+    reason = replay_skip_reason(path, proto_only=True, replay_paths=("symmetry",))
     assert reason == PROTO_ONLY_REASON
 
 
@@ -181,58 +183,82 @@ def test_proto_only_tests_outside_the_prototype_suite_are_skipped():
 def test_enabled_directory_is_replayed():
     """An unmarked test in an enabled directory runs."""
     path = PROTO_SUITE / "symmetry" / "test_group_elem.py"
-    assert replay_skip_reason(path, proto_only=False, replay_dirs=("symmetry",)) is None
+    assert replay_skip_reason(path, proto_only=False, replay_paths=("symmetry",)) is None
 
 
 def test_directory_not_enabled_is_skipped():
     """An unmarked test in a directory the engine does not cover is skipped."""
     path = PROTO_SUITE / "operations" / "test_contract.py"
-    reason = replay_skip_reason(path, proto_only=False, replay_dirs=("symmetry",))
+    reason = replay_skip_reason(path, proto_only=False, replay_paths=("symmetry",))
     assert reason == "not covered by the Rust engine yet"
 
 
-def test_nested_file_follows_its_top_level_directory():
-    """Only the first directory below `tests/proto/` decides."""
+def test_enabled_module_is_replayed_alone():
+    """An enabled module runs, and the other modules of its directory are skipped."""
+    enabled = ("primary/test_index.py",)
+    module = PROTO_SUITE / "primary" / "test_index.py"
+    sibling = PROTO_SUITE / "primary" / "test_blocks.py"
+    assert replay_skip_reason(module, proto_only=False, replay_paths=enabled) is None
+    assert replay_skip_reason(sibling, proto_only=False, replay_paths=enabled) is not None
+    assert replay_skip_reason(module.parent, proto_only=False, replay_paths=enabled) is not None
+
+
+def test_enabled_paths_are_matched_from_the_suite_root():
+    """A nested path is enabled by its full path, not by its own name."""
     path = PROTO_SUITE / "symmetry" / "nested" / "test_deep.py"
-    assert replay_skip_reason(path, proto_only=False, replay_dirs=("symmetry",)) is None
-    assert replay_skip_reason(path, proto_only=False, replay_dirs=("nested",)) is not None
+    assert replay_skip_reason(path, proto_only=False, replay_paths=("symmetry",)) is None
+    assert replay_skip_reason(path, proto_only=False, replay_paths=("symmetry/nested",)) is None
+    assert replay_skip_reason(path, proto_only=False, replay_paths=("nested",)) is not None
+
+
+def test_enabled_paths_are_matched_by_whole_components():
+    """A path enables what lies below it, not what merely shares its prefix."""
+    path = PROTO_SUITE / "symmetry_extra" / "test_more.py"
+    assert replay_skip_reason(path, proto_only=False, replay_paths=("symmetry",)) is not None
 
 
 def test_top_level_directory_follows_the_replay_list():
-    """A directory of the suite is classified by its own name."""
+    """A directory of the suite is classified by its own path."""
     path = PROTO_SUITE / "symmetry"
-    assert replay_skip_reason(path, proto_only=False, replay_dirs=("symmetry",)) is None
-    assert replay_skip_reason(path, proto_only=False, replay_dirs=("primary",)) is not None
+    assert replay_skip_reason(path, proto_only=False, replay_paths=("symmetry",)) is None
+    assert replay_skip_reason(path, proto_only=False, replay_paths=("primary",)) is not None
 
 
-def test_file_at_the_suite_root_is_skipped():
-    """A file directly under `tests/proto/` belongs to no directory to enable."""
+def test_file_at_the_suite_root_is_skipped_unless_enabled():
+    """A file directly under `tests/proto/` is replayed only when enabled by name."""
     path = PROTO_SUITE / "test_loose.py"
-    reason = replay_skip_reason(path, proto_only=False, replay_dirs=("symmetry",))
+    reason = replay_skip_reason(path, proto_only=False, replay_paths=("symmetry",))
     assert reason == "not covered by the Rust engine yet"
+    assert replay_skip_reason(path, proto_only=False, replay_paths=("test_loose.py",)) is None
 
 
-def test_other_suites_are_never_skipped_by_directory():
+def test_other_suites_are_never_skipped_by_path():
     """Suites outside `tests/proto/` are not subject to the replay list."""
     path = TESTS_ROOT / "dispatch" / "test_config.py"
-    assert replay_skip_reason(path, proto_only=False, replay_dirs=()) is None
+    assert replay_skip_reason(path, proto_only=False, replay_paths=()) is None
 
 
 def test_relative_paths_are_resolved():
     """A path relative to the working directory is classified like an absolute one."""
     absolute = PROTO_SUITE / "symmetry" / "test_group_elem.py"
     relative = Path(conftest.os.path.relpath(absolute))
-    assert replay_skip_reason(relative, proto_only=False, replay_dirs=()) is not None
+    assert replay_skip_reason(relative, proto_only=False, replay_paths=()) is not None
+    assert replay_skip_reason(relative, proto_only=False, replay_paths=("symmetry",)) is None
 
 
 def test_default_replay_list_is_the_module_constant():
-    """Omitting `replay_dirs` applies `ENGINE_REPLAY_DIRS`."""
+    """Omitting `replay_paths` applies `ENGINE_REPLAY_PATHS`."""
     path = PROTO_SUITE / "symmetry" / "test_group_elem.py"
-    expected = None if "symmetry" in ENGINE_REPLAY_DIRS else "not covered by the Rust engine yet"
+    expected = None if "symmetry" in ENGINE_REPLAY_PATHS else "not covered by the Rust engine yet"
     assert replay_skip_reason(path, proto_only=False) == expected
 
 
 # replay_ignores
+
+
+def leads_to_a_replayed_path(directory: str) -> bool:
+    """Whether a top-level directory is enabled, or contains an enabled path."""
+    return any(PurePosixPath(enabled).parts[0] == directory for enabled in ENGINE_REPLAY_PATHS)
 
 
 def test_prototype_suite_has_directories_to_classify():
@@ -243,37 +269,58 @@ def test_prototype_suite_has_directories_to_classify():
 @pytest.mark.parametrize("directory", PROTO_DIRECTORIES)
 def test_directory_not_enabled_is_ignored(directory):
     """A directory of the prototype suite outside the replay list is not collected."""
-    assert replay_ignores(PROTO_SUITE / directory, replay_dirs=())
+    assert replay_ignores(PROTO_SUITE / directory, replay_paths=())
 
 
 @pytest.mark.parametrize("directory", PROTO_DIRECTORIES)
 def test_enabled_directory_is_collected(directory):
     """A directory on the replay list is collected."""
-    assert not replay_ignores(PROTO_SUITE / directory, replay_dirs=(directory,))
+    assert not replay_ignores(PROTO_SUITE / directory, replay_paths=(directory,))
+
+
+def test_directory_leading_to_an_enabled_module_is_collected():
+    """A directory is visited when an enabled module lies below it."""
+    assert not replay_ignores(PROTO_SUITE / "primary", replay_paths=("primary/test_index.py",))
+    assert replay_ignores(PROTO_SUITE / "operations", replay_paths=("primary/test_index.py",))
+
+
+def test_test_module_not_replayed_is_ignored():
+    """A test module outside the replay list is not collected, so it is never imported."""
+    enabled = ("primary/test_index.py",)
+    assert replay_ignores(PROTO_SUITE / "primary" / "test_blocks.py", replay_paths=enabled)
+    assert not replay_ignores(PROTO_SUITE / "primary" / "test_index.py", replay_paths=enabled)
+
+
+def test_test_module_in_an_enabled_directory_is_collected():
+    """Every test module of an enabled directory is collected."""
+    path = PROTO_SUITE / "symmetry" / "test_group_elem.py"
+    assert not replay_ignores(path, replay_paths=("symmetry",))
+    assert replay_ignores(path, replay_paths=())
+
+
+def test_support_files_are_never_ignored():
+    """Files that are not test modules stay in place, enabled or not."""
+    assert not replay_ignores(PROTO_SUITE / "__init__.py", replay_paths=())
+    assert not replay_ignores(PROTO_SUITE / "utils.py", replay_paths=())
+    assert not replay_ignores(PROTO_SUITE / "primary" / "__init__.py", replay_paths=())
 
 
 def test_suite_root_is_never_ignored():
-    """The root of the prototype suite stays, so enabled directories are reached."""
-    assert not replay_ignores(PROTO_SUITE, replay_dirs=())
+    """The root of the prototype suite stays, so enabled paths are reached."""
+    assert not replay_ignores(PROTO_SUITE, replay_paths=())
 
 
-def test_files_are_never_ignored():
-    """Only directories are decided; support files of the suite stay in place."""
-    assert not replay_ignores(PROTO_SUITE / "__init__.py", replay_dirs=())
-    assert not replay_ignores(PROTO_SUITE / "utils.py", replay_dirs=())
-    assert not replay_ignores(PROTO_SUITE / "symmetry" / "test_group_elem.py", replay_dirs=())
-
-
-def test_directories_of_other_suites_are_never_ignored():
+def test_paths_of_other_suites_are_never_ignored():
     """Suites outside `tests/proto/` are collected on any engine."""
-    assert not replay_ignores(TESTS_ROOT / "dispatch", replay_dirs=())
-    assert not replay_ignores(TESTS_ROOT, replay_dirs=())
+    assert not replay_ignores(TESTS_ROOT / "dispatch", replay_paths=())
+    assert not replay_ignores(TESTS_ROOT / "dispatch" / "test_replay.py", replay_paths=())
+    assert not replay_ignores(TESTS_ROOT, replay_paths=())
 
 
 def test_default_ignore_list_is_the_module_constant():
-    """Omitting `replay_dirs` applies `ENGINE_REPLAY_DIRS`."""
+    """Omitting `replay_paths` applies `ENGINE_REPLAY_PATHS`."""
     for directory in PROTO_DIRECTORIES:
-        expected = directory not in ENGINE_REPLAY_DIRS
+        expected = not leads_to_a_replayed_path(directory)
         assert replay_ignores(PROTO_SUITE / directory) == expected, directory
 
 
@@ -289,9 +336,9 @@ def test_prototype_session_collects_every_directory(directory):
 
 @pytest.mark.parametrize("directory", PROTO_DIRECTORIES)
 def test_rust_session_ignores_what_the_engine_cannot_replay(directory):
-    """On the Rust engine, the hook ignores exactly the directories not enabled."""
+    """On the Rust engine, the hook ignores exactly the directories that lead to no replay."""
     session = session_on(config.RUST_ENGINE)
-    expected = None if directory in ENGINE_REPLAY_DIRS else True
+    expected = None if leads_to_a_replayed_path(directory) else True
     assert conftest.pytest_ignore_collect(PROTO_SUITE / directory, session) is expected
 
 
@@ -311,9 +358,9 @@ def test_header_names_the_prototype_engine():
 
 
 def test_header_lists_what_a_rust_session_replays():
-    """A Rust session also announces the directories it replays."""
+    """A Rust session also announces the paths it replays."""
     header = conftest.pytest_report_header(session_on(config.RUST_ENGINE))
-    replayed = ", ".join(ENGINE_REPLAY_DIRS) or "nothing yet"
+    replayed = ", ".join(ENGINE_REPLAY_PATHS) or "nothing yet"
     assert header == f"nicole engine: rust (replaying from tests/proto: {replayed})"
 
 

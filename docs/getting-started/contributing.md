@@ -103,7 +103,7 @@ Where a test lives is determined by what it asserts, not by what it happens to c
 A few rules follow from this table:
 
 - A test in `tests/proto/` uses the public API, imported from `nicole`. One that has to reach into prototype internals imports them from `nicole.proto` and carries the `proto_only` marker.
-- `pytest --engine rust` replays the unmarked tests of `tests/proto/` on the engine, for the directories listed in `ENGINE_REPLAY_DIRS` in `tests/conftest.py`. A port is finished when its directory is on that list and passes.
+- `pytest --engine rust` replays the unmarked tests of `tests/proto/` on the engine, for the directories and modules listed in `ENGINE_REPLAY_PATHS` in `tests/conftest.py`. A port is finished when its tests are on that list and pass.
 - Alignment is exact. `tests/align/` compares with `assert_bitwise_equal`, never with a tolerance, because both implementations run the same libtorch kernels in the same order.
 - New Rust integration files are registered in `tests/engine/main.rs`, the single entry point Cargo compiles.
 - No existing test is weakened or skipped to make the engine pass.
