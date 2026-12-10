@@ -1,13 +1,27 @@
 [build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
+# The Rust engine links the libtorch inside the `torch` package, and the `tch`
+# crate accepts exactly one release of it, so that release must be present at
+# build time.
+requires = ["maturin>=1.0,<2.0", "torch==2.15.0"]
+build-backend = "maturin"
 
-[tool.hatch.build.targets.sdist]
-only-include = [
-  "src/", "tests/", "docs/",
-  "README.md", "LICENSE",
-  "pyproject.toml", "mkdocs.yml",
+[tool.maturin]
+# A mixed project: the Python package lives in `src/nicole/`, the Rust engine
+# in `engine/`, and the compiled extension is placed inside the package.
+python-source = "src"
+module-name = "nicole._engine"
+features = ["python"]
+# The extension must load the libtorch that `torch` itself ships. Repairing the
+# wheel would vendor a second copy and split the two into separate runtimes.
+auditwheel = "skip"
+include = [
+  { path = "tests/**/*", format = "sdist" },
+  { path = "docs/**/*", format = "sdist" },
+  { path = "mkdocs.yml", format = "sdist" },
+  { path = "LICENSE", format = "sdist" },
 ]
+# The include patterns above do not consult .gitignore.
+exclude = ["**/__pycache__/**", "**/.DS_Store"]
 
 [project]
 name = "nicole"
@@ -30,6 +44,7 @@ classifiers = [
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
   "Programming Language :: Python :: 3.15",
+  "Programming Language :: Rust",
   "Topic :: Scientific/Engineering :: Physics",
 ]
 dependencies = [
