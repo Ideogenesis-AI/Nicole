@@ -216,6 +216,11 @@ impl PyIndex {
 }
 
 impl PyIndex {
+    /// The core index behind the object.
+    pub(crate) const fn core(&self) -> &Index {
+        &self.index
+    }
+
     /// An index the core computed, with new `Sector` objects and `group`.
     fn from_core(py: Python<'_>, index: Index, group: &Py<PyAny>) -> PyResult<Self> {
         let sectors = index

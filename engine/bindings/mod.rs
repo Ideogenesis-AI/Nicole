@@ -23,8 +23,9 @@
 //!
 //! The extension reproduces the layout of the prototype package: its top level
 //! exports the public names the engine provides so far, and the submodules
-//! `typing`, `symmetry`, with the modules of the latter, and `index` sit at the
-//! paths of their prototype counterparts. The dispatcher aliases them under `nicole`.
+//! `typing`, `symmetry`, with the modules of the latter, `index`, and `blocks`
+//! sit at the paths of their prototype counterparts. The dispatcher aliases
+//! them under `nicole`.
 //! Two more names serve the dispatcher, to decide whether the engine may be
 //! activated:
 //!
@@ -32,9 +33,12 @@
 //! - `TORCH_VERSION`: the libtorch version the engine was built against, from
 //!   [`crate::TORCH_VERSION`].
 
+mod blocks;
+mod bridge;
 mod error;
 mod index;
 mod symmetry;
+mod torch;
 mod typing;
 
 use pyo3::prelude::*;
@@ -51,6 +55,8 @@ fn engine_module(module: &Bound<'_, PyModule>) -> PyResult<()> {
     let typing = typing::module(module)?;
     let symmetry = symmetry::module(module)?;
     let index = index::module(module, &typing)?;
+    let delegate = bridge::module(&symmetry, &typing)?;
+    blocks::module(module, &typing, &delegate)?;
 
     // The public names of the prototype's top level, in its order, as far as
     // they are ported.
