@@ -32,6 +32,22 @@
 
 
 # ------------------------------------------------------- #
+#                 .gitignore for Rust                     #
+# ------------------------------------------------------- #
+
+# Build artifacts of the engine
+/target/
+
+# Cargo lock file (the engine is built as a library)
+Cargo.lock
+
+# Raw coverage profiles written by instrumented binaries
+*.profraw
+*.profdata
+
+
+
+# ------------------------------------------------------- #
 #                .gitignore for Python                    #
 # ------------------------------------------------------- #
 

@@ -1,0 +1,68 @@
+[package]
+name = "nicole"
+version = "0.5.1"
+edition = "2024"
+rust-version = "1.85"
+license = "GPL-3.0-or-later"
+description = "Nicole: a symmetry-aware tensor library"
+homepage = "https://ideogenesis-ai.github.io/Nicole"
+repository = "https://github.com/Ideogenesis-AI/Nicole"
+documentation = "https://ideogenesis-ai.github.io/Nicole"
+keywords = ["tensor", "symmetry", "quantum", "pytorch", "block-sparse"]
+categories = ["algorithms", "mathematics", "science"]
+readme = "README.md"
+build = "engine/build.rs"
+# The files that make up the crate, for `cargo package` and for the Python
+# source distribution alike. Maturin adds the Python package and the entries
+# listed in pyproject.toml to the latter. Without this list, every file the
+# working tree happens to hold would be packaged.
+include = [
+  "/engine/**",
+  "/tests/engine/**/*.rs",
+  # Read by the integration tests, which hold the two manifests to one version.
+  "/pyproject.toml",
+  "/.cargo/config.toml",
+  "/clippy.toml",
+  "/README.md",
+  "/LICENSE",
+]
+
+[lib]
+name = "nicole"
+path = "engine/lib.rs"
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+tch = "0.27"
+# A direct dependency so that `engine/build.rs` receives the location of
+# libtorch through the `links` metadata of torch-sys.
+torch-sys = "0.27"
+thiserror = "2.0"
+pyo3 = { version = "0.30", features = ["extension-module"], optional = true }
+pyo3-tch = { version = "0.27", optional = true }
+
+[features]
+default = []
+# The PyO3 layer in `engine/bindings/`, which turns the crate into the
+# `nicole._engine` extension module. It stays optional so that Rust dependents
+# and `cargo test` never link libpython.
+python = ["dep:pyo3", "dep:pyo3-tch", "tch/python-extension"]
+# Reserved for test helpers compiled into the library for the integration
+# suite. Nothing needs it yet; the test commands pass it so they never change.
+test-utils = []
+
+[[test]]
+name = "engine"
+path = "tests/engine/main.rs"
+
+[lints.rust]
+missing_docs = "deny"
+unsafe_code = "deny"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+# Library code reports failures through `nicole::Error`. Tests are exempt; see
+# `clippy.toml`.
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
