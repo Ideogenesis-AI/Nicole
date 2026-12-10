@@ -50,7 +50,7 @@ import torch
 from nicole import Direction, Index, Sector, Tensor, U1Group, SU2Group
 from nicole import identity, isometry, oplus, diag, merge_axes, contract, decomp, trace, load_space
 from nicole.decomp import eig
-from tests.utils import populate_random_weights
+from ..utils import populate_random_weights
 
 
 # ---------------------------------------------------------------------------

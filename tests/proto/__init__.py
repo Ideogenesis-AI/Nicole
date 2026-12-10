@@ -16,7 +16,7 @@
 # along with Nicole. If not, see <https://www.gnu.org/licenses/>.
 
 
-"""Test suite for the Nicole symmetry-aware tensor network library.
+"""Behavioral test suite for the Nicole symmetry-aware tensor network library.
 
 This package contains comprehensive unit tests and integration tests for all
 components of the Nicole library, organized into thematic subdirectories.
@@ -76,24 +76,24 @@ Root level:
 Running Tests
 -------------
 Execute all tests:
-    $ pytest tests/
+    $ pytest tests/proto/
 
 Run tests in a specific category:
-    $ pytest tests/primary/
-    $ pytest tests/operations/
-    $ pytest tests/symmetry/
-    $ pytest tests/support/
-    $ pytest tests/integration/
+    $ pytest tests/proto/primary/
+    $ pytest tests/proto/operations/
+    $ pytest tests/proto/symmetry/
+    $ pytest tests/proto/support/
+    $ pytest tests/proto/integration/
 
 Run specific test file:
-    $ pytest tests/operations/test_contract.py
+    $ pytest tests/proto/operations/test_contract.py
 
 Run with verbose output:
-    $ pytest tests/ -v
+    $ pytest tests/proto/ -v
 
 Run tests matching a pattern:
-    $ pytest tests/ -k "svd"
+    $ pytest tests/proto/ -k "svd"
 
 Run a specific test function:
-    $ pytest tests/operations/test_decomp.py::test_svd_basic
+    $ pytest tests/proto/operations/test_decomp.py::test_svd_basic
 """
