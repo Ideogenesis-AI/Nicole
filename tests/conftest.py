@@ -1,0 +1,185 @@
+# Copyright (C) 2026 Changkai Zhang.
+#
+# This file is part of Nicole library.
+#
+# Nicole is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License as published
+# by the Free Software Foundation, either version 3 of the License,
+# or (at your option) any later version.
+#
+# Nicole is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with Nicole. If not, see <https://www.gnu.org/licenses/>.
+
+
+"""Pytest configuration shared by every Nicole test suite.
+
+This module selects the engine a test run exercises and decides which tests
+of the prototype suite are replayed on the Rust engine.
+
+Engine selection
+----------------
+`pytest --engine NAME` runs the session on engine `NAME` (`python` or `rust`).
+Without the option, the session follows `NICOLE_ENGINE` and then the library
+default, exactly as user code would. The engine is fixed when `nicole` is first
+imported, so this module must not import `nicole` at the top level: the option
+has to reach the environment first.
+
+Replay on the Rust engine
+-------------------------
+The suite under `tests/proto/` specifies the public behavior of the library.
+When the session runs on the Rust engine, a test of that suite is skipped if
+
+- it carries the `proto_only` marker, because it drives prototype internals
+  that have no counterpart in the public API, or
+- its top-level directory is not listed in `ENGINE_REPLAY_DIRS`, because the
+  engine does not cover that part of the API yet.
+
+Every other test runs unchanged, which holds the engine to the prototype's
+behavior.
+"""
+
+from __future__ import annotations
+
+import importlib
+import os
+from pathlib import Path
+from typing import List, Optional
+
+import pytest
+
+# Mirrors `nicole.config`, which cannot be imported here before the engine is
+# chosen. `tests/dispatch/test_replay.py` checks that the two stay in agreement.
+ENGINE_ENV_VAR = "NICOLE_ENGINE"
+RUST_ENGINE = "rust"
+
+# Marker for tests that exercise prototype internals.
+PROTO_ONLY_MARKER = "proto_only"
+
+# Root of the prototype suite.
+PROTO_SUITE = Path(__file__).resolve().parent / "proto"
+
+# Top-level directories of the prototype suite that the Rust engine passes.
+# Each port phase appends the directories it completes.
+ENGINE_REPLAY_DIRS: tuple[str, ...] = ()
+
+# Session-wide record of the active engine, filled in by `pytest_configure`.
+_ENGINE_KEY = pytest.StashKey[str]()
+
+
+def activate_engine(requested: Optional[str]) -> str:
+    """Fix the engine for this session and report it.
+
+    Parameters
+    ----------
+    requested:
+        Engine named on the command line, or `None` to follow the environment.
+
+    Returns
+    -------
+    str
+        Identifier of the engine the session runs on.
+
+    Raises
+    ------
+    pytest.UsageError
+        When the requested engine is unknown or cannot be loaded, or when
+        `nicole` was imported before the request could take effect.
+    """
+    if requested is not None:
+        os.environ[ENGINE_ENV_VAR] = requested
+
+    try:
+        nicole = importlib.import_module("nicole")
+    except (ValueError, ImportError) as exc:
+        raise pytest.UsageError(f"cannot activate the Nicole engine: {exc}") from exc
+
+    # A plugin or an earlier conftest may have imported `nicole` already, in
+    # which case the selection above came too late to matter. Running the
+    # session on a different engine than the one asked for would be silent
+    # and misleading, so it is refused.
+    active = nicole.get_engine()
+    if requested is not None and active != requested.strip().lower():
+        raise pytest.UsageError(
+            f"--engine {requested} was requested, but nicole is already running on "
+            f"the {active!r} engine; the engine is fixed at first import"
+        )
+    return active
+
+
+def replay_skip_reason(
+    path: Path,
+    proto_only: bool,
+    replay_dirs: tuple[str, ...] = ENGINE_REPLAY_DIRS,
+) -> Optional[str]:
+    """Explain why a test is skipped when the session runs on the Rust engine.
+
+    Parameters
+    ----------
+    path:
+        File that defines the test.
+    proto_only:
+        Whether the test carries the `proto_only` marker.
+    replay_dirs:
+        Top-level directories of the prototype suite enabled for replay.
+
+    Returns
+    -------
+    Optional[str]
+        The skip reason, or `None` when the test runs on the Rust engine.
+    """
+    if proto_only:
+        return "exercises prototype internals"
+
+    try:
+        relative = path.resolve().relative_to(PROTO_SUITE)
+    except ValueError:
+        # Suites outside `tests/proto/` decide for themselves what they need.
+        return None
+
+    # A file directly under `tests/proto/` has no directory to enable.
+    directory = relative.parts[0] if len(relative.parts) > 1 else None
+    if directory in replay_dirs:
+        return None
+    return "not covered by the Rust engine yet"
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    """Register the `--engine` command-line option."""
+    parser.addoption(
+        "--engine",
+        action="store",
+        default=None,
+        metavar="NAME",
+        help=(
+            "Nicole engine to run the session on: 'python' for the prototype, "
+            f"'rust' for the compiled engine. Defaults to ${ENGINE_ENV_VAR}, "
+            "then to the library default."
+        ),
+    )
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """Fix the engine before any test module imports `nicole`."""
+    config.stash[_ENGINE_KEY] = activate_engine(config.getoption("engine"))
+
+
+def pytest_report_header(config: pytest.Config) -> str:
+    """Show the active engine at the top of the session report."""
+    return f"nicole engine: {config.stash[_ENGINE_KEY]}"
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: List[pytest.Item]) -> None:
+    """Skip the tests that cannot be replayed on the Rust engine."""
+    if config.stash[_ENGINE_KEY] != RUST_ENGINE:
+        return
+
+    for item in items:
+        proto_only = item.get_closest_marker(PROTO_ONLY_MARKER) is not None
+        reason = replay_skip_reason(item.path, proto_only)
+        if reason is not None:
+            item.add_marker(pytest.mark.skip(reason=reason))
