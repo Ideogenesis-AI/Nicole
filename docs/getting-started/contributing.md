@@ -55,7 +55,7 @@ cargo test --features test-utils      # Rust unit and integration tests
 Nicole carries two implementations of one public API, and `import nicole` binds the public names to one of them, chosen once at import time:
 
 - The **prototype** is pure Python, in `src/nicole/proto/`. It is the specification: its behavior defines what Nicole does.
-- The **engine** is written in Rust, in `engine/`, and compiled into the extension module `nicole._engine`. It reproduces the prototype exactly, down to the order of the blocks and the bits of every number. The same crate is an ordinary Rust library, `nicole`, that Rust-based algorithms can depend on directly, so its public Rust API is held to the standard of a public interface.
+- The **engine** is written in Rust, in `engine/`, and compiled into the extension module `nicole._engine`. On every valid input it reproduces the prototype exactly, down to the order of the blocks and the bits of every number. The same crate is an ordinary Rust library, `nicole`, that Rust-based algorithms can depend on directly, so its public Rust API is held to the standard of a public interface.
 
 Set the `NICOLE_ENGINE` environment variable to `python` or `rust` to choose explicitly, and call `nicole.get_engine()` to see which one is active. An explicit request for an engine that cannot be loaded is an error; without a request, Nicole warns and falls back to the prototype. While the engine is being ported, the prototype is the default, and the engine provides only the part of the public API it already covers.
 
@@ -67,7 +67,9 @@ A change to behavior always lands in the prototype first:
 2. Port it to `engine/`, with inline unit tests and, for mathematical properties, tests in `tests/engine/`.
 3. Add cases to `tests/align/` that run the feature on both implementations and require identical output.
 
-If the two disagree, the prototype is right by definition. When the prototype itself looks wrong, fix it there, with a test, and let the engine follow; never make the engine deviate on its own.
+If the two disagree on a valid input, the prototype is right by definition. When the prototype itself looks wrong, fix it there, with a test, and let the engine follow; never make the engine deviate on its own.
+
+Agreement is required within the domain of an operation, not outside it. The engine reads its arguments by their types, as Rust does, and may refuse an input the prototype accepts by accident or fails on in passing, such as a charge of the wrong form or a key of the wrong length. Such a refusal raises the exception the engine finds fitting, with its own message, and is tested in `tests/engine/bindings/` or inline. The engine never carries code whose only purpose is to reproduce how the prototype fails.
 
 ## Testing
 
@@ -105,6 +107,8 @@ A few rules follow from this table:
 - A test in `tests/proto/` uses the public API, imported from `nicole`. One that has to reach into prototype internals imports them from `nicole.proto` and carries the `proto_only` marker.
 - `pytest --engine rust` replays the unmarked tests of `tests/proto/` on the engine, for the directories and modules listed in `ENGINE_REPLAY_PATHS` in `tests/conftest.py`. A port is finished when its tests are on that list and pass.
 - Alignment is exact. `tests/align/` compares with `assert_bitwise_equal`, never with a tolerance, because both implementations run the same libtorch kernels in the same order.
+- Alignment draws valid inputs. A refusal belongs in `tests/align/` only where both implementations refuse an input for the same reason, which `assert_refused_alike` checks without comparing messages.
+- Alignment stays fast. Strategies keep shapes and spins small, and a test that builds bridges through yuzuha draws a few dozen examples, so the suite runs in seconds.
 - New Rust integration files are registered in `tests/engine/main.rs`, the single entry point Cargo compiles.
 - No existing test is weakened or skipped to make the engine pass.
 
@@ -142,7 +146,7 @@ RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
 
 - Every public item is documented, with `# Errors` and `# Panics` sections where they apply; undocumented items do not compile.
 - `unsafe` code is denied. Where the PyO3 layer cannot avoid it, the exception is allowed locally with a `// SAFETY:` comment.
-- Library code never calls `unwrap`, `expect`, or `panic!`. Failures are returned as `nicole::Error`, which carries the exception type and the message the prototype raises.
+- Library code never calls `unwrap`, `expect`, or `panic!`. Failures are returned as `nicole::Error`, which carries the exception type and the message, those of the prototype wherever it refuses the input for the same reason. A tch call that can fail goes through its `f_` form; note that even these panic when libtorch rejects a `Scalar` argument, so the engine checks such arguments before the call.
 - Types, functions, and modules carry the prototype's names, so the two implementations read side by side.
 
 ## Submitting Changes
