@@ -516,10 +516,11 @@ fn truth(tensor: &Tensor) -> Result<bool> {
 /// The value of a one-element tensor, as `Tensor.item` gives it.
 fn item(tensor: &Tensor) -> Result<Scale> {
     if is_complex(tensor.kind()) {
-        let parts = tensor.f_view_as_real()?;
+        // The parts are read apart, which a lazily conjugated tensor allows
+        // and `view_as_real` does not.
         return Ok(Scale::Complex {
-            re: parts.f_double_value(&[0])?,
-            im: parts.f_double_value(&[1])?,
+            re: tensor.f_real()?.f_double_value(&[])?,
+            im: tensor.f_imag()?.f_double_value(&[])?,
         });
     }
     Ok(Scale::Real(tensor.f_double_value(&[])?))
