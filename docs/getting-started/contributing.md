@@ -42,17 +42,31 @@ mkdocs serve
 
 ## Testing
 
-Nicole uses `pytest` for testing. The test suite is comprehensive with 1400+ tests covering all functionality:
+Nicole uses `pytest` for testing. The test suite is comprehensive with 2000+ tests covering all functionality:
 
 ```bash
 # Run all tests
 pytest
 
 # Run specific test file
-pytest tests/test_contract.py
+pytest tests/proto/operations/test_contract.py
 
 # Run with coverage
 pytest --cov=nicole --cov-report=html
+```
+
+The suite is split by what it exercises:
+
+- `tests/proto/` specifies the behavior of the public API and runs against the Python prototype in `src/nicole/proto/`. Tests that reach into prototype internals carry the `proto_only` marker.
+- `tests/dispatch/` covers engine selection and the dispatcher in `src/nicole/`.
+
+## Engines
+
+`import nicole` binds the public API to one engine, chosen once at import time. The Python prototype in `src/nicole/proto/` is the specification: new features land there first. Set the `NICOLE_ENGINE` environment variable to `python` or `rust` to choose explicitly, and call `nicole.get_engine()` to see which one is active:
+
+```bash
+# Run the test suite on a specific engine
+pytest --engine python
 ```
 
 ## Code Style
