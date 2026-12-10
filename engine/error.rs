@@ -24,6 +24,18 @@
 //! the prototype raises, each holding the message verbatim. The one addition is
 //! [`Error::Overflow`], for the bounded integers of the engine.
 //!
+//! Two libraries fail on the engine's behalf, and their errors convert into
+//! [`Error`] as the prototype sees them:
+//!
+//! - **yuzuha.** The prototype calls the Python bindings of yuzuha, which turn
+//!   a [`yuzuha::YuzuhaError`] into a `ValueError` or a `RuntimeError` with a
+//!   message of their own. The conversion here repeats theirs.
+//! - **libtorch.** A [`tch::TchError`] becomes [`Error::Runtime`], the class of
+//!   most exceptions torch raises, with libtorch's message stripped of its C++
+//!   backtrace. torch raises a few failures as other classes, such as
+//!   `IndexError` for a dimension out of range, which the engine reports as
+//!   [`Error::Runtime`] all the same.
+//!
 //! The conversion into a Python exception belongs to the PyO3 layer. This
 //! module stays free of Python so the core of the crate can be tested without
 //! an interpreter.
@@ -82,6 +94,44 @@ impl Error {
             | Self::Runtime(message)
             | Self::ZeroDivision(message)
             | Self::Overflow(message) => message,
+        }
+    }
+}
+
+/// Classifies and words a yuzuha error as the Python bindings of yuzuha do.
+impl From<yuzuha::YuzuhaError> for Error {
+    fn from(error: yuzuha::YuzuhaError) -> Self {
+        use yuzuha::YuzuhaError as Y;
+        match error {
+            Y::InvalidSpin(j) => Self::Value(format!("Invalid spin value: {j}")),
+            Y::InvalidMagneticNumber { j, m } => {
+                Self::Value(format!("Invalid magnetic number {m} for spin {j}"))
+            }
+            Y::InvalidCGTSpec(message) => Self::Value(format!("Invalid CGSpec: {message}")),
+            Y::TriangleViolation(j1, j2, j3) => Self::Value(format!(
+                "Triangle inequality violation: j1={j1}, j2={j2}, j3={j3}"
+            )),
+            Y::InvalidContraction(message) => {
+                Self::Value(format!("Invalid contraction: {message}"))
+            }
+            Y::CacheError(message) => Self::Runtime(format!("Cache error: {message}")),
+            other => Self::Runtime(format!("Yuzuha error: {other}")),
+        }
+    }
+}
+
+/// Keeps the message of a libtorch exception and drops its C++ backtrace, as
+/// torch's Python layer shows it.
+impl From<tch::TchError> for Error {
+    fn from(error: tch::TchError) -> Self {
+        match error {
+            tch::TchError::Torch(message) => {
+                let end = message
+                    .find("\nException raised from")
+                    .unwrap_or(message.len());
+                Self::Runtime(message[..end].to_owned())
+            }
+            other => Self::Runtime(other.to_string()),
         }
     }
 }
@@ -150,6 +200,74 @@ mod tests {
 
         let boxed: Box<dyn std::error::Error> = Box::new(Error::Value("boxed".to_owned()));
         assert_eq!(boxed.to_string(), "boxed");
+    }
+
+    #[test]
+    fn yuzuha_errors_read_as_the_python_bindings_word_them() {
+        use yuzuha::YuzuhaError as Y;
+        let cases = [
+            (
+                Y::InvalidSpin(-1),
+                Error::Value("Invalid spin value: -1".to_owned()),
+            ),
+            (
+                Y::InvalidMagneticNumber { j: 1, m: 3 },
+                Error::Value("Invalid magnetic number 3 for spin 1".to_owned()),
+            ),
+            (
+                Y::InvalidCGTSpec("bad".to_owned()),
+                Error::Value("Invalid CGSpec: bad".to_owned()),
+            ),
+            (
+                Y::TriangleViolation(1, 1, 4),
+                Error::Value("Triangle inequality violation: j1=1, j2=1, j3=4".to_owned()),
+            ),
+            (
+                Y::InvalidContraction("axes".to_owned()),
+                Error::Value("Invalid contraction: axes".to_owned()),
+            ),
+            (
+                Y::CacheError("locked".to_owned()),
+                Error::Runtime("Cache error: locked".to_owned()),
+            ),
+            (
+                Y::IndexOutOfBounds(5, 3),
+                Error::Runtime(
+                    "Yuzuha error: Edge index 5 out of bounds (number of edges: 3)".to_owned(),
+                ),
+            ),
+            (
+                Y::IncompatibleEdges(1, 2),
+                Error::Runtime(
+                    "Yuzuha error: Incompatible edge spins for contraction: J1=1, J2=2".to_owned(),
+                ),
+            ),
+        ];
+        for (error, expected) in cases {
+            assert_eq!(Error::from(error), expected);
+        }
+    }
+
+    #[test]
+    fn torch_errors_keep_the_message_of_libtorch_without_its_backtrace() {
+        let error = tch::TchError::Torch(
+            "shape mismatch: [2] vs [3]\nException raised from check at Foo.h:13 (most recent \
+             call first):\nframe #0: c10::Error::Error"
+                .to_owned(),
+        );
+        assert_eq!(
+            Error::from(error),
+            Error::Runtime("shape mismatch: [2] vs [3]".to_owned())
+        );
+        let bare = tch::TchError::Torch("no backtrace".to_owned());
+        assert_eq!(Error::from(bare), Error::Runtime("no backtrace".to_owned()));
+    }
+
+    #[test]
+    fn other_tch_errors_keep_their_display() {
+        let error = tch::TchError::Kind("unsupported kind".to_owned());
+        let message = error.to_string();
+        assert_eq!(Error::from(error), Error::Runtime(message));
     }
 
     #[test]
