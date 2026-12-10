@@ -136,6 +136,7 @@ def test_index_rejects_negative_dimension():
         Index(Direction.OUT, group, sectors=(Sector(1, -3),))
 
 
+@pytest.mark.proto_only
 def test_index_rejects_non_positive_sector_dim():
     """Test that Index construction rejects a sector of non-positive dimension.
 
