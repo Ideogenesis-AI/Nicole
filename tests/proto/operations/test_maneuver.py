@@ -134,7 +134,7 @@ def test_allclose_su2_same_physical_different_gauge():
     A = Tensor.random([idx1, idx2], seed=42, itags=["a", "b"])
 
     # Scale both R and W inversely — physical tensor R @ W is preserved
-    import nicole.symmetry.delegate as dg
+    import nicole.proto.symmetry.delegate as dg
     B = Tensor.random([idx1, idx2], seed=42, itags=["a", "b"])
     for k in B.data:
         B.data[k] = B.data[k] * 2.0

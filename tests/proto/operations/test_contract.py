@@ -2048,7 +2048,7 @@ def test_trace_with_no_pairs_returns_the_input():
 
 def test_detect_trace_pairs_defaults_to_no_exclusions():
     """Test that the pair detector works when called without an exclusion set."""
-    from nicole.contract import _detect_trace_pairs
+    from nicole.proto.contract import _detect_trace_pairs
 
     group = U1Group()
     idx = Index(Direction.IN, group, sectors=(Sector(0, 2), Sector(1, 2)))

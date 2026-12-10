@@ -26,7 +26,7 @@ import pytest
 
 from nicole import Direction, Index, Sector, Tensor, contract, decomp
 from nicole import U1Group, SU2Group
-from nicole.decomp import svd, _rsvd_budget, _rsvd_matrix, _svd_robust
+from nicole.proto.decomp import svd, _rsvd_budget, _rsvd_matrix, _svd_robust
 from ..utils import assert_charge_neutral, populate_random_weights
 
 

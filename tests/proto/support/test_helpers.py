@@ -23,12 +23,12 @@ import math
 import torch
 import pytest
 
-from nicole.symmetry import delegate as dg
+from nicole.proto.symmetry import delegate as dg
 from nicole import Tensor, U1Group, Z2Group, SU2Group, ProductGroup
 from nicole import Direction, Index, Sector
 from nicole import filter_blocks
 from nicole.serialize import serialize, deserialize
-from nicole.serialize import _serialize_group, _deserialize_group
+from nicole.proto.serialize import _serialize_group, _deserialize_group
 from ..utils import assert_dtype_coherent, populate_random_weights, OpaqueGroup
 
 

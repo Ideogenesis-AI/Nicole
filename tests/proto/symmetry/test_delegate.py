@@ -24,8 +24,8 @@ import yuzuha
 
 from nicole import Direction, Sector, Index, Tensor
 from nicole import ProductGroup, SU2Group, U1Group, Z2Group
-from nicole.symmetry.delegate import Bridge, compute_xsymbol, compute_rsymbol, fs_phase
-from nicole.symmetry import delegate as dg
+from nicole.proto.symmetry.delegate import Bridge, compute_xsymbol, compute_rsymbol, fs_phase
+from nicole.proto.symmetry import delegate as dg
 
 
 def test_bridge_basic_instantiation():

@@ -23,7 +23,7 @@ import torch
 from nicole import Direction, Index, Tensor, U1Group, Z2Group, Sector
 from nicole.symmetry.unitary import SU2Group
 from nicole.symmetry.product import ProductGroup
-from nicole.display import (
+from nicole.proto.display import (
     _charge_components,
     _format_bytes,
     _format_count_list,

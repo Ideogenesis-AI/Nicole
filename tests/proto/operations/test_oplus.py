@@ -24,7 +24,7 @@ import pytest
 from nicole import Direction, Index, Sector, Tensor, U1Group, Z2Group, SU2Group
 from nicole import contract, oplus
 from nicole.symmetry.product import ProductGroup
-from nicole.symmetry import delegate as dg
+from nicole.proto.symmetry import delegate as dg
 from ..utils import assert_charge_neutral
 
 

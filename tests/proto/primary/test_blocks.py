@@ -25,8 +25,8 @@ import pytest
 import yuzuha
 
 from nicole import Direction, Index, Sector, U1Group, Z2Group, SU2Group
-from nicole.blocks import BlockSchema
-import nicole.symmetry.delegate as dg
+from nicole.proto.blocks import BlockSchema
+import nicole.proto.symmetry.delegate as dg
 
 
 def test_iter_admissible_keys_simple():

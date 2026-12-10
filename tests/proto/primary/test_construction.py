@@ -23,7 +23,7 @@ import torch
 import pytest
 
 from nicole import Direction, Index, Sector, Tensor, U1Group, Z2Group, SU2Group
-from nicole.blocks import BlockSchema
+from nicole.proto.blocks import BlockSchema
 from nicole.symmetry.product import ProductGroup
 from ..utils import assert_charge_neutral
 
@@ -321,7 +321,7 @@ def test_tensor_norm_su2_zero():
 
 def test_tensor_norm_su2_custom_weights():
     """Test Tensor.norm() for SU(2) tensor with custom weights."""
-    import nicole.symmetry.delegate as dg
+    import nicole.proto.symmetry.delegate as dg
     
     group = SU2Group()
     idx1 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
@@ -473,7 +473,7 @@ def test_tensor_validation_su2_missing_intw():
 
 def test_tensor_validation_intw_keys_mismatch():
     """Test that mismatched intertwiner keys vs data keys raises error."""
-    import nicole.symmetry.delegate as dg
+    import nicole.proto.symmetry.delegate as dg
     
     group = SU2Group()
     idx1 = Index(Direction.IN, group, sectors=(Sector(1, 2),))
@@ -492,7 +492,7 @@ def test_tensor_validation_intw_keys_mismatch():
 
 def test_tensor_validation_bridge_wrong_num_external():
     """Test that Bridge with wrong number of external edges raises error."""
-    import nicole.symmetry.delegate as dg
+    import nicole.proto.symmetry.delegate as dg
     
     group = SU2Group()
     idx1 = Index(Direction.IN, group, sectors=(Sector(1, 2),))

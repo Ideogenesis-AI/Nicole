@@ -22,7 +22,7 @@ import pytest
 import torch
 
 from nicole import Direction, Index, Sector, Tensor, U1Group
-from nicole.typing import (
+from nicole.proto.typing import (
     complex_dtype_for,
     normalize_dtype_for_device,
     promote_tensors,

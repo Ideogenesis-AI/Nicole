@@ -26,7 +26,7 @@ from nicole import Direction, Index, Sector, Tensor, U1Group, Z2Group, SU2Group
 from nicole import contract
 from nicole.decomp import svd
 from nicole.symmetry.product import ProductGroup
-import nicole.symmetry.delegate as dg
+import nicole.proto.symmetry.delegate as dg
 from ..utils import assert_blocks_equal, populate_random_weights
 
 

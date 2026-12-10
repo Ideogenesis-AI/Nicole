@@ -27,8 +27,8 @@ import pytest
 
 from nicole import Direction, Index, Sector, Tensor, U1Group, SU2Group
 from nicole import diag, identity, isometry
-from nicole.blocks import BlockSchema
-from nicole.symmetry import delegate as dg
+from nicole.proto.blocks import BlockSchema
+from nicole.proto.symmetry import delegate as dg
 from ..utils import assert_blocks_equal, assert_dtype_coherent, populate_random_weights
 
 

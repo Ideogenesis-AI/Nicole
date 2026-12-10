@@ -66,9 +66,9 @@ from __future__ import annotations
 import torch
 
 from nicole import Tensor
-from nicole.blocks import BlockSchema
+from nicole.proto.blocks import BlockSchema
+from nicole.proto.symmetry.delegate import Bridge
 from nicole.symmetry.base import SymmetryGroup
-from nicole.symmetry.delegate import Bridge
 
 
 class OpaqueGroup(SymmetryGroup):
