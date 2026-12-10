@@ -319,6 +319,7 @@ def test_tensor_norm_su2_zero():
     assert tensor.norm() == 0.0
 
 
+@pytest.mark.proto_only
 def test_tensor_norm_su2_custom_weights():
     """Test Tensor.norm() for SU(2) tensor with custom weights."""
     import nicole.proto.symmetry.delegate as dg
@@ -471,6 +472,7 @@ def test_tensor_validation_su2_missing_intw():
         Tensor(indices=(idx1, idx2), itags=("a", "b"), data=data, intw=None, dtype=torch.float64)
 
 
+@pytest.mark.proto_only
 def test_tensor_validation_intw_keys_mismatch():
     """Test that mismatched intertwiner keys vs data keys raises error."""
     import nicole.proto.symmetry.delegate as dg
@@ -490,6 +492,7 @@ def test_tensor_validation_intw_keys_mismatch():
         Tensor(indices=(idx1, idx2), itags=("a", "b"), data=data, intw=intw, dtype=torch.float64)
 
 
+@pytest.mark.proto_only
 def test_tensor_validation_bridge_wrong_num_external():
     """Test that Bridge with wrong number of external edges raises error."""
     import nicole.proto.symmetry.delegate as dg
@@ -953,6 +956,7 @@ def test_prune_preserves_all_used_sectors():
     assert set(tensor.indices[1].charges()) == {0, 1}
 
 
+@pytest.mark.proto_only
 def test_prune_with_complex_charge_structure():
     """Test pruning with complex multi-index tensors."""
     group = U1Group()
@@ -978,6 +982,7 @@ def test_prune_with_complex_charge_structure():
         assert BlockSchema.charges_conserved(tensor.indices, block_key)
 
 
+@pytest.mark.proto_only
 def test_prune_maintains_block_validity():
     """Test that after pruning, all blocks remain valid."""
     group = U1Group()

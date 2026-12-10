@@ -27,6 +27,10 @@ from nicole import ProductGroup, SU2Group, U1Group, Z2Group
 from nicole.proto.symmetry.delegate import Bridge, compute_xsymbol, compute_rsymbol, fs_phase
 from nicole.proto.symmetry import delegate as dg
 
+# Every test here drives the prototype's Yuzuha delegation layer directly; it
+# has no counterpart in the public API.
+pytestmark = pytest.mark.proto_only
+
 
 def test_bridge_basic_instantiation():
     """Test basic Bridge instantiation with valid CGSpec and weights."""

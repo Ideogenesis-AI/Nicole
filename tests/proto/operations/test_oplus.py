@@ -1041,6 +1041,7 @@ def test_oplus_su2_single_axis():
     assert C.intw[(1, 1)].num_components == 1
 
 
+@pytest.mark.proto_only
 def test_oplus_su2_concatenates_weights():
     """Test that oplus concatenates Bridge weights for incompatible cases."""
 
@@ -1103,6 +1104,7 @@ def test_oplus_su2_preserves_norm():
     assert abs(actual_norm_sq - expected_norm_sq) < 1e-10
 
 
+@pytest.mark.proto_only
 def test_oplus_su2_compatible_weights():
     """Test SU(2) oplus when tensors have compatible weights."""
     group = SU2Group()
@@ -1274,6 +1276,7 @@ def test_oplus_su2_charge_present_only_in_first_operand():
     assert torch.allclose(C.data[(2, 2)][:1], A.data[(2, 2)])
 
 
+@pytest.mark.proto_only
 def test_oplus_su2_incompatible_weights():
     """Test SU(2) oplus with different number of components."""
 

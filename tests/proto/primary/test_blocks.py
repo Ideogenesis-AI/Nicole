@@ -28,6 +28,10 @@ from nicole import Direction, Index, Sector, U1Group, Z2Group, SU2Group
 from nicole.proto.blocks import BlockSchema
 import nicole.proto.symmetry.delegate as dg
 
+# Every test here drives `BlockSchema` and `Bridge` directly; both are prototype
+# internals with no counterpart in the public API.
+pytestmark = pytest.mark.proto_only
+
 
 def test_iter_admissible_keys_simple():
     """Test BlockSchema.iter_admissible_keys with simple indices."""

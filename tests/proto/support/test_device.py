@@ -437,6 +437,7 @@ def test_mps_dtype_normalization_diag():
         assert block.device.type == 'mps'
 
 
+@pytest.mark.proto_only
 @pytest.mark.skipif(not torch.backends.mps.is_available(), reason="MPS not available")
 def test_mps_dtype_normalization_bridge_from_block():
     """Test that Bridge.from_block normalizes the dtype of synthesized weights."""
@@ -480,6 +481,7 @@ def test_mps_regularize_complex_higher_order():
         )
 
 
+@pytest.mark.proto_only
 @pytest.mark.skipif(not torch.backends.mps.is_available(), reason="MPS not available")
 def test_mps_bridge_collinear_complex():
     """Test that the complex collinearity check runs on MPS.

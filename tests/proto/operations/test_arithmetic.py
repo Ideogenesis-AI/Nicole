@@ -164,6 +164,7 @@ def test_eq_intw_present_vs_absent():
     assert A != B
 
 
+@pytest.mark.proto_only
 def test_eq_su2_different_intw():
     """SU(2) tensors with different intertwiner weights are not equal."""
     group = SU2Group()
@@ -982,6 +983,7 @@ def test_addition_empty_blocks():
 
 # SU(2) addition/subtraction tests
 
+@pytest.mark.proto_only
 def test_addition_su2_same_weights():
     """Test SU(2) tensor addition with same weights (default)."""
     group = SU2Group()
@@ -1041,6 +1043,7 @@ def test_addition_su2_different_weights():
         assert torch.allclose(phys_c, phys_a + phys_b, rtol=1e-10, atol=1e-12)
 
 
+@pytest.mark.proto_only
 def test_subtraction_su2_same_weights():
     """Test SU(2) tensor subtraction with same weights (default)."""
     group = SU2Group()
@@ -1132,6 +1135,7 @@ def test_subtraction_su2_self_gives_zero():
     assert C.norm() < 1e-12
 
 
+@pytest.mark.proto_only
 def test_addition_su2_collinear_weights():
     """Test SU(2) addition with collinear weights (parallel but scaled)."""
     group = SU2Group()
@@ -1159,6 +1163,7 @@ def test_addition_su2_collinear_weights():
     assert torch.allclose(C.data[key], expected_data)
 
 
+@pytest.mark.proto_only
 def test_subtraction_su2_collinear_weights():
     """Test SU(2) subtraction with collinear weights (parallel but scaled)."""
     group = SU2Group()
@@ -1212,6 +1217,7 @@ def test_addition_su2_norm_conservation():
 
 # Multi-index and multi-sector tests (non-trivial CG and OM)
 
+@pytest.mark.proto_only
 def test_addition_su2_3rd_order_nontrivial_cg():
     """Test SU(2) addition with 3 indices for non-trivial CG coupling."""
     group = SU2Group()
@@ -1242,6 +1248,7 @@ def test_addition_su2_3rd_order_nontrivial_cg():
         assert torch.allclose(C.data[key], A.data[key] + B.data[key])
 
 
+@pytest.mark.proto_only
 def test_addition_su2_4th_order_nontrivial_om():
     """Test SU(2) addition with 4 indices for non-trivial outer multiplicity."""
     group = SU2Group()
@@ -1281,6 +1288,7 @@ def test_addition_su2_4th_order_nontrivial_om():
         assert torch.allclose(phys_c, phys_a + phys_b, rtol=1e-10, atol=1e-12)
 
 
+@pytest.mark.proto_only
 def test_addition_su2_multiple_sectors():
     """Test SU(2) addition with multiple sectors creating multiple blocks."""
     group = SU2Group()
@@ -1314,6 +1322,7 @@ def test_addition_su2_multiple_sectors():
         assert torch.allclose(phys_c, phys_a + phys_b, rtol=1e-10, atol=1e-12)
 
 
+@pytest.mark.proto_only
 def test_addition_su2_3rd_order_collinear_weights():
     """Test SU(2) addition with 3 indices and collinear weights (parallel vectors)."""
     group = SU2Group()
@@ -1337,6 +1346,7 @@ def test_addition_su2_3rd_order_collinear_weights():
         assert torch.allclose(C.intw[key].weights, A.intw[key].weights)
 
 
+@pytest.mark.proto_only
 def test_addition_su2_4th_order_collinear_weights():
     """Test SU(2) addition with 4 indices (non-trivial OM) and collinear weights."""
     group = SU2Group()
@@ -1363,6 +1373,7 @@ def test_addition_su2_4th_order_collinear_weights():
             assert C.intw[key].om_dimension > 1
 
 
+@pytest.mark.proto_only
 def test_addition_su2_multiple_sectors_collinear_weights():
     """Test SU(2) addition with multiple sectors and collinear weights."""
     group = SU2Group()
@@ -1388,6 +1399,7 @@ def test_addition_su2_multiple_sectors_collinear_weights():
         assert C.intw[key].num_components == 1, "Collinear should not expand OM"
 
 
+@pytest.mark.proto_only
 def test_subtraction_su2_3rd_order_collinear_weights():
     """Test SU(2) subtraction with 3 indices and collinear weights."""
     group = SU2Group()

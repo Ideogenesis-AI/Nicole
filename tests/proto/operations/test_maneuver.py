@@ -126,6 +126,7 @@ def test_allclose_su2_identical():
     assert allclose(A, A)
 
 
+@pytest.mark.proto_only
 def test_allclose_su2_same_physical_different_gauge():
     """SU(2) tensors with the same physical tensor R@W but different gauges are allclose."""
     group = SU2Group()

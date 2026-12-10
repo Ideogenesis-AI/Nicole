@@ -2046,6 +2046,7 @@ def test_trace_with_no_pairs_returns_the_input():
     assert trace(T, axes=[]) is T
 
 
+@pytest.mark.proto_only
 def test_detect_trace_pairs_defaults_to_no_exclusions():
     """Test that the pair detector works when called without an exclusion set."""
     from nicole.proto.contract import _detect_trace_pairs

@@ -21,6 +21,11 @@
 This package contains comprehensive unit tests and integration tests for all
 components of the Nicole library, organized into thematic subdirectories.
 
+The tests are written against the Python prototype and specify the behavior of
+the library. Those that reach into prototype internals import them from
+`nicole.proto` and carry the `proto_only` marker. The remainder use the public
+API alone, so `pytest --engine rust` replays them on the Rust engine.
+
 Test Organization
 -----------------
 The tests are organized into five main categories:

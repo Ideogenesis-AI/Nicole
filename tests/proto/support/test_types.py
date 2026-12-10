@@ -137,6 +137,7 @@ def test_charge_type_hashable():
 
 # Dtype helper tests
 
+@pytest.mark.proto_only
 def test_complex_dtype_for():
     """Test that each real dtype maps to the complex dtype of its precision."""
     assert complex_dtype_for(torch.float16) is torch.complex32
@@ -147,6 +148,7 @@ def test_complex_dtype_for():
     assert complex_dtype_for(torch.bfloat16) is torch.complex64
 
 
+@pytest.mark.proto_only
 def test_complex_dtype_for_complex_input():
     """Test that an already complex dtype is returned unchanged."""
     assert complex_dtype_for(torch.complex32) is torch.complex32
@@ -154,6 +156,7 @@ def test_complex_dtype_for_complex_input():
     assert complex_dtype_for(torch.complex128) is torch.complex128
 
 
+@pytest.mark.proto_only
 def test_complex_dtype_for_non_floating():
     """Test that integer and boolean dtypes fall back to complex128."""
     assert complex_dtype_for(torch.int32) is torch.complex128
@@ -161,6 +164,7 @@ def test_complex_dtype_for_non_floating():
     assert complex_dtype_for(torch.bool) is torch.complex128
 
 
+@pytest.mark.proto_only
 def test_real_dtype_for():
     """Test that each complex dtype maps to the real dtype of its precision."""
     assert real_dtype_for(torch.complex32) is torch.float16
@@ -168,6 +172,7 @@ def test_real_dtype_for():
     assert real_dtype_for(torch.complex128) is torch.float64
 
 
+@pytest.mark.proto_only
 def test_real_dtype_for_real_input():
     """Test that a real dtype is returned unchanged, so the helper is total."""
     assert real_dtype_for(torch.float32) is torch.float32
@@ -175,12 +180,14 @@ def test_real_dtype_for_real_input():
     assert real_dtype_for(torch.int64) is torch.int64
 
 
+@pytest.mark.proto_only
 def test_dtype_for_round_trip():
     """Test that promoting to complex and back recovers the original dtype."""
     for dtype in (torch.float16, torch.float32, torch.float64):
         assert real_dtype_for(complex_dtype_for(dtype)) is dtype
 
 
+@pytest.mark.proto_only
 def test_scalar_result_dtype_complex_scalar_keeps_precision():
     """Test that a complex scalar widens to its own precision, not complex128."""
     assert scalar_result_dtype(torch.float32, 1 + 0j) is torch.complex64
@@ -190,6 +197,7 @@ def test_scalar_result_dtype_complex_scalar_keeps_precision():
     assert scalar_result_dtype(torch.complex64, 1 + 0j) is torch.complex64
 
 
+@pytest.mark.proto_only
 def test_scalar_result_dtype_real_scalar():
     """Test that a real scalar leaves a floating-point dtype alone."""
     assert scalar_result_dtype(torch.float32, 2.0) is torch.float32
@@ -197,12 +205,14 @@ def test_scalar_result_dtype_real_scalar():
     assert scalar_result_dtype(torch.complex128, 2.0) is torch.complex128
 
 
+@pytest.mark.proto_only
 def test_scalar_result_dtype_integer_tensor():
     """Test that an integer dtype widens under a float scalar but not an int."""
     assert scalar_result_dtype(torch.int64, 2.0) is torch.get_default_dtype()
     assert scalar_result_dtype(torch.int64, 2) is torch.int64
 
 
+@pytest.mark.proto_only
 def test_promote_tensors_matching_returns_same_objects():
     """Test that matching dtypes short-circuit and return the inputs themselves."""
     group = U1Group()
@@ -217,6 +227,7 @@ def test_promote_tensors_matching_returns_same_objects():
     assert promoted[1] is b
 
 
+@pytest.mark.proto_only
 def test_promote_tensors_mixed_dtypes():
     """Test that a mixed pair is brought to the common dtype."""
     group = U1Group()
@@ -235,6 +246,7 @@ def test_promote_tensors_mixed_dtypes():
     assert promoted_b is b
 
 
+@pytest.mark.proto_only
 def test_promote_tensors_single_operand():
     """Test that a lone tensor is returned untouched."""
     group = U1Group()
@@ -244,6 +256,7 @@ def test_promote_tensors_single_operand():
     assert promote_tensors(a)[0] is a
 
 
+@pytest.mark.proto_only
 def test_normalize_dtype_for_device_mps():
     """Test that the dtypes MPS lacks are demoted to the precision it has.
 
@@ -258,12 +271,14 @@ def test_normalize_dtype_for_device_mps():
     assert normalize_dtype_for_device(torch.complex64, 'mps') is torch.complex64
 
 
+@pytest.mark.proto_only
 def test_normalize_dtype_for_device_cpu():
     """Test that CPU imposes no demotion."""
     for dtype in (torch.float32, torch.float64, torch.complex64, torch.complex128):
         assert normalize_dtype_for_device(dtype, 'cpu') is dtype
 
 
+@pytest.mark.proto_only
 def test_normalize_dtype_for_device_accepts_device_object():
     """Test that a torch.device is accepted alongside a string."""
     assert normalize_dtype_for_device(torch.float64, torch.device('mps')) is torch.float32

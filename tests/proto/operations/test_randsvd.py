@@ -29,6 +29,11 @@ from nicole import U1Group, SU2Group
 from nicole.proto.decomp import svd, _rsvd_budget, _rsvd_matrix, _svd_robust
 from ..utils import assert_charge_neutral, populate_random_weights
 
+# These tests reach the randomized engine and the fallback ladder through
+# private helpers and by patching `torch.linalg.svd` in Python, neither of which
+# is observable on another engine.
+pytestmark = pytest.mark.proto_only
+
 
 def _make_u1_tensor(seed: int = 7):
     """3rd-order U(1) tensor whose sectors have comfortably different sizes."""

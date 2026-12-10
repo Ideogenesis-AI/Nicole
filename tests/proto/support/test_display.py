@@ -18,6 +18,7 @@
 
 """Tests for display module functions."""
 
+import pytest
 import torch
 
 from nicole import Direction, Index, Tensor, U1Group, Z2Group, Sector
@@ -36,6 +37,7 @@ from nicole.proto.display import (
 
 # Helper function tests
 
+@pytest.mark.proto_only
 def test_format_bytes_small():
     """Test _format_bytes with small values."""
     assert _format_bytes(0) == "0 B"
@@ -43,6 +45,7 @@ def test_format_bytes_small():
     assert _format_bytes(1023) == "1023 B"
 
 
+@pytest.mark.proto_only
 def test_format_bytes_kilobytes():
     """Test _format_bytes with kilobyte values."""
     assert _format_bytes(1024) == "1 kB"
@@ -50,17 +53,20 @@ def test_format_bytes_kilobytes():
     assert _format_bytes(1536) == "1.5 kB"
 
 
+@pytest.mark.proto_only
 def test_format_bytes_megabytes():
     """Test _format_bytes with megabyte values."""
     assert _format_bytes(1024 * 1024) == "1 MB"
     assert _format_bytes(5 * 1024 * 1024) == "5 MB"
 
 
+@pytest.mark.proto_only
 def test_format_bytes_gigabytes():
     """Test _format_bytes with gigabyte values."""
     assert _format_bytes(1024 * 1024 * 1024) == "1 GB"
 
 
+@pytest.mark.proto_only
 def test_format_single_value_real():
     """Test _format_single_value with real numbers."""
     arr = torch.tensor([[3.14159]])
@@ -68,6 +74,7 @@ def test_format_single_value_real():
     assert "3.142" in result
 
 
+@pytest.mark.proto_only
 def test_format_single_value_complex():
     """Test _format_single_value with complex numbers."""
     arr = torch.tensor([[2.0 + 3.0j]])
@@ -77,6 +84,7 @@ def test_format_single_value_complex():
     assert "i" in result
 
 
+@pytest.mark.proto_only
 def test_format_single_value_negative_imaginary():
     """Test _format_single_value with negative imaginary part."""
     arr = torch.tensor([[1.0 - 2.0j]])
@@ -86,11 +94,13 @@ def test_format_single_value_negative_imaginary():
     assert "-" in result
 
 
+@pytest.mark.proto_only
 def test_format_count_list_single():
     """Test _format_count_list with single element."""
     assert _format_count_list([5]) == "5"
 
 
+@pytest.mark.proto_only
 def test_format_count_list_multiple():
     """Test _format_count_list with multiple elements."""
     result = _format_count_list([2, 3, 5])
@@ -100,6 +110,7 @@ def test_format_count_list_multiple():
     assert "x" in result
 
 
+@pytest.mark.proto_only
 def test_format_count_list_padding():
     """Test _format_count_list with different widths."""
     result = _format_count_list([1, 10, 100])
@@ -107,27 +118,32 @@ def test_format_count_list_padding():
     assert result.count("x") == 2
 
 
+@pytest.mark.proto_only
 def test_format_count_list_empty():
     """Test _format_count_list with empty list."""
     assert _format_count_list([]) == "0"
 
 
+@pytest.mark.proto_only
 def test_charge_components_scalar():
     """Test _charge_components with scalar charge."""
     assert _charge_components(5) == (5,)
     assert _charge_components(0) == (0,)
 
 
+@pytest.mark.proto_only
 def test_charge_components_tuple():
     """Test _charge_components with tuple charge."""
     assert _charge_components((1, 2, 3)) == (1, 2, 3)
 
 
+@pytest.mark.proto_only
 def test_charge_components_list():
     """Test _charge_components with list charge."""
     assert _charge_components([1, 2]) == (1, 2)
 
 
+@pytest.mark.proto_only
 def test_group_signature_abelian():
     """Test _group_signature with Abelian group."""
     group = U1Group()
@@ -137,6 +153,7 @@ def test_group_signature_abelian():
     assert "A" in sig
 
 
+@pytest.mark.proto_only
 def test_group_signature_multiple_components():
     """Test _group_signature with multiple charge components."""
     group = U1Group()
@@ -147,6 +164,7 @@ def test_group_signature_multiple_components():
     assert sig.count(",") == 2
 
 
+@pytest.mark.proto_only
 def test_group_signature_empty():
     """Test _group_signature with empty indices."""
     sig = _group_signature([], 0)
@@ -238,6 +256,7 @@ def test_tensor_summary_multiple_blocks():
     assert len(block_lines) > 0
 
 
+@pytest.mark.proto_only
 def test_tensor_summary_sorts_keys_when_not_supplied():
     """Test that tensor_summary sorts block keys itself when none are supplied."""
     group = U1Group()
@@ -757,6 +776,7 @@ def test_index_summary_str_repr_equal():
     assert str(idx) == repr(idx)
 
 
+@pytest.mark.proto_only
 def test_index_summary_str_calls_index_summary():
     """Test that str(index) delegates to index_summary(index)."""
     group = U1Group()

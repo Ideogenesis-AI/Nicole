@@ -791,6 +791,7 @@ def test_regularize_skips_blocks_without_an_intertwiner(order):
 
 # Compression-aspect tests for regularize
 
+@pytest.mark.proto_only
 def test_regularize_compresses_dependent_components():
     """regularize must remove linearly dependent components in higher-order tensors."""
     group = SU2Group()
@@ -826,6 +827,7 @@ def test_regularize_compresses_dependent_components():
     assert math.isclose(tensor.norm(), original_norm, rel_tol=1e-8)
 
 
+@pytest.mark.proto_only
 def test_regularize_does_not_compress_independent_components():
     """regularize must retain all components when they are linearly independent."""
     group = SU2Group()
@@ -869,6 +871,7 @@ def test_regularize_2nd_order_compress_is_noop():
     assert components_before == components_after
 
 
+@pytest.mark.proto_only
 def test_regularize_cutoff_forwarded():
     """A non-default cutoff passed to regularize must control what gets truncated.
 
@@ -1038,6 +1041,7 @@ def test_real_imag_su2_keeps_intertwiner():
         assert_dtype_coherent(part)
 
 
+@pytest.mark.proto_only
 def test_real_imag_reject_complex_weights():
     """Test that a hand-built complex-weighted Bridge is refused by the split.
 
@@ -1328,12 +1332,14 @@ def test_deserialize_unknown_version_raises():
         deserialize(payload)
 
 
+@pytest.mark.proto_only
 def test_serialize_rejects_unknown_group():
     """Group serialization rejects a group outside the supported registry."""
     with pytest.raises(TypeError, match="Cannot serialize symmetry group"):
         _serialize_group(OpaqueGroup())
 
 
+@pytest.mark.proto_only
 def test_deserialize_rejects_unknown_group_tag():
     """Group deserialization rejects an unrecognized type tag."""
     with pytest.raises(ValueError, match="Unknown group type"):
