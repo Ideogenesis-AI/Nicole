@@ -30,4 +30,17 @@ test_module.py
     - Its identity as a compiled module inside the package
     - The version constants the dispatcher relies on
     - Agreement between its exports and the type stubs
+
+test_typing.py
+    Tests for `nicole._engine.typing`:
+    - `Charge` as the alias of the prototype
+    - `Direction` as an `IntEnum`, its members, and their text forms
+    - `Sector` as a frozen value: fields, equality, hash, pickling, and patterns
+
+test_symmetry.py
+    Tests for `nicole._engine.symmetry` and its modules:
+    - The module layout and the class hierarchy of the prototype
+    - The closed set of groups: abstract and final classes
+    - Equality, hash, text form, pickling, and copies of groups
+    - Conversion of charges, and the exceptions of malformed or oversized ones
 """

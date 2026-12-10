@@ -37,14 +37,18 @@ STUB_FILE = Path(nicole.__file__).with_name("_engine.pyi")
 
 
 def stub_names() -> set:
-    """Collect the names the type stubs declare at module level."""
+    """Collect the public names the type stubs declare at module level.
+
+    A name with a leading underscore exists only in the stubs, as typeshed allows, and is
+    left out.
+    """
     names = set()
     for node in ast.parse(STUB_FILE.read_text()).body:
         if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
             names.add(node.target.id)
         elif isinstance(node, (ast.FunctionDef, ast.ClassDef)):
             names.add(node.name)
-    return names
+    return {name for name in names if not name.startswith("_") or name.startswith("__")}
 
 
 # Identity
@@ -113,3 +117,33 @@ def test_every_export_is_an_attribute():
     """`__all__` lists only names the module really has."""
     for name in engine.__all__:
         assert hasattr(engine, name), name
+
+
+def test_stub_classes_declare_only_real_members():
+    """Every member a stub class declares, inherited ones included, exists at runtime."""
+    classes = {
+        node.name: node
+        for node in ast.parse(STUB_FILE.read_text()).body
+        if isinstance(node, ast.ClassDef)
+    }
+
+    def declared(node: ast.ClassDef) -> set:
+        members = {
+            item.name
+            for item in node.body
+            if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+        for item in node.body:
+            if isinstance(item, (ast.Assign, ast.AnnAssign)):
+                targets = item.targets if isinstance(item, ast.Assign) else [item.target]
+                members |= {t.id for t in targets if isinstance(t, ast.Name)}
+        for parent in node.bases:
+            if isinstance(parent, ast.Name) and parent.id in classes:
+                members |= declared(classes[parent.id])
+        return members
+
+    for name, node in classes.items():
+        if name.startswith("_"):
+            continue
+        for member in declared(node):
+            assert hasattr(getattr(engine, name), member), f"{name}.{member}"

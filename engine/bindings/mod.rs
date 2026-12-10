@@ -21,14 +21,20 @@
 //! arguments, calls into the core, and maps [`crate::Error`] to the exception
 //! types of the prototype. No tensor logic lives here.
 //!
-//! The module currently exports only what the dispatcher needs to decide
-//! whether the engine may be activated:
+//! The extension reproduces the layout of the prototype package: its top level
+//! exports the public names the engine provides so far, and the submodules
+//! `typing` and `symmetry`, with the modules of the latter, sit at the paths of
+//! their prototype counterparts. The dispatcher aliases them under `nicole`.
+//! Two more names serve the dispatcher, to decide whether the engine may be
+//! activated:
 //!
 //! - `__version__`: the version of the engine, from [`crate::VERSION`].
 //! - `TORCH_VERSION`: the libtorch version the engine was built against, from
 //!   [`crate::TORCH_VERSION`].
-//!
-//! Public names of the Nicole API are added here as their modules are ported.
+
+mod error;
+mod symmetry;
+mod typing;
 
 use pyo3::prelude::*;
 
@@ -40,5 +46,35 @@ use pyo3::prelude::*;
 fn engine_module(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("__version__", crate::VERSION)?;
     module.add("TORCH_VERSION", crate::TORCH_VERSION)?;
+
+    let typing = typing::module(module)?;
+    let symmetry = symmetry::module(module)?;
+
+    // The public names of the prototype's top level, in its order, as far as
+    // they are ported.
+    for name in ["Charge", "Direction", "Sector"] {
+        module.add(name, typing.getattr(name)?)?;
+    }
+    for name in ["U1Group", "Z2Group", "SU2Group", "ProductGroup"] {
+        module.add(name, symmetry.getattr(name)?)?;
+    }
     Ok(())
+}
+
+/// Create the module `name` inside `parent`, importable by its full path.
+///
+/// A compiled extension is a single module, so its submodules exist only as
+/// objects. Registering one in `sys.modules` is what lets `import` and
+/// `pickle` find it, and what the dispatcher reads to alias it.
+fn submodule<'py>(parent: &Bound<'py, PyModule>, name: &str) -> PyResult<Bound<'py, PyModule>> {
+    let py = parent.py();
+    let path = format!("{}.{name}", parent.name()?);
+    let module = PyModule::new(py, &path)?;
+    // An attribute of the parent, kept out of its `__all__`, as a submodule is
+    // in Python.
+    parent.setattr(name, &module)?;
+    py.import("sys")?
+        .getattr("modules")?
+        .set_item(&path, &module)?;
+    Ok(module)
 }
