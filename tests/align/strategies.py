@@ -52,6 +52,13 @@ Indices
 -------
 An index is described by the spec of its group, the value of its direction, and a
 tuple of `(charge, dim)` pairs, and built in either implementation by `build_index`.
+
+Bridges
+-------
+A bridge is described by the doubled spins of its edges, the values of their
+directions, and the seed of its weights, and built in either implementation by
+`build_bridge`. The spins couple to a singlet, so yuzuha accepts them; the weights are
+drawn by torch from the seed, so both implementations receive the same values.
 """
 
 from __future__ import annotations
@@ -59,10 +66,12 @@ from __future__ import annotations
 from types import ModuleType
 from typing import Any, Callable, Optional, Tuple, Union
 
+import torch
 from hypothesis import strategies as st
 
 Spec = Union[str, tuple]
 IndexSpec = Tuple[Spec, int, Tuple[Tuple[Any, int], ...]]
+BridgeSpec = Tuple[Tuple[int, ...], Tuple[int, ...], int]
 
 ABELIAN = ("U1Group", "Z2Group")
 ELEMENTARY = ABELIAN + ("SU2Group",)
@@ -170,3 +179,55 @@ def index_specs(draw: Callable, group: Optional[Spec] = None, max_size: int = 4)
         st.lists(st.tuples(valid_charges(group), dims), max_size=max_size, unique_by=lambda s: s[0])
     )
     return group, draw(directions), tuple(sectors)
+
+
+# Bridges
+
+# Bound of the doubled spins of an edge, which keeps the OM dimensions small.
+MAX_TWO_J = 3
+
+seeds = st.integers(0, 2**16)
+num_components = st.integers(1, 3)
+
+
+def coupled_totals(spins: Tuple[int, ...]) -> list[int]:
+    """The doubled spins that edges of the given doubled spins couple to, ascending."""
+    reachable = {spins[0]}
+    for two_j in spins[1:]:
+        reachable = {
+            total for part in reachable for total in range(abs(part - two_j), part + two_j + 1, 2)
+        }
+    return sorted(reachable)
+
+
+@st.composite
+def bridge_specs(
+    draw: Callable, min_size: int = 2, max_size: int = 4, first: Optional[int] = None
+) -> BridgeSpec:
+    """A bridge of edges that couple to a singlet, the first of spin `first` if given."""
+    size = draw(st.integers(min_size, max_size))
+    leading = draw(st.lists(st.integers(0, MAX_TWO_J), min_size=size - 1, max_size=size - 1))
+    if first is not None:
+        leading[0] = first
+    spins = (*leading, draw(st.sampled_from(coupled_totals(tuple(leading)))))
+    edge_directions = draw(st.lists(directions, min_size=size, max_size=size))
+    return spins, tuple(edge_directions), draw(seeds)
+
+
+def build_bridge(
+    nicole: ModuleType,
+    spec: BridgeSpec,
+    components: int = 1,
+    dtype: torch.dtype = torch.float64,
+) -> Any:
+    """Build the bridge a spec describes, in one implementation, with random weights."""
+    spins, edge_directions, seed = spec
+    delegate = nicole.symmetry.delegate
+    unit = delegate.Bridge.from_block(
+        nicole.SU2Group(), spins, [nicole.Direction(direction) for direction in edge_directions]
+    )
+    generator = torch.Generator().manual_seed(seed)
+    weights = torch.randn(
+        components, unit.om_dimension, generator=generator, dtype=torch.float64
+    ).to(dtype)
+    return delegate.Bridge(unit.cgspec, weights)
