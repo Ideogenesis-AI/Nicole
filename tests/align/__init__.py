@@ -34,12 +34,15 @@ harness.py
     - `PROTOTYPE` and `ENGINE`, the two implementations
     - `on_both`, to run one recipe against each
     - `assert_bitwise_equal`, to compare dense tensors
+    - `assert_same_outcome`, to compare plain values or exceptions, with
+      `outcome_of` and `Raised` behind it
 
 test_harness.py
     Tests for the harness itself, since every alignment verdict rests on it:
     - Order and isolation of the two runs
     - Differences `torch.equal` overlooks: signed zeros and NaN payloads
     - The report of the first differing element
+    - Outcomes: values against exceptions, and messages optionally ignored
 
 Running Tests
 -------------

@@ -27,14 +27,18 @@ the implementation to use, run it on both, and require identical output.
     prototype, engine = on_both(recipe)
     assert_bitwise_equal(prototype, engine)
 
+A recipe whose outcome may be an exception, or a plain Python value, is checked
+in one step with `assert_same_outcome(recipe)`.
+
 Importing this module skips the importing test module when the compiled
 extension is unusable, so no alignment test needs a guard of its own.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from types import ModuleType
-from typing import Callable, Tuple, TypeVar
+from typing import Callable, Tuple, TypeVar, Union
 
 import numpy as np
 import torch
@@ -69,6 +73,75 @@ def on_both(recipe: Callable[[ModuleType], T]) -> Tuple[T, T]:
     # The prototype runs first, so a recipe that is wrong in itself fails on
     # the reference implementation, where the traceback is plain Python.
     return recipe(PROTOTYPE), recipe(ENGINE)
+
+
+@dataclass(frozen=True)
+class Raised:
+    """An exception that ended a recipe, recorded as the recipe's outcome.
+
+    Attributes
+    ----------
+    exception:
+        The class of the exception.
+    message:
+        The exception as text, as `str` gives it.
+    """
+
+    exception: type[Exception]
+    message: str
+
+
+def outcome_of(call: Callable[[], T]) -> Union[T, Raised]:
+    """Run a call, and return what it returned or a record of what it raised.
+
+    Parameters
+    ----------
+    call:
+        The computation to run, without arguments.
+
+    Returns
+    -------
+    Union[T, Raised]
+        The value of the call, or a `Raised` record when it raised an `Exception`.
+    """
+    try:
+        return call()
+    except Exception as error:  # noqa: BLE001
+        return Raised(type(error), str(error))
+
+
+def assert_same_outcome(recipe: Callable[[ModuleType], object], *, messages: bool = True) -> None:
+    """Require one recipe to end the same way on the prototype and on the engine.
+
+    Either both runs return, and the values are equal and of the same type, or
+    both raise an exception of the same class.
+
+    Parameters
+    ----------
+    recipe:
+        A function of the implementation, as for `on_both`. An exception it
+        raises is part of its outcome.
+    messages:
+        Whether two exceptions must also read the same. Pass `False` where the
+        prototype's message comes from Python itself, such as the text of a
+        failed operator, which the engine does not reproduce.
+
+    Raises
+    ------
+    AssertionError
+        When the outcomes differ, giving both.
+    """
+    prototype = outcome_of(lambda: recipe(PROTOTYPE))
+    engine = outcome_of(lambda: recipe(ENGINE))
+    report = f"engine {engine!r}, prototype {prototype!r}"
+
+    if isinstance(prototype, Raised) or isinstance(engine, Raised):
+        assert isinstance(prototype, Raised) and isinstance(engine, Raised), report
+        assert engine.exception is prototype.exception, report
+        assert not messages or engine.message == prototype.message, report
+        return
+    assert type(engine) is type(prototype), report
+    assert engine == prototype, report
 
 
 def assert_bitwise_equal(prototype: torch.Tensor, engine: torch.Tensor) -> None:

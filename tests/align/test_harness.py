@@ -18,6 +18,7 @@
 
 """Tests for the alignment harness."""
 
+import re
 import struct
 
 import pytest
@@ -26,7 +27,15 @@ import torch
 import nicole
 import nicole.proto
 
-from .harness import ENGINE, PROTOTYPE, assert_bitwise_equal, on_both
+from .harness import (
+    ENGINE,
+    PROTOTYPE,
+    Raised,
+    assert_bitwise_equal,
+    assert_same_outcome,
+    on_both,
+    outcome_of,
+)
 
 DTYPES = [torch.float32, torch.float64, torch.complex64, torch.complex128]
 
@@ -91,6 +100,87 @@ def test_on_both_propagates_a_failing_recipe_from_the_prototype():
     with pytest.raises(ValueError, match="broken recipe"):
         on_both(recipe)
     assert seen == [PROTOTYPE]
+
+
+# outcome_of
+
+
+def test_outcome_of_a_returning_call_is_its_value():
+    """A call that returns yields its value, unwrapped."""
+    assert outcome_of(lambda: (1, 2)) == (1, 2)
+
+
+def test_outcome_of_a_raising_call_records_the_exception():
+    """A call that raises yields the class and the text of the exception."""
+    assert outcome_of(lambda: int("x")) == Raised(
+        ValueError, "invalid literal for int() with base 10: 'x'"
+    )
+
+
+def test_outcome_of_lets_non_exceptions_through():
+    """Interrupts and exits are not outcomes, and pass on."""
+
+    def interrupt():
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        outcome_of(interrupt)
+
+
+# assert_same_outcome
+
+
+def by_implementation(prototype, engine):
+    """A recipe that ends as `prototype` on the reference, and as `engine` on the engine.
+
+    Each argument is a value to return, or an exception to raise.
+    """
+
+    def recipe(implementation):
+        outcome = prototype if implementation is PROTOTYPE else engine
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    return recipe
+
+
+def test_equal_values_are_the_same_outcome():
+    """Two equal values of one type pass."""
+    assert_same_outcome(by_implementation((0, 2), (0, 2)))
+
+
+def test_same_exceptions_are_the_same_outcome():
+    """Two exceptions of one class and text pass."""
+    assert_same_outcome(by_implementation(ValueError("bad"), ValueError("bad")))
+
+
+def test_messages_can_be_left_out_of_the_comparison():
+    """With `messages=False`, the class of the exceptions is enough."""
+    assert_same_outcome(by_implementation(TypeError("a"), TypeError("b")), messages=False)
+
+
+@pytest.mark.parametrize(
+    "prototype, engine, report",
+    [
+        ((0, 2), (0, 4), "engine (0, 4), prototype (0, 2)"),
+        (1, True, "engine True, prototype 1"),
+        (ValueError("bad"), TypeError("bad"), "TypeError"),
+        (ValueError("bad"), ValueError("worse"), "worse"),
+        (ValueError("bad"), 1, "engine 1"),
+        (1, ValueError("bad"), "prototype 1"),
+    ],
+)
+def test_different_outcomes_are_reported(prototype, engine, report):
+    """Values that differ in value or type, and exceptions that differ, fail with both."""
+    with pytest.raises(AssertionError, match=re.escape(report)):
+        assert_same_outcome(by_implementation(prototype, engine))
+
+
+def test_a_value_against_an_exception_fails_without_messages():
+    """Leaving messages out does not let an exception pass for a value."""
+    with pytest.raises(AssertionError):
+        assert_same_outcome(by_implementation(TypeError("a"), None), messages=False)
 
 
 # assert_bitwise_equal: accepted pairs
