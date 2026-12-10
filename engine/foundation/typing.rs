@@ -171,6 +171,13 @@ impl Sector {
         Ok(Self { charge, dim })
     }
 
+    /// A sector of a dimension already known to be positive, such as one
+    /// computed from the dimensions of other sectors.
+    pub(crate) fn from_parts(charge: Charge, dim: usize) -> Self {
+        debug_assert!(dim > 0, "a sector dimension is positive");
+        Self { charge, dim }
+    }
+
     /// Check a sector dimension, and return it as a size.
     ///
     /// # Errors

@@ -22,5 +22,7 @@
 //! are the same module.
 //!
 //! - [`typing`]: charges, directions, and sectors.
+//! - [`index`]: tensor indices, and their fusion, splitting, and union.
 
+pub mod index;
 pub mod typing;

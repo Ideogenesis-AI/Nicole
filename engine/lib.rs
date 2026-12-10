@@ -43,6 +43,7 @@
 //! - [`foundation`]: the data structures of the engine and their basic
 //!   operations, in modules re-exported at the crate root:
 //!   - [`typing`]: charges, directions, and sectors.
+//!   - [`index`]: tensor indices, and their fusion, splitting, and union.
 //!
 //! The PyO3 layer lives in `engine/bindings/` and compiles only under the
 //! `python` feature. The core of the crate never depends on Python, so
@@ -79,7 +80,7 @@ pub mod error;
 pub mod foundation;
 pub mod symmetry;
 
-pub use foundation::typing;
+pub use foundation::{index, typing};
 
 #[cfg(feature = "python")]
 mod bindings;

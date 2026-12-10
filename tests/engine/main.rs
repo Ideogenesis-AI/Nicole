@@ -32,5 +32,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod test_build;
+mod test_index;
 mod test_symmetry;
 mod test_typing;
