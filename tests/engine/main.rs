@@ -31,6 +31,8 @@
 // share, and every line of this target is test code.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod test_blocks;
+mod test_bridge;
 mod test_build;
 mod test_index;
 mod test_symmetry;

@@ -250,6 +250,18 @@ impl SymmetryGroup {
         }
     }
 
+    /// The name of the prototype's class of the group, such as `"U1Group"`,
+    /// as its messages quote it.
+    #[must_use]
+    pub const fn class_name(&self) -> &'static str {
+        match self {
+            Self::Elementary(ElementaryGroup::U1(_)) => "U1Group",
+            Self::Elementary(ElementaryGroup::Z2(_)) => "Z2Group",
+            Self::Elementary(ElementaryGroup::SU2(_)) => "SU2Group",
+            Self::Product(_) => "ProductGroup",
+        }
+    }
+
     /// The neutral charge of the group.
     #[must_use]
     pub fn neutral(&self) -> Charge {

@@ -17,10 +17,13 @@
 
 //! Value types shared across the engine: charges, directions, and sectors.
 //!
-//! Mirrors `nicole.proto.typing`. The dtype helpers of that module are ported
-//! together with the tensor core, which is their only user.
+//! Mirrors `nicole.proto.typing`. Of the dtype helpers of that module, only
+//! [`normalize_kind_for_device`] is ported so far, for the intertwiners; the
+//! others follow with the tensor core, which is their only user.
 
 use std::fmt;
+
+use tch::{Device, Kind};
 
 use crate::{Error, Result};
 
@@ -208,6 +211,20 @@ impl Sector {
     }
 }
 
+/// The dtype a tensor of `kind` takes on `device`.
+///
+/// The prototype's `normalize_dtype_for_device`. MPS has no double precision,
+/// so `float64` becomes `float32` and `complex128` becomes `complex64` there;
+/// every other combination is returned unchanged.
+#[must_use]
+pub const fn normalize_kind_for_device(kind: Kind, device: Device) -> Kind {
+    match (device, kind) {
+        (Device::Mps, Kind::Double) => Kind::Float,
+        (Device::Mps, Kind::ComplexDouble) => Kind::ComplexFloat,
+        _ => kind,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -311,5 +328,37 @@ mod tests {
         assert_eq!(sector, Sector::new(Charge::Int(0), 5).unwrap());
         assert_ne!(sector, Sector::new(Charge::Int(1), 5).unwrap());
         assert_ne!(sector, Sector::new(Charge::Int(0), 3).unwrap());
+    }
+
+    // normalize_kind_for_device
+
+    #[test]
+    fn mps_has_no_double_precision() {
+        assert_eq!(
+            normalize_kind_for_device(Kind::Double, Device::Mps),
+            Kind::Float
+        );
+        assert_eq!(
+            normalize_kind_for_device(Kind::ComplexDouble, Device::Mps),
+            Kind::ComplexFloat
+        );
+    }
+
+    #[test]
+    fn other_kinds_and_devices_are_left_alone() {
+        for kind in [
+            Kind::Float,
+            Kind::ComplexFloat,
+            Kind::Half,
+            Kind::Int64,
+            Kind::Bool,
+        ] {
+            assert_eq!(normalize_kind_for_device(kind, Device::Mps), kind);
+        }
+        for device in [Device::Cpu, Device::Cuda(0), Device::Vulkan] {
+            for kind in [Kind::Double, Kind::ComplexDouble, Kind::Float] {
+                assert_eq!(normalize_kind_for_device(kind, device), kind);
+            }
+        }
     }
 }
