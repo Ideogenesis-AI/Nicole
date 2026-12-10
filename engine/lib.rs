@@ -39,6 +39,8 @@
 //! prototype's names for types and functions, so the two read side by side.
 //!
 //! - [`error`]: the error type shared by every fallible operation.
+//! - [`typing`]: charges, directions, and sectors.
+//! - [`symmetry`]: the symmetry groups and their fusion rules.
 //!
 //! The PyO3 layer lives in `engine/bindings/` and compiles only under the
 //! `python` feature. The core of the crate never depends on Python, so
@@ -72,6 +74,8 @@
 //! extensions, through Python.
 
 pub mod error;
+pub mod symmetry;
+pub mod typing;
 
 #[cfg(feature = "python")]
 mod bindings;
