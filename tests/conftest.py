@@ -42,6 +42,12 @@ When the session runs on the Rust engine,
 
 Every other test runs unchanged, which holds the engine to the prototype's
 behavior.
+
+Suites that need the compiled extension
+---------------------------------------
+`tests/align/` and `tests/engine/bindings/` exercise `nicole._engine` directly,
+on any engine. Their modules call `require_rust_engine()` at import, which
+skips them with the reason when the extension is unusable.
 """
 
 from __future__ import annotations
@@ -49,6 +55,7 @@ from __future__ import annotations
 import importlib
 import os
 from pathlib import Path
+from types import ModuleType
 from typing import List, Optional
 
 import pytest
@@ -172,6 +179,33 @@ def replay_ignores(path: Path, replay_dirs: tuple[str, ...] = ENGINE_REPLAY_DIRS
     if not path.is_dir() or path.resolve() == PROTO_SUITE:
         return False
     return replay_skip_reason(path, proto_only=False, replay_dirs=replay_dirs) is not None
+
+
+def require_rust_engine() -> ModuleType:
+    """Return the compiled engine, or skip the calling module when it is unusable.
+
+    Call this at the top of a test module that exercises `nicole._engine`
+    directly, in place of importing the extension.
+
+    Returns
+    -------
+    ModuleType
+        The `nicole._engine` module.
+
+    Raises
+    ------
+    pytest.skip.Exception
+        When the extension is not installed, fails to load, or was built
+        against a different version of torch.
+    """
+    # Imported here because this module must not import `nicole` at the top
+    # level; by the time a test module runs, the engine is long fixed.
+    config = importlib.import_module("nicole.config")
+
+    problem = config.rust_engine_problem()
+    if problem is not None:
+        pytest.skip(f"the Rust engine is unavailable: {problem}", allow_module_level=True)
+    return importlib.import_module(config.ENGINE_MODULES[config.RUST_ENGINE])
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:

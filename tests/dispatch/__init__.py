@@ -50,6 +50,7 @@ test_replay.py
     - Activation of the engine named by `--engine`
     - Which prototype directories are collected on the Rust engine
     - Which prototype tests are skipped there
+    - The guard for suites that need the compiled extension
 
 Key Concepts Tested
 -------------------

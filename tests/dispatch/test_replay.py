@@ -18,8 +18,10 @@
 
 """Tests for the session rules in `tests/conftest.py`."""
 
+import sys
+from importlib.machinery import ModuleSpec
 from pathlib import Path
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 
 import pytest
 
@@ -34,6 +36,7 @@ from ..conftest import (
     activate_engine,
     replay_ignores,
     replay_skip_reason,
+    require_rust_engine,
 )
 
 TESTS_ROOT = Path(conftest.__file__).resolve().parent
@@ -311,3 +314,30 @@ def test_header_lists_what_a_rust_session_replays():
     header = conftest.pytest_report_header(session_on(config.RUST_ENGINE))
     replayed = ", ".join(ENGINE_REPLAY_DIRS) or "nothing yet"
     assert header == f"nicole engine: rust (replaying from tests/proto: {replayed})"
+
+
+# require_rust_engine
+
+
+def test_require_rust_engine_returns_a_usable_extension(monkeypatch):
+    """With nothing wrong, the extension module itself is returned."""
+    name = config.ENGINE_MODULES[config.RUST_ENGINE]
+    extension = ModuleType(name)
+    extension.__spec__ = ModuleSpec(name, loader=None)
+
+    monkeypatch.setitem(sys.modules, name, extension)
+    monkeypatch.setattr(config, "rust_engine_problem", lambda: None)
+
+    assert require_rust_engine() is extension
+
+
+def test_require_rust_engine_skips_with_the_reason(monkeypatch):
+    """An unusable extension skips the caller and says why."""
+    monkeypatch.setattr(config, "rust_engine_problem", lambda: "it was never built")
+
+    with pytest.raises(pytest.skip.Exception) as excinfo:
+        require_rust_engine()
+
+    assert str(excinfo.value) == "the Rust engine is unavailable: it was never built"
+    # Without this flag pytest would reject a skip raised while importing a module.
+    assert excinfo.value.allow_module_level
