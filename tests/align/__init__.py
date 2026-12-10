@@ -44,6 +44,16 @@ test_harness.py
     - The report of the first differing element
     - Outcomes: values against exceptions, and messages optionally ignored
 
+test_typing.py
+    `Charge`, `Direction`, and `Sector`: construction, text forms, hash, and
+    equality.
+
+test_symmetry.py
+    The symmetry groups, with charges drawn by Hypothesis:
+    - Construction of products, accepted or refused for the same reason
+    - Every method on valid charges, and on integer charges a group rejects
+    - Refusal of values that are not integers, where the prototype fails
+
 Running Tests
 -------------
     $ pytest tests/align/
