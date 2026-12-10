@@ -28,7 +28,9 @@ the implementation to use, run it on both, and require identical output.
     assert_bitwise_equal(prototype, engine)
 
 A recipe whose outcome may be an exception, or a plain Python value, is checked
-in one step with `assert_same_outcome(recipe)`.
+in one step with `assert_same_outcome(recipe)`. A recipe on a value the engine
+refuses by its form, where the prototype fails as its arithmetic happens to, is
+checked with `assert_refused_alike(recipe)`.
 
 Importing this module skips the importing test module when the compiled
 extension is unusable, so no alignment test needs a guard of its own.
@@ -42,6 +44,7 @@ from typing import Callable, Tuple, TypeVar, Union
 
 import numpy as np
 import torch
+from hypothesis import reject
 
 import nicole.proto
 
@@ -142,6 +145,35 @@ def assert_same_outcome(recipe: Callable[[ModuleType], object], *, messages: boo
         return
     assert type(engine) is type(prototype), report
     assert engine == prototype, report
+
+
+def assert_refused_alike(recipe: Callable[[ModuleType], object]) -> None:
+    """Require the engine to refuse a recipe where the prototype does.
+
+    Where the prototype raises, the engine must raise too, an exception of the
+    same class or a `TypeError`, since the engine refuses a value of the wrong
+    form before computing on it. Where the prototype returns, the example says
+    nothing about the engine, and is rejected.
+
+    Parameters
+    ----------
+    recipe:
+        A function of the implementation, as for `on_both`.
+
+    Raises
+    ------
+    AssertionError
+        When the engine returns, or raises an exception of another class.
+    hypothesis.errors.UnsatisfiedAssumption
+        When the prototype returns, which makes Hypothesis discard the example.
+    """
+    prototype = outcome_of(lambda: recipe(PROTOTYPE))
+    if not isinstance(prototype, Raised):
+        reject()
+    engine = outcome_of(lambda: recipe(ENGINE))
+    report = f"engine {engine!r}, prototype {prototype!r}"
+    assert isinstance(engine, Raised), report
+    assert engine.exception in (prototype.exception, TypeError), report
 
 
 def assert_bitwise_equal(prototype: torch.Tensor, engine: torch.Tensor) -> None:

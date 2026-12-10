@@ -23,6 +23,9 @@ import struct
 
 import pytest
 import torch
+from hypothesis import given, settings
+from hypothesis import strategies as st
+from hypothesis.errors import Unsatisfiable
 
 import nicole
 import nicole.proto
@@ -32,6 +35,7 @@ from .harness import (
     PROTOTYPE,
     Raised,
     assert_bitwise_equal,
+    assert_refused_alike,
     assert_same_outcome,
     on_both,
     outcome_of,
@@ -181,6 +185,53 @@ def test_a_value_against_an_exception_fails_without_messages():
     """Leaving messages out does not let an exception pass for a value."""
     with pytest.raises(AssertionError):
         assert_same_outcome(by_implementation(TypeError("a"), None), messages=False)
+
+
+# assert_refused_alike
+
+
+@pytest.mark.parametrize(
+    "prototype, engine",
+    [
+        (IndexError("empty"), IndexError("other")),
+        (IndexError("empty"), TypeError("U1 charge must be an int")),
+        (TypeError("a"), TypeError("b")),
+    ],
+)
+def test_refusals_of_the_same_class_or_by_form_pass(prototype, engine):
+    """The engine may refuse with the prototype's class, or with a `TypeError`."""
+    assert_refused_alike(by_implementation(prototype, engine))
+
+
+@pytest.mark.parametrize(
+    "prototype, engine, report",
+    [
+        (IndexError("empty"), 0, "engine 0"),
+        (TypeError("a"), ValueError("b"), "ValueError"),
+    ],
+)
+def test_other_engine_outcomes_are_reported(prototype, engine, report):
+    """An engine that returns, or raises another class, fails with both outcomes."""
+    with pytest.raises(AssertionError, match=re.escape(report)):
+        assert_refused_alike(by_implementation(prototype, engine))
+
+
+def test_a_returning_prototype_rejects_the_example():
+    """Where the prototype computes a value, the example is discarded, unrun on the engine."""
+    calls = []
+
+    def recipe(implementation):
+        calls.append(implementation)
+        return 1
+
+    @settings(max_examples=5, database=None)
+    @given(st.none())
+    def every_example_rejected(_):
+        assert_refused_alike(recipe)
+
+    with pytest.raises(Unsatisfiable):
+        every_example_rejected()
+    assert calls and all(implementation is PROTOTYPE for implementation in calls)
 
 
 # assert_bitwise_equal: accepted pairs

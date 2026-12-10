@@ -36,6 +36,12 @@ harness.py
     - `assert_bitwise_equal`, to compare dense tensors
     - `assert_same_outcome`, to compare plain values or exceptions, with
       `outcome_of` and `Raised` behind it
+    - `assert_refused_alike`, to compare refusals of values of the wrong form
+
+strategies.py
+    Hypothesis strategies shared by the test modules, not a test module:
+    - Specs of groups and their charges, valid, lattice, and foreign
+    - `build`, to make either implementation's group from a spec
 
 test_harness.py
     Tests for the harness itself, since every alignment verdict rests on it:
@@ -43,6 +49,7 @@ test_harness.py
     - Differences `torch.equal` overlooks: signed zeros and NaN payloads
     - The report of the first differing element
     - Outcomes: values against exceptions, and messages optionally ignored
+    - Refusals: the classes the engine may raise, and rejected examples
 
 test_typing.py
     `Charge`, `Direction`, and `Sector`: construction, text forms, hash, and
