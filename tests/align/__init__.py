@@ -41,7 +41,8 @@ harness.py
 strategies.py
     Hypothesis strategies shared by the test modules, not a test module:
     - Specs of groups and their charges, valid, lattice, and foreign
-    - `build`, to make either implementation's group from a spec
+    - Specs of indices, with `build` and `build_index` to make either
+      implementation's objects from a spec
 
 test_harness.py
     Tests for the harness itself, since every alignment verdict rests on it:
@@ -60,6 +61,13 @@ test_symmetry.py
     - Construction of products, accepted or refused for the same reason
     - Every method on valid charges, and on integer charges a group rejects
     - Refusal of values that are not integers, where the prototype fails
+
+test_index.py
+    `Index`, with sectors drawn by Hypothesis:
+    - Construction, accepted or refused for the same reason
+    - `flip`, `dual`, the text forms, and equality
+    - `combine_indices`, `split_index`, and `union_indices`, on indices of one
+      group or two
 
 Running Tests
 -------------

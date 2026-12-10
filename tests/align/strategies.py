@@ -47,16 +47,22 @@ Charges of a group are drawn from three domains:
   them are checked with `harness.assert_refused_alike`.
 
 The integers stay well inside 64 bits, where the arithmetic of both agrees.
+
+Indices
+-------
+An index is described by the spec of its group, the value of its direction, and a
+tuple of `(charge, dim)` pairs, and built in either implementation by `build_index`.
 """
 
 from __future__ import annotations
 
 from types import ModuleType
-from typing import Any, Callable, Union
+from typing import Any, Callable, Optional, Tuple, Union
 
 from hypothesis import strategies as st
 
 Spec = Union[str, tuple]
+IndexSpec = Tuple[Spec, int, Tuple[Tuple[Any, int], ...]]
 
 ABELIAN = ("U1Group", "Z2Group")
 ELEMENTARY = ABELIAN + ("SU2Group",)
@@ -139,3 +145,28 @@ def spec_and_charges(draw: Callable, min_size: int = 0, max_size: int = 4) -> tu
     spec = draw(specs)
     return spec, tuple(draw(st.lists(charges(spec), min_size=min_size, max_size=max_size)))
 
+
+# Indices
+
+directions = st.sampled_from([1, -1])
+dims = st.integers(1, 4)
+
+
+def build_index(nicole: ModuleType, spec: IndexSpec) -> Any:
+    """Build the index a spec describes, in one implementation."""
+    group, direction, sectors = spec
+    return nicole.Index(
+        nicole.Direction(direction),
+        build(nicole, group),
+        tuple(nicole.Sector(charge, dim) for charge, dim in sectors),
+    )
+
+
+@st.composite
+def index_specs(draw: Callable, group: Optional[Spec] = None, max_size: int = 4) -> IndexSpec:
+    """An index of distinct valid charges, of a drawn group unless `group` is given."""
+    group = draw(specs) if group is None else group
+    sectors = draw(
+        st.lists(st.tuples(valid_charges(group), dims), max_size=max_size, unique_by=lambda s: s[0])
+    )
+    return group, draw(directions), tuple(sectors)
