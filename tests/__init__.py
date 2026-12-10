@@ -26,12 +26,23 @@ proto/
     internals carry the `proto_only` marker; the remainder can be replayed on
     the Rust engine.
 
+engine/
+    Tests of the Rust engine in its own terms. The Rust integration tests
+    (`main.rs`, `test_*.rs`) are a Cargo target and check mathematical
+    properties through the public Rust API; `bindings/` holds pytest modules
+    for the PyO3 layer alone.
+
+align/
+    Differential tests: the same computation on the prototype and on the Rust
+    engine, required to agree bit for bit.
+
 dispatch/
     Tests of the dispatcher in `nicole/__init__.py` and `nicole/config.py`:
-    engine selection, fallback, and the republished namespace.
+    engine selection, the torch guard, fallback, and the republished namespace.
 
 Root level:
-    - conftest.py: the `--engine` option and the engine replay rules
+    - conftest.py: the `--engine` option, the engine replay rules, and the
+      guard for suites that need the compiled extension
 
 Running Tests
 -------------
@@ -41,12 +52,19 @@ Execute all tests on the default engine:
 Run one suite:
     $ pytest tests/proto/
     $ pytest tests/dispatch/
+    $ pytest tests/align/
+    $ pytest tests/engine/
+
+Run the Rust unit and integration tests:
+    $ cargo test --features test-utils
 
 Select the engine for the run:
     $ pytest --engine python
     $ pytest --engine rust
 
 The engine is fixed for the lifetime of a process, so one run exercises one
-engine. Under `--engine rust`, tests marked `proto_only` are skipped, together
-with every directory of `proto/` that the engine does not cover yet.
+engine. Under `--engine rust`, tests marked `proto_only` are skipped, and every
+directory of `proto/` that the engine does not cover yet is left uncollected.
+`align/` and `engine/bindings/` need the compiled extension, built with
+`maturin develop`, and are skipped without it.
 """
