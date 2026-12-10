@@ -29,6 +29,8 @@ plain dicts compatible with `torch.save` / `torch.load(..., weights_only=True)`.
 Also provides thin delegates to yuzuha's recoupling routines: `fs_phase` produces
 the Frobenius-Schur phase, `compute_xsymbol` computes the X-symbol for tensor
 contraction, and `compute_rsymbol` computes the R-symbol for edge permutation.
+Symbols are read through the persistent caches of yuzuha, which compute and store
+a symbol on its first use.
 """
 
 from __future__ import annotations
@@ -386,7 +388,7 @@ class Bridge:
         # Step 2: permutation [1, 2, ..., position, 0, position+1, ..., N-1]
         N = len(edges_at_0)
         perm = list(range(1, position + 1)) + [0] + list(range(position + 1, N))
-        r_array, cgspec_final = yuzuha.compute_rsymbol(cgspec_at_0, perm)
+        r_array, cgspec_final = yuzuha.fetch_rsymbol(cgspec_at_0, perm)
         r_symbol = torch.from_numpy(r_array)
         r_symbol = r_symbol.to(device=self.weights.device, dtype=self.weights.dtype)
 
@@ -450,7 +452,7 @@ class Bridge:
         # Its inverse maps position → 0 while shifting everything else:
         #   perm_inv = [position, 0, 1, ..., position-1, position+1, ..., N-1]
         perm_inv = [position] + list(range(0, position)) + list(range(position + 1, N))
-        r_array, cgspec_at_0 = yuzuha.compute_rsymbol(self.cgspec, perm_inv)
+        r_array, cgspec_at_0 = yuzuha.fetch_rsymbol(self.cgspec, perm_inv)
         r_symbol = torch.from_numpy(r_array)
         r_symbol = r_symbol.to(device=self.weights.device, dtype=self.weights.dtype)
         new_weights = self.weights @ r_symbol
@@ -766,7 +768,7 @@ def compute_xsymbol(
     ValueError
         If contraction is invalid (mismatched spins, invalid axes).
     RuntimeError
-        On yuzuha internal errors (e.g., cache issues).
+        On yuzuha internal errors.
     
     Examples
     --------
@@ -791,7 +793,7 @@ def compute_xsymbol(
     torch.Size([1, 1, 1])
     """
     contraction = yuzuha.Contraction(list(axes_a), list(axes_b))
-    x_array, spec_c = yuzuha.compute_xsymbol(bridge_a.cgspec, bridge_b.cgspec, contraction)
+    x_array, spec_c = yuzuha.fetch_xsymbol(bridge_a.cgspec, bridge_b.cgspec, contraction)
     
     x_symbol = torch.from_numpy(x_array)
     x_symbol = x_symbol.to(device=bridge_a.weights.device, dtype=bridge_a.weights.dtype)
@@ -845,7 +847,7 @@ def compute_rsymbol(
     >>> r_symbol.shape
     torch.Size([1, 1])
     """
-    r_array, spec_permuted = yuzuha.compute_rsymbol(bridge.cgspec, list(permutation))
+    r_array, spec_permuted = yuzuha.fetch_rsymbol(bridge.cgspec, list(permutation))
     
     r_symbol = torch.from_numpy(r_array)
     r_symbol = r_symbol.to(device=bridge.weights.device, dtype=bridge.weights.dtype)

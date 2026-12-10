@@ -50,7 +50,7 @@ classifiers = [
 dependencies = [
   "numpy>=2.0",
   "torch>=2.5",
-  "yuzuha>=0.1.5",
+  "yuzuha>=0.3",
 ]
 
 [project.urls]
