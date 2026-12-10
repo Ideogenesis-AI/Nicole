@@ -86,7 +86,7 @@ docs = [
 addopts = "-q"
 testpaths = ["tests"]
 markers = [
-  "proto_only: exercises prototype internals; skipped when the session runs on the Rust engine",
+  "proto_only: needs prototype internals or prototype-only capabilities; skipped on the Rust engine",
 ]
 
 [tool.coverage.run]

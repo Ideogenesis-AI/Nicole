@@ -63,12 +63,18 @@ numerical behavior.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import torch
 
-from nicole import Tensor
 from nicole.proto.blocks import BlockSchema
 from nicole.proto.symmetry.delegate import Bridge
 from nicole.symmetry.base import SymmetryGroup
+
+# Only for annotations: the helpers inspect tensor internals the prototype
+# exposes, and a session on the Rust engine must still be able to import them.
+if TYPE_CHECKING:
+    from nicole import Tensor
 
 
 class OpaqueGroup(SymmetryGroup):

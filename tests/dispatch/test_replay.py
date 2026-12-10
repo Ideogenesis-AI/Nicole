@@ -32,6 +32,7 @@ from .. import conftest
 from ..conftest import (
     ENGINE_REPLAY_DIRS,
     PROTO_ONLY_MARKER,
+    PROTO_ONLY_REASON,
     PROTO_SUITE,
     activate_engine,
     replay_ignores,
@@ -168,13 +169,13 @@ def test_proto_only_tests_are_skipped_everywhere():
     """The marker wins, even inside a directory enabled for replay."""
     path = PROTO_SUITE / "symmetry" / "test_delegate.py"
     reason = replay_skip_reason(path, proto_only=True, replay_dirs=("symmetry",))
-    assert reason == "exercises prototype internals"
+    assert reason == PROTO_ONLY_REASON
 
 
 def test_proto_only_tests_outside_the_prototype_suite_are_skipped():
     """The marker applies to any suite, not only `tests/proto/`."""
     path = TESTS_ROOT / "dispatch" / "test_namespace.py"
-    assert replay_skip_reason(path, proto_only=True) == "exercises prototype internals"
+    assert replay_skip_reason(path, proto_only=True) == PROTO_ONLY_REASON
 
 
 def test_enabled_directory_is_replayed():

@@ -22,8 +22,8 @@ import pytest
 import torch
 import yuzuha
 
-from nicole import Direction, Sector, Index, Tensor
-from nicole import ProductGroup, SU2Group, U1Group, Z2Group
+from nicole.proto import Direction, Sector, Index, Tensor
+from nicole.proto import ProductGroup, SU2Group, U1Group, Z2Group
 from nicole.proto.symmetry.delegate import Bridge, compute_xsymbol, compute_rsymbol, fs_phase
 from nicole.proto.symmetry import delegate as dg
 

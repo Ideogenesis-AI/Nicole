@@ -38,7 +38,8 @@ When the session runs on the Rust engine,
   listed in `ENGINE_REPLAY_DIRS`. The engine does not cover that part of the
   API yet, so the modules there could not even import the names they test.
 - a test carrying the `proto_only` marker is skipped, because it drives
-  prototype internals that have no counterpart in the public API.
+  prototype internals that have no counterpart in the public API, or relies on
+  what only the prototype allows, such as a symmetry group defined in Python.
 
 Every other test runs unchanged, which holds the engine to the prototype's
 behavior.
@@ -65,8 +66,10 @@ import pytest
 ENGINE_ENV_VAR = "NICOLE_ENGINE"
 RUST_ENGINE = "rust"
 
-# Marker for tests that exercise prototype internals.
+# Marker for tests that exercise prototype internals or prototype-only capabilities,
+# and the reason the Rust engine skips them for.
 PROTO_ONLY_MARKER = "proto_only"
+PROTO_ONLY_REASON = "needs the prototype: its internals or a capability only it has"
 
 # Root of the prototype suite.
 PROTO_SUITE = Path(__file__).resolve().parent / "proto"
@@ -141,7 +144,7 @@ def replay_skip_reason(
         The skip reason, or `None` when the test runs on the Rust engine.
     """
     if proto_only:
-        return "exercises prototype internals"
+        return PROTO_ONLY_REASON
 
     try:
         relative = path.resolve().relative_to(PROTO_SUITE)

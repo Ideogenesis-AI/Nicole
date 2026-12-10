@@ -22,6 +22,10 @@ This module contains tests for all symmetry groups supported by Nicole:
 Abelian groups (U1, Z2), non-Abelian SU(2), product groups, and the
 yuzuha integration layer for SU(2) Clebsch-Gordan data.
 
+The groups are reached through `nicole`, so a session on the Rust engine
+replays these tests against it. Tests that define a group of their own, or that
+exercise prototype internals, carry the `proto_only` marker.
+
 Test Modules
 ------------
 test_group_elem.py
@@ -36,6 +40,11 @@ test_group_prod.py
     - Neutral element, dual, and irrep dimension in product space
     - Fusion rules for all-Abelian and mixed (Abelian × SU2) groups
     - Charge validation and group equality
+
+test_group_fast.py
+    Tests for the fast paths of two-component ProductGroups (prototype only):
+    - Parity of the specialized dual and fusion with the generic methods
+    - Dataclass protocol, pickling, and deep copies of specialized groups
 
 test_group_su2.py
     Tests for SU2Group non-Abelian symmetry:
