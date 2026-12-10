@@ -48,7 +48,8 @@ test_process.py
 test_replay.py
     Tests for the session rules in `tests/conftest.py`:
     - Activation of the engine named by `--engine`
-    - Which prototype tests are skipped on the Rust engine
+    - Which prototype directories are collected on the Rust engine
+    - Which prototype tests are skipped there
 
 Key Concepts Tested
 -------------------

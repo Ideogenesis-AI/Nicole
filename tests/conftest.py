@@ -32,12 +32,13 @@ has to reach the environment first.
 Replay on the Rust engine
 -------------------------
 The suite under `tests/proto/` specifies the public behavior of the library.
-When the session runs on the Rust engine, a test of that suite is skipped if
+When the session runs on the Rust engine,
 
-- it carries the `proto_only` marker, because it drives prototype internals
-  that have no counterpart in the public API, or
-- its top-level directory is not listed in `ENGINE_REPLAY_DIRS`, because the
-  engine does not cover that part of the API yet.
+- a top-level directory of that suite is left out of collection unless it is
+  listed in `ENGINE_REPLAY_DIRS`. The engine does not cover that part of the
+  API yet, so the modules there could not even import the names they test.
+- a test carrying the `proto_only` marker is skipped, because it drives
+  prototype internals that have no counterpart in the public API.
 
 Every other test runs unchanged, which holds the engine to the prototype's
 behavior.
@@ -141,11 +142,36 @@ def replay_skip_reason(
         # Suites outside `tests/proto/` decide for themselves what they need.
         return None
 
-    # A file directly under `tests/proto/` has no directory to enable.
-    directory = relative.parts[0] if len(relative.parts) > 1 else None
-    if directory in replay_dirs:
+    # The first component below `tests/proto/` decides. For a file directly
+    # under the suite root it is the file name, which is never an enabled
+    # directory.
+    if relative.parts and relative.parts[0] in replay_dirs:
         return None
     return "not covered by the Rust engine yet"
+
+
+def replay_ignores(path: Path, replay_dirs: tuple[str, ...] = ENGINE_REPLAY_DIRS) -> bool:
+    """Decide whether a directory is left out of collection on the Rust engine.
+
+    Parameters
+    ----------
+    path:
+        A path pytest is about to collect.
+    replay_dirs:
+        Top-level directories of the prototype suite enabled for replay.
+
+    Returns
+    -------
+    bool
+        `True` for a directory of the prototype suite that is not enabled for
+        replay, `False` for anything else.
+    """
+    # Deciding per directory is enough, and it keeps support files such as
+    # `tests/proto/__init__.py` in place. The suite root itself must stay, or
+    # nothing below it would be visited.
+    if not path.is_dir() or path.resolve() == PROTO_SUITE:
+        return False
+    return replay_skip_reason(path, proto_only=False, replay_dirs=replay_dirs) is not None
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -169,12 +195,24 @@ def pytest_configure(config: pytest.Config) -> None:
 
 
 def pytest_report_header(config: pytest.Config) -> str:
-    """Show the active engine at the top of the session report."""
-    return f"nicole engine: {config.stash[_ENGINE_KEY]}"
+    """Show the active engine, and what it replays, at the top of the session report."""
+    engine = config.stash[_ENGINE_KEY]
+    if engine != RUST_ENGINE:
+        return f"nicole engine: {engine}"
+    replayed = ", ".join(ENGINE_REPLAY_DIRS) or "nothing yet"
+    return f"nicole engine: {engine} (replaying from tests/proto: {replayed})"
+
+
+def pytest_ignore_collect(collection_path: Path, config: pytest.Config) -> Optional[bool]:
+    """Leave out the directories of the prototype suite the Rust engine cannot replay."""
+    # Returning `None` instead of `False` leaves the decision to other plugins.
+    if config.stash[_ENGINE_KEY] == RUST_ENGINE and replay_ignores(collection_path):
+        return True
+    return None
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: List[pytest.Item]) -> None:
-    """Skip the tests that cannot be replayed on the Rust engine."""
+    """Skip the collected tests that cannot be replayed on the Rust engine."""
     if config.stash[_ENGINE_KEY] != RUST_ENGINE:
         return
 

@@ -19,6 +19,7 @@
 """Tests for the session rules in `tests/conftest.py`."""
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -31,10 +32,24 @@ from ..conftest import (
     PROTO_ONLY_MARKER,
     PROTO_SUITE,
     activate_engine,
+    replay_ignores,
     replay_skip_reason,
 )
 
 TESTS_ROOT = Path(conftest.__file__).resolve().parent
+
+# Top-level directories of the prototype suite, as they exist on disk.
+PROTO_DIRECTORIES = sorted(
+    entry.name
+    for entry in PROTO_SUITE.iterdir()
+    if entry.is_dir() and not entry.name.startswith(("_", "."))
+)
+
+
+def session_on(engine: str) -> SimpleNamespace:
+    """Build a stand-in for the pytest configuration of a session on `engine`."""
+    # The hooks under test read the active engine from the stash and nothing else.
+    return SimpleNamespace(stash={conftest._ENGINE_KEY: engine})
 
 
 @pytest.fixture
@@ -179,6 +194,13 @@ def test_nested_file_follows_its_top_level_directory():
     assert replay_skip_reason(path, proto_only=False, replay_dirs=("nested",)) is not None
 
 
+def test_top_level_directory_follows_the_replay_list():
+    """A directory of the suite is classified by its own name."""
+    path = PROTO_SUITE / "symmetry"
+    assert replay_skip_reason(path, proto_only=False, replay_dirs=("symmetry",)) is None
+    assert replay_skip_reason(path, proto_only=False, replay_dirs=("primary",)) is not None
+
+
 def test_file_at_the_suite_root_is_skipped():
     """A file directly under `tests/proto/` belongs to no directory to enable."""
     path = PROTO_SUITE / "test_loose.py"
@@ -204,3 +226,88 @@ def test_default_replay_list_is_the_module_constant():
     path = PROTO_SUITE / "symmetry" / "test_group_elem.py"
     expected = None if "symmetry" in ENGINE_REPLAY_DIRS else "not covered by the Rust engine yet"
     assert replay_skip_reason(path, proto_only=False) == expected
+
+
+# replay_ignores
+
+
+def test_prototype_suite_has_directories_to_classify():
+    """The cases below have real directories to work with."""
+    assert {"primary", "operations", "symmetry", "support", "integration"} <= set(PROTO_DIRECTORIES)
+
+
+@pytest.mark.parametrize("directory", PROTO_DIRECTORIES)
+def test_directory_not_enabled_is_ignored(directory):
+    """A directory of the prototype suite outside the replay list is not collected."""
+    assert replay_ignores(PROTO_SUITE / directory, replay_dirs=())
+
+
+@pytest.mark.parametrize("directory", PROTO_DIRECTORIES)
+def test_enabled_directory_is_collected(directory):
+    """A directory on the replay list is collected."""
+    assert not replay_ignores(PROTO_SUITE / directory, replay_dirs=(directory,))
+
+
+def test_suite_root_is_never_ignored():
+    """The root of the prototype suite stays, so enabled directories are reached."""
+    assert not replay_ignores(PROTO_SUITE, replay_dirs=())
+
+
+def test_files_are_never_ignored():
+    """Only directories are decided; support files of the suite stay in place."""
+    assert not replay_ignores(PROTO_SUITE / "__init__.py", replay_dirs=())
+    assert not replay_ignores(PROTO_SUITE / "utils.py", replay_dirs=())
+    assert not replay_ignores(PROTO_SUITE / "symmetry" / "test_group_elem.py", replay_dirs=())
+
+
+def test_directories_of_other_suites_are_never_ignored():
+    """Suites outside `tests/proto/` are collected on any engine."""
+    assert not replay_ignores(TESTS_ROOT / "dispatch", replay_dirs=())
+    assert not replay_ignores(TESTS_ROOT, replay_dirs=())
+
+
+def test_default_ignore_list_is_the_module_constant():
+    """Omitting `replay_dirs` applies `ENGINE_REPLAY_DIRS`."""
+    for directory in PROTO_DIRECTORIES:
+        expected = directory not in ENGINE_REPLAY_DIRS
+        assert replay_ignores(PROTO_SUITE / directory) == expected, directory
+
+
+# Collection hooks
+
+
+@pytest.mark.parametrize("directory", PROTO_DIRECTORIES)
+def test_prototype_session_collects_every_directory(directory):
+    """On the prototype, the hook leaves every directory to pytest."""
+    session = session_on(config.PYTHON_ENGINE)
+    assert conftest.pytest_ignore_collect(PROTO_SUITE / directory, session) is None
+
+
+@pytest.mark.parametrize("directory", PROTO_DIRECTORIES)
+def test_rust_session_ignores_what_the_engine_cannot_replay(directory):
+    """On the Rust engine, the hook ignores exactly the directories not enabled."""
+    session = session_on(config.RUST_ENGINE)
+    expected = None if directory in ENGINE_REPLAY_DIRS else True
+    assert conftest.pytest_ignore_collect(PROTO_SUITE / directory, session) is expected
+
+
+def test_rust_session_collects_other_suites():
+    """On the Rust engine, the hook has no opinion on suites outside `tests/proto/`."""
+    session = session_on(config.RUST_ENGINE)
+    assert conftest.pytest_ignore_collect(TESTS_ROOT / "dispatch", session) is None
+
+
+# Report header
+
+
+def test_header_names_the_prototype_engine():
+    """A prototype session is announced by its engine alone."""
+    header = conftest.pytest_report_header(session_on(config.PYTHON_ENGINE))
+    assert header == "nicole engine: python"
+
+
+def test_header_lists_what_a_rust_session_replays():
+    """A Rust session also announces the directories it replays."""
+    header = conftest.pytest_report_header(session_on(config.RUST_ENGINE))
+    replayed = ", ".join(ENGINE_REPLAY_DIRS) or "nothing yet"
+    assert header == f"nicole engine: rust (replaying from tests/proto: {replayed})"
