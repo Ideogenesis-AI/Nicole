@@ -76,7 +76,7 @@ PROTO_SUITE = Path(__file__).resolve().parent / "proto"
 
 # Top-level directories of the prototype suite that the Rust engine passes.
 # Each port phase appends the directories it completes.
-ENGINE_REPLAY_DIRS: tuple[str, ...] = ()
+ENGINE_REPLAY_DIRS: tuple[str, ...] = ("symmetry",)
 
 # Session-wide record of the active engine, filled in by `pytest_configure`.
 _ENGINE_KEY = pytest.StashKey[str]()
