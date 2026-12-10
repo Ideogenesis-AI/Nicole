@@ -78,7 +78,12 @@ PROTO_SUITE = Path(__file__).resolve().parent / "proto"
 # Paths of the prototype suite that the Rust engine passes, relative to its root
 # and written with forward slashes: directories, whose every test module is
 # replayed, and single test modules. Each port phase appends what it completes.
-ENGINE_REPLAY_PATHS: tuple[str, ...] = ("symmetry", "primary/test_index.py")
+ENGINE_REPLAY_PATHS: tuple[str, ...] = (
+    "symmetry",
+    "primary/test_index.py",
+    "primary/test_construction.py",
+    "support/test_types.py",
+)
 
 # Session-wide record of the active engine, filled in by `pytest_configure`.
 _ENGINE_KEY = pytest.StashKey[str]()
