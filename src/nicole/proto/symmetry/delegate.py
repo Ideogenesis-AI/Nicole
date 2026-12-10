@@ -766,7 +766,8 @@ def compute_xsymbol(
     Raises
     ------
     ValueError
-        If contraction is invalid (mismatched spins, invalid axes).
+        If contraction is invalid (axis lists of different lengths, mismatched
+        spins, invalid axes).
     RuntimeError
         On yuzuha internal errors.
     
@@ -792,6 +793,10 @@ def compute_xsymbol(
     >>> x_symbol.shape
     torch.Size([1, 1, 1])
     """
+    if len(axes_a) != len(axes_b):
+        raise ValueError(
+            f"axes_a and axes_b must have the same length, got {len(axes_a)} and {len(axes_b)}"
+        )
     contraction = yuzuha.Contraction(list(axes_a), list(axes_b))
     x_array, spec_c = yuzuha.fetch_xsymbol(bridge_a.cgspec, bridge_b.cgspec, contraction)
     

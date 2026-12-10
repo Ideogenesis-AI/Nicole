@@ -494,6 +494,17 @@ def test_compute_xsymbol_multiple_edges():
     assert spec_c.num_external() == 4  # 2 from A + 2 from B
 
 
+def test_compute_xsymbol_rejects_axis_lists_of_different_lengths():
+    """Axis lists of different lengths are refused before yuzuha sees them."""
+    group = SU2Group()
+    bridge = Bridge.from_block(group, (1, 1, 2), [Direction.IN, Direction.IN, Direction.OUT])
+
+    with pytest.raises(
+        ValueError, match=r"^axes_a and axes_b must have the same length, got 2 and 1$"
+    ):
+        compute_xsymbol(bridge, bridge, [0, 1], [0])
+
+
 def test_compute_rsymbol_basic():
     """Test compute_rsymbol for basic permutation."""
     group = SU2Group()
