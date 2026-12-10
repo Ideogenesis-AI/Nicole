@@ -23,8 +23,8 @@
 //!
 //! The extension reproduces the layout of the prototype package: its top level
 //! exports the public names the engine provides so far, and the submodules
-//! `typing` and `symmetry`, with the modules of the latter, sit at the paths of
-//! their prototype counterparts. The dispatcher aliases them under `nicole`.
+//! `typing`, `symmetry`, with the modules of the latter, and `index` sit at the
+//! paths of their prototype counterparts. The dispatcher aliases them under `nicole`.
 //! Two more names serve the dispatcher, to decide whether the engine may be
 //! activated:
 //!
@@ -33,6 +33,7 @@
 //!   [`crate::TORCH_VERSION`].
 
 mod error;
+mod index;
 mod symmetry;
 mod typing;
 
@@ -49,12 +50,14 @@ fn engine_module(module: &Bound<'_, PyModule>) -> PyResult<()> {
 
     let typing = typing::module(module)?;
     let symmetry = symmetry::module(module)?;
+    let index = index::module(module, &typing)?;
 
     // The public names of the prototype's top level, in its order, as far as
     // they are ported.
     for name in ["Charge", "Direction", "Sector"] {
         module.add(name, typing.getattr(name)?)?;
     }
+    module.add("Index", index.getattr("Index")?)?;
     for name in ["U1Group", "Z2Group", "SU2Group", "ProductGroup"] {
         module.add(name, symmetry.getattr(name)?)?;
     }

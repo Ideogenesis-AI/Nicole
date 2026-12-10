@@ -38,6 +38,7 @@ use pyo3::types::{PyInt, PyTuple, PyType};
 use super::submodule;
 use super::typing::{charge_from_py, charge_to_py, charges_from_py, charges_to_py, type_name};
 use crate::symmetry::{ElementaryGroup, ProductGroup, SU2Group, SymmetryGroup, U1Group, Z2Group};
+use crate::typing::Charge;
 
 /// Why the abstract classes refuse to be instantiated, directly or through a
 /// subclass defined in Python.
@@ -137,13 +138,7 @@ impl PySymmetryGroup {
 
     /// Check that a charge belongs to the group, raising if it does not.
     fn validate_charge(&self, q: &Bound<'_, PyAny>) -> PyResult<()> {
-        match &self.group {
-            SymmetryGroup::Product(product) => validate_product_charge(product, q),
-            SymmetryGroup::Elementary(_) => {
-                let charge = charge_from_py(&self.group, q)?;
-                Ok(self.group.validate_charge(&charge)?)
-            }
-        }
+        validated_charge(&self.group, q).map(drop)
     }
 
     /// Return the dimension of the irreducible representation labeled by a
@@ -175,6 +170,13 @@ impl PySymmetryGroup {
 
     fn __reduce__<'py>(slf: &Bound<'py, Self>) -> (Bound<'py, PyType>, Bound<'py, PyTuple>) {
         (slf.get_type(), PyTuple::empty(slf.py()))
+    }
+}
+
+impl PySymmetryGroup {
+    /// The core group behind the object.
+    pub(crate) const fn core(&self) -> &SymmetryGroup {
+        &self.group
     }
 }
 
@@ -419,6 +421,22 @@ fn fuse_channels<'py>(
 ) -> PyResult<Bound<'py, PyTuple>> {
     let channels = group.fuse_channels(&charges_from_py(group, qs)?)?;
     charges_to_py(qs.py(), &channels)
+}
+
+/// Validate a Python charge of `group` as the prototype's `validate_charge`
+/// does, and return it as a core charge.
+///
+/// # Errors
+///
+/// The exception the prototype raises for a charge outside the group, worded
+/// as it words it.
+pub(crate) fn validated_charge(group: &SymmetryGroup, q: &Bound<'_, PyAny>) -> PyResult<Charge> {
+    if let SymmetryGroup::Product(product) = group {
+        validate_product_charge(product, q)?;
+    }
+    let charge = charge_from_py(group, q)?;
+    group.validate_charge(&charge)?;
+    Ok(charge)
 }
 
 /// `validate_charge` of the prototype's `ProductGroup`.

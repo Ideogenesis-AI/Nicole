@@ -20,13 +20,15 @@
 
 use std::ffi::CStr;
 
+use pyo3::exceptions::{PyRuntimeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
+use pyo3::sync::PyOnceLock;
 use pyo3::types::{PyDict, PyInt, PyTuple, PyType};
 
 use super::submodule;
 use crate::Error;
 use crate::symmetry::SymmetryGroup;
-use crate::typing::{Charge, Sector};
+use crate::typing::{Charge, Direction, Sector};
 
 /// Python source of `Direction`, the prototype's class without its type
 /// annotations.
@@ -50,6 +52,9 @@ class Direction(IntEnum):
         return Direction(-int(self))
 ";
 
+/// The class `Direction`, once the module has built it.
+static DIRECTION: PyOnceLock<Py<PyAny>> = PyOnceLock::new();
+
 /// Create `nicole._engine.typing` as a submodule of the engine.
 pub(super) fn module<'py>(engine: &Bound<'py, PyModule>) -> PyResult<Bound<'py, PyModule>> {
     let py = engine.py();
@@ -58,7 +63,11 @@ pub(super) fn module<'py>(engine: &Bound<'py, PyModule>) -> PyResult<Bound<'py, 
     // Any hashable value is a charge to the prototype, which spells that out
     // with this very object.
     module.add("Charge", py.import("typing")?.getattr("Hashable")?)?;
-    module.add("Direction", direction_class(&module)?)?;
+    let direction = direction_class(&module)?;
+    // A second initialization of the engine, as in a subinterpreter, keeps
+    // the first class.
+    let _ = DIRECTION.set(py, direction.clone().unbind());
+    module.add("Direction", direction)?;
     module.add_class::<PySector>()?;
     Ok(module)
 }
@@ -72,6 +81,39 @@ fn direction_class<'py>(module: &Bound<'py, PyModule>) -> PyResult<Bound<'py, Py
     namespace.set_item("__builtins__", py.import("builtins")?)?;
     py.run(DIRECTION_SOURCE, Some(&namespace), None)?;
     namespace.as_any().get_item("Direction")
+}
+
+/// Convert a Python direction, a member of `Direction` or its value, into a
+/// core direction.
+///
+/// # Errors
+///
+/// `TypeError` for a value that is not an integer, and `ValueError` for one
+/// other than `+1` and `-1`.
+pub(crate) fn direction_from_py(value: &Bound<'_, PyAny>) -> PyResult<Direction> {
+    let Ok(int) = value.cast::<PyInt>() else {
+        return Err(PyTypeError::new_err(format!(
+            "direction must be a Direction, got {}",
+            type_name(value)?
+        )));
+    };
+    match int.extract::<i64>() {
+        Ok(value) => Ok(Direction::from_value(value)?),
+        Err(_) => Err(PyValueError::new_err(format!(
+            "{} is not a valid Direction",
+            int.repr()?
+        ))),
+    }
+}
+
+/// Convert a core direction into its member of `Direction`.
+pub(crate) fn direction_to_py(py: Python<'_>, direction: Direction) -> PyResult<Bound<'_, PyAny>> {
+    let Some(class) = DIRECTION.get(py) else {
+        return Err(PyRuntimeError::new_err(
+            "internal error: Direction is used before the engine built it",
+        ));
+    };
+    class.bind(py).call1((direction.value(),))
 }
 
 /// A charge sector, pairing a conserved charge with its dimension.
@@ -102,13 +144,13 @@ impl PySector {
 
     /// The conserved quantity carried by the sector.
     #[getter]
-    fn charge(&self, py: Python<'_>) -> Py<PyAny> {
+    pub(crate) fn charge(&self, py: Python<'_>) -> Py<PyAny> {
         self.charge.clone_ref(py)
     }
 
     /// The number of states or multiplets the sector spans.
     #[getter]
-    const fn dim(&self) -> usize {
+    pub(crate) const fn dim(&self) -> usize {
         self.dim
     }
 
@@ -140,6 +182,11 @@ impl PySector {
 }
 
 impl PySector {
+    /// A sector of `charge`, a valid Python charge, and a positive `dim`.
+    pub(crate) const fn from_parts(charge: Py<PyAny>, dim: usize) -> Self {
+        Self { charge, dim }
+    }
+
     /// The fields as a tuple, `(charge, dim)`.
     fn fields<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
         (self.charge.clone_ref(py), self.dim).into_pyobject(py)
