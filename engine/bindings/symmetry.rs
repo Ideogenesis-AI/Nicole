@@ -388,6 +388,36 @@ impl PyProductGroup {
     }
 }
 
+/// A new group object of the class of the core group `group`.
+pub(crate) fn group_to_py(py: Python<'_>, group: &SymmetryGroup) -> PyResult<Py<PyAny>> {
+    match group {
+        SymmetryGroup::Elementary(elementary) => elementary_to_py(py, *elementary),
+        SymmetryGroup::Product(product) => {
+            let components = product
+                .components()
+                .iter()
+                .map(|&component| elementary_to_py(py, component))
+                .collect::<PyResult<Vec<_>>>()?;
+            let initializer = PyClassInitializer::from(PySymmetryGroup {
+                group: group.clone(),
+            })
+            .add_subclass(PyProductGroup {
+                components: PyTuple::new(py, components)?.unbind(),
+            });
+            Ok(Py::new(py, initializer)?.into_any())
+        }
+    }
+}
+
+/// A new group object of the class of the elementary group `group`.
+fn elementary_to_py(py: Python<'_>, group: ElementaryGroup) -> PyResult<Py<PyAny>> {
+    Ok(match group {
+        ElementaryGroup::U1(_) => Py::new(py, PyU1Group::new())?.into_any(),
+        ElementaryGroup::Z2(_) => Py::new(py, PyZ2Group::new())?.into_any(),
+        ElementaryGroup::SU2(_) => Py::new(py, PySU2Group::new())?.into_any(),
+    })
+}
+
 /// The initializer of an Abelian group class, up to its concrete class.
 fn abelian(group: SymmetryGroup) -> PyClassInitializer<PyAbelianGroup> {
     PyClassInitializer::from(PySymmetryGroup { group }).add_subclass(PyAbelianGroup)

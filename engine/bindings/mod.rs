@@ -24,10 +24,10 @@
 //! The extension reproduces the layout of the prototype package: its top level
 //! exports the public names the engine provides so far, and the submodules
 //! `typing`, `symmetry`, with the modules of the latter, `index`, `blocks`,
-//! `tensor`, `contract`, `maneuver`, and `einsum` sit at the paths of their
-//! prototype counterparts. The dispatcher aliases them under `nicole`. As in
-//! the prototype, the top-level `contract` and `einsum` are the functions, not
-//! the modules of the same names.
+//! `tensor`, `contract`, `maneuver`, `einsum`, `identity`, and `space` sit at
+//! the paths of their prototype counterparts. The dispatcher aliases them
+//! under `nicole`. As in the prototype, the top-level `contract`, `einsum`,
+//! and `identity` are the functions, not the modules of the same names.
 //! Two more names serve the dispatcher, to decide whether the engine may be
 //! activated:
 //!
@@ -40,8 +40,10 @@ mod bridge;
 mod contract;
 mod einsum;
 mod error;
+mod identity;
 mod index;
 mod maneuver;
+mod space;
 mod symmetry;
 mod tensor;
 mod torch;
@@ -67,6 +69,8 @@ fn engine_module(module: &Bound<'_, PyModule>) -> PyResult<()> {
     let contract = contract::module(module)?;
     let maneuver = maneuver::module(module)?;
     let einsum = einsum::module(module)?;
+    let identity = identity::module(module)?;
+    let space = space::module(module)?;
 
     // The public names of the prototype's top level, in its order, as far as
     // they are ported.
@@ -78,10 +82,28 @@ fn engine_module(module: &Bound<'_, PyModule>) -> PyResult<()> {
     for name in ["U1Group", "Z2Group", "SU2Group", "ProductGroup"] {
         module.add(name, symmetry.getattr(name)?)?;
     }
+    module.add("allclose", maneuver.getattr("allclose")?)?;
     module.add("contract", contract.getattr("contract")?)?;
     module.add("einsum", einsum.getattr("einsum")?)?;
     module.add("trace", contract.getattr("trace")?)?;
-    module.add("permute", maneuver.getattr("permute")?)?;
+    for name in [
+        "permute",
+        "transpose",
+        "conj",
+        "diag",
+        "inv",
+        "oplus",
+        "capcup",
+    ] {
+        module.add(name, maneuver.getattr(name)?)?;
+    }
+    for name in ["identity", "isometry", "isometry_n"] {
+        module.add(name, identity.getattr(name)?)?;
+    }
+    for name in ["filter_blocks", "merge_axes"] {
+        module.add(name, maneuver.getattr(name)?)?;
+    }
+    module.add("load_space", space.getattr("load_space")?)?;
     Ok(())
 }
 

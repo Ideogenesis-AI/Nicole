@@ -225,6 +225,7 @@ class ProductGroup(_Group):
     def fuse_unique(self, *qs: Charge) -> Charge: ...
     def fuse_channels(self, *qs: Charge) -> Tuple[Charge, ...]: ...
 
+def allclose(A: Tensor, B: Tensor, rtol: float = 1e-5, atol: float = 1e-8) -> bool: ...
 def contract(
     A: Tensor,
     B: Tensor,
@@ -239,3 +240,56 @@ def trace(
     excl: Optional[Union[int, str, Iterable[Union[int, str]]]] = None,
 ) -> Tensor: ...
 def permute(tensor: Tensor, order: Sequence[int]) -> Tensor: ...
+def transpose(tensor: Tensor) -> Tensor: ...
+def conj(tensor: Tensor) -> Tensor: ...
+def diag(
+    S_blocks: Mapping[Tuple[Charge, ...], torch.Tensor],
+    bond_index: Index,
+    itags: Optional[Tuple[str, str]] = None,
+    dtype: Optional[torch.dtype] = None,
+    device: Optional[Union[torch.device, str]] = None,
+) -> Tensor: ...
+def inv(tensor: Tensor) -> Tensor: ...
+def oplus(
+    A: Tensor,
+    B: Tensor,
+    axes: Optional[Union[int, str, Sequence[Union[int, str]]]] = None,
+) -> Tensor: ...
+def capcup(A: Tensor, axis_a: int, B: Tensor, axis_b: int) -> None: ...
+def identity(
+    index: Index,
+    *,
+    dtype: torch.dtype = ...,
+    device: Optional[Union[torch.device, str]] = None,
+    itags: Optional[Tuple[str, str]] = None,
+) -> Tensor: ...
+def isometry(
+    first: Index,
+    second: Index,
+    *,
+    dtype: torch.dtype = ...,
+    device: Optional[Union[torch.device, str]] = None,
+    itags: Optional[Tuple[str, str, str]] = None,
+    fused_direction: Optional[Direction] = None,
+) -> Tensor: ...
+def isometry_n(
+    indices: Sequence[Index],
+    *,
+    dtype: torch.dtype = ...,
+    device: Optional[Union[torch.device, str]] = None,
+    itags: Optional[Sequence[str]] = None,
+    direction: Direction = ...,
+) -> Tensor: ...
+def filter_blocks(tensor: Tensor, block_indices: Union[int, Sequence[int]]) -> Tensor: ...
+def merge_axes(
+    tensor: Tensor,
+    axes: Sequence[Union[int, str]],
+    *,
+    merged_tag: Optional[str] = None,
+    direction: Direction = ...,
+) -> Tuple[Tensor, Tensor]: ...
+def load_space(
+    preset: str,
+    preserv: str,
+    option: Optional[Mapping[str, Any]] = None,
+) -> Tuple[Index, Dict[str, Union[Tensor, Index]]]: ...

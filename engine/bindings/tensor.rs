@@ -835,7 +835,11 @@ impl PyTensor {
 
 impl PyTensor {
     /// A tensor of the given state, whose views are built on first access.
-    fn from_parts(tensor: Tensor, group: Option<Py<PyAny>>, indices: Option<Py<PyTuple>>) -> Self {
+    pub(crate) fn from_parts(
+        tensor: Tensor,
+        group: Option<Py<PyAny>>,
+        indices: Option<Py<PyTuple>>,
+    ) -> Self {
         Self {
             state: Arc::new(Mutex::new(Fields {
                 tensor,
@@ -885,7 +889,7 @@ impl PyTensor {
 
     /// Store `tensor` as the state of this one, keeping the `Index` objects
     /// when `same_indices` holds.
-    fn update(&self, tensor: Tensor, same_indices: bool) -> PyResult<()> {
+    pub(crate) fn update(&self, tensor: Tensor, same_indices: bool) -> PyResult<()> {
         let mut fields = lock(&self.state)?;
         fields.tensor = tensor;
         if !same_indices {
@@ -1378,7 +1382,7 @@ fn index_parts(py: Python<'_>, indices: &[Bound<'_, PyIndex>]) -> (Vec<Index>, O
 }
 
 /// The group the charges of the keys of a tensor of `indices` are read in.
-fn key_group_of(indices: &[Index]) -> SymmetryGroup {
+pub(crate) fn key_group_of(indices: &[Index]) -> SymmetryGroup {
     indices.first().map_or(
         SymmetryGroup::Elementary(ElementaryGroup::U1(U1Group)),
         |first| first.group().clone(),
@@ -1402,7 +1406,10 @@ fn key_from_py(group: &SymmetryGroup, key: &Bound<'_, PyAny>) -> PyResult<BlockK
 }
 
 /// The blocks of a mapping from keys to `torch.Tensor` objects.
-fn blocks_from_py(group: &SymmetryGroup, mapping: &Bound<'_, PyAny>) -> PyResult<Blocks> {
+pub(crate) fn blocks_from_py(
+    group: &SymmetryGroup,
+    mapping: &Bound<'_, PyAny>,
+) -> PyResult<Blocks> {
     mapping_items(mapping)?
         .iter()
         .map(|(key, block)| {
@@ -1427,7 +1434,7 @@ fn intertwiners_from_py(
 }
 
 /// The strings of an iterable, `what` naming it in the error.
-fn strings_from_py(values: &Bound<'_, PyAny>, what: &str) -> PyResult<Vec<String>> {
+pub(crate) fn strings_from_py(values: &Bound<'_, PyAny>, what: &str) -> PyResult<Vec<String>> {
     values
         .try_iter()?
         .map(|value| {
@@ -1478,7 +1485,7 @@ fn scalar_to_py(py: Python<'_>, value: Scalar) -> Bound<'_, PyAny> {
 
 /// The device a constructor places a tensor on: `device`, or the default
 /// device of torch.
-fn target_device(py: Python<'_>, device: Option<&Bound<'_, PyAny>>) -> PyResult<Device> {
+pub(crate) fn target_device(py: Python<'_>, device: Option<&Bound<'_, PyAny>>) -> PyResult<Device> {
     match device {
         Some(device) => device_from_py(device),
         None => default_device(py),
