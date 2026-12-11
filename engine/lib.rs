@@ -57,6 +57,8 @@
 //!   - [`maneuver`]: comparison, the functional forms of the structural
 //!     operations, direct sums, diagonal matrices, merging axes, and
 //!     inverting a bond.
+//!   - [`serialize`]: tensors taken apart into plain values, and put back
+//!     together.
 //!   - [`space`]: local spaces and operators of quantum many-body systems.
 //!   - [`factorize`]: the singular value, QR, and eigenvalue decompositions.
 //!   - [`decomp`]: the decomposition in the forms an algorithm consumes.
@@ -99,7 +101,7 @@ pub mod operations;
 pub mod symmetry;
 
 pub use foundation::{blocks, bridge, index, tensor, typing};
-pub use operations::{contract, decomp, einsum, factorize, identity, maneuver, space};
+pub use operations::{contract, decomp, einsum, factorize, identity, maneuver, serialize, space};
 
 #[cfg(feature = "python")]
 mod bindings;

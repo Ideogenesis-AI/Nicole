@@ -24,6 +24,7 @@ mod test_einsum;
 mod test_factorize;
 mod test_identity;
 mod test_maneuver;
+mod test_serialize;
 mod test_space;
 
 use nicole::index::Index;
