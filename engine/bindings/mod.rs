@@ -23,9 +23,11 @@
 //!
 //! The extension reproduces the layout of the prototype package: its top level
 //! exports the public names the engine provides so far, and the submodules
-//! `typing`, `symmetry`, with the modules of the latter, `index`, `blocks`, and
-//! `tensor` sit at the paths of their prototype counterparts. The dispatcher aliases
-//! them under `nicole`.
+//! `typing`, `symmetry`, with the modules of the latter, `index`, `blocks`,
+//! `tensor`, `contract`, `maneuver`, and `einsum` sit at the paths of their
+//! prototype counterparts. The dispatcher aliases them under `nicole`. As in
+//! the prototype, the top-level `contract` and `einsum` are the functions, not
+//! the modules of the same names.
 //! Two more names serve the dispatcher, to decide whether the engine may be
 //! activated:
 //!
@@ -35,8 +37,11 @@
 
 mod blocks;
 mod bridge;
+mod contract;
+mod einsum;
 mod error;
 mod index;
+mod maneuver;
 mod symmetry;
 mod tensor;
 mod torch;
@@ -59,6 +64,9 @@ fn engine_module(module: &Bound<'_, PyModule>) -> PyResult<()> {
     let delegate = bridge::module(&symmetry, &typing)?;
     blocks::module(module, &typing, &delegate)?;
     let tensor = tensor::module(module, &typing, &index)?;
+    let contract = contract::module(module)?;
+    let maneuver = maneuver::module(module)?;
+    let einsum = einsum::module(module)?;
 
     // The public names of the prototype's top level, in its order, as far as
     // they are ported.
@@ -70,6 +78,10 @@ fn engine_module(module: &Bound<'_, PyModule>) -> PyResult<()> {
     for name in ["U1Group", "Z2Group", "SU2Group", "ProductGroup"] {
         module.add(name, symmetry.getattr(name)?)?;
     }
+    module.add("contract", contract.getattr("contract")?)?;
+    module.add("einsum", einsum.getattr("einsum")?)?;
+    module.add("trace", contract.getattr("trace")?)?;
+    module.add("permute", maneuver.getattr("permute")?)?;
     Ok(())
 }
 

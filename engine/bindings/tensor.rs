@@ -25,7 +25,8 @@
 //!
 //! The indices come back as the `Index` objects the tensor was given, and as
 //! new ones over the group of the first of them once an operation changed
-//! them. A tensor computed from another inherits that group object.
+//! them. A tensor computed from another inherits that group object, and one
+//! computed from several, that of the first of them that has one.
 //!
 //! The state of a tensor is shared with its views behind a lock. The lock is
 //! held only while Rust code runs, never across a call into Python, so no
@@ -844,6 +845,23 @@ impl PyTensor {
             .map(|indices| indices.clone_ref(py));
         drop(fields);
         Ok(Self::from_parts(tensor, group, indices))
+    }
+
+    /// A tensor computed from `operands`, of the group object of the first
+    /// of them that has one.
+    pub(crate) fn from_operands(
+        py: Python<'_>,
+        tensor: Tensor,
+        operands: &[&Self],
+    ) -> PyResult<Self> {
+        let mut group = None;
+        for operand in operands {
+            if let Some(found) = &lock(&operand.state)?.group {
+                group = Some(found.clone_ref(py));
+                break;
+            }
+        }
+        Ok(Self::from_parts(tensor, group, None))
     }
 
     /// Store `tensor` as the state of this one, keeping the `Index` objects
