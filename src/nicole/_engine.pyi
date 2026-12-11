@@ -256,6 +256,14 @@ def oplus(
     axes: Optional[Union[int, str, Sequence[Union[int, str]]]] = None,
 ) -> Tensor: ...
 def capcup(A: Tensor, axis_a: int, B: Tensor, axis_b: int) -> None: ...
+def decomp(
+    T: Tensor,
+    axes: Union[int, str, Sequence[Union[int, str]]],
+    mode: str = "SVD",
+    flow: str = "><",
+    itag: Optional[Union[str, Tuple[str, str]]] = None,
+    trunc: Optional[Dict[str, Union[int, float]]] = None,
+) -> Union[Tuple[Tensor, Tensor], Tuple[Tensor, Tensor, Tensor]]: ...
 def identity(
     index: Index,
     *,

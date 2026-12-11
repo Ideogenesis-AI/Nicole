@@ -224,19 +224,7 @@ fn merge_axes<'py>(
     let n = core.indices().len();
     let axes = axes
         .try_iter()?
-        .map(|item| {
-            let item = item?;
-            if let Ok(position) = item.cast::<PyInt>() {
-                let position: i64 = position.extract()?;
-                return usize::try_from(position)
-                    .map(Axis::Position)
-                    .map_err(|_| axis_position_out_of_range(position, n).into());
-            }
-            axis_from_py(&item)?.ok_or_else(|| match item.get_type().repr() {
-                Ok(name) => PyTypeError::new_err(format!("Axis must be int or str, got {name}")),
-                Err(error) => error,
-            })
-        })
+        .map(|item| merged_axis_from_py(&item?, n))
         .collect::<PyResult<Vec<_>>>()?;
     let direction = direction.map_or(Ok(Direction::Out), direction_from_py)?;
     let (merged, isometry) = maneuver::merge_axes(&core, &axes, merged_tag, direction)?;
@@ -291,6 +279,26 @@ fn items<'py>(axes: &Bound<'py, PyAny>) -> PyResult<Vec<Bound<'py, PyAny>>> {
         return Ok(vec![axes.clone()]);
     }
     axes.try_iter()?.collect()
+}
+
+/// An axis to merge, of a tensor of `n` indices, as [`merge_axes`] takes
+/// it: a position or a tag.
+///
+/// # Errors
+///
+/// `ValueError` for a negative position, and `TypeError` for anything but
+/// an `int` or a `str`.
+pub(super) fn merged_axis_from_py(item: &Bound<'_, PyAny>, n: usize) -> PyResult<Axis> {
+    if let Ok(position) = item.cast::<PyInt>() {
+        let position: i64 = position.extract()?;
+        return usize::try_from(position)
+            .map(Axis::Position)
+            .map_err(|_| axis_position_out_of_range(position, n).into());
+    }
+    axis_from_py(item)?.ok_or_else(|| match item.get_type().repr() {
+        Ok(name) => PyTypeError::new_err(format!("Axis must be int or str, got {name}")),
+        Err(error) => error,
+    })
 }
 
 /// A position or a tag as a core axis; `None` for a negative position and

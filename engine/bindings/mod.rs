@@ -38,6 +38,7 @@
 mod blocks;
 mod bridge;
 mod contract;
+mod decomp;
 mod einsum;
 mod error;
 mod identity;
@@ -68,6 +69,7 @@ fn engine_module(module: &Bound<'_, PyModule>) -> PyResult<()> {
     let tensor = tensor::module(module, &typing, &index)?;
     let contract = contract::module(module)?;
     let maneuver = maneuver::module(module)?;
+    let decomp = decomp::module(module)?;
     let einsum = einsum::module(module)?;
     let identity = identity::module(module)?;
     let space = space::module(module)?;
@@ -97,6 +99,7 @@ fn engine_module(module: &Bound<'_, PyModule>) -> PyResult<()> {
     ] {
         module.add(name, maneuver.getattr(name)?)?;
     }
+    module.add("decomp", decomp.getattr("decomp")?)?;
     for name in ["identity", "isometry", "isometry_n"] {
         module.add(name, identity.getattr(name)?)?;
     }
