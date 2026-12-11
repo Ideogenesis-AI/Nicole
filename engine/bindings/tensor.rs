@@ -56,6 +56,7 @@ use super::typing::{charges_from_py, charges_to_py, direction_from_py, type_name
 use crate::blocks::BlockKey;
 use crate::bridge::Bridge;
 use crate::index::Index;
+use crate::maneuver::block_id_out_of_range;
 use crate::symmetry::{ElementaryGroup, SymmetryGroup, U1Group};
 use crate::tensor::{
     Blocks, DEFAULT_CUTOFF, DEFAULT_LABEL, Intertwiners, SCALAR_LABEL, Tensor,
@@ -573,14 +574,24 @@ impl PyTensor {
     }
 
     /// Get the `BlockKey` for the i-th block (1-indexed, matching display).
-    fn key<'py>(&self, py: Python<'py>, i: usize) -> PyResult<Bound<'py, PyTuple>> {
-        let key = lock(&self.state)?.tensor.key(i)?.clone();
+    fn key<'py>(&self, py: Python<'py>, i: i64) -> PyResult<Bound<'py, PyTuple>> {
+        let fields = lock(&self.state)?;
+        let key = fields
+            .tensor
+            .key(block_position(&fields.tensor, i)?)?
+            .clone();
+        drop(fields);
         charges_to_py(py, &key)
     }
 
     /// Access the i-th block by integer index (1-indexed, matching display).
-    fn block<'py>(&self, py: Python<'py>, i: usize) -> PyResult<Bound<'py, PyAny>> {
-        let block = lock(&self.state)?.tensor.block(i)?.shallow_clone();
+    fn block<'py>(&self, py: Python<'py>, i: i64) -> PyResult<Bound<'py, PyAny>> {
+        let fields = lock(&self.state)?;
+        let block = fields
+            .tensor
+            .block(block_position(&fields.tensor, i)?)?
+            .shallow_clone();
+        drop(fields);
         tensor_to_py(py, block)
     }
 
@@ -1387,6 +1398,13 @@ pub(crate) fn key_group_of(indices: &[Index]) -> SymmetryGroup {
         SymmetryGroup::Elementary(ElementaryGroup::U1(U1Group)),
         |first| first.group().clone(),
     )
+}
+
+/// The 1-based position `i` of a block in display order, as the core takes
+/// it. A negative position is refused here, worded as the core refuses one
+/// out of range.
+fn block_position(tensor: &Tensor, i: i64) -> PyResult<usize> {
+    usize::try_from(i).map_err(|_| block_id_out_of_range(i, tensor.data().len()).into())
 }
 
 /// A block key: a tuple of charges of `group`.

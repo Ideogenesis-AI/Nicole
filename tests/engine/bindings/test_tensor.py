@@ -424,5 +424,10 @@ def test_blocks_are_reached_by_position():
     assert torch.equal(tensor.block(2), tensor.data[(1, 1)])
     with pytest.raises(IndexError, match="Block index 3 out of range"):
         tensor.key(3)
+    for position in (0, -1):
+        with pytest.raises(IndexError, match=rf"^Block index {position} out of range \[1, 2\]$"):
+            tensor.key(position)
+        with pytest.raises(IndexError, match=rf"^Block index {position} out of range \[1, 2\]$"):
+            tensor.block(position)
     with pytest.raises(ValueError, match="Scalar tensor has no symmetry group"):
         Tensor.from_scalar(1.0).group
