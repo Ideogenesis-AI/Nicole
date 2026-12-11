@@ -427,6 +427,19 @@ def test_oplus_invalid_axes_int():
         oplus(A, B, axes=[0, 5])
 
 
+@pytest.mark.parametrize("group", [U1Group(), SU2Group()], ids=["U1", "SU2"])
+@pytest.mark.parametrize("axes", [[], ()], ids=["list", "tuple"])
+def test_oplus_empty_axes(group, axes):
+    """Test that an empty sequence of axes is refused, whatever the group."""
+    idx = Index(Direction.OUT, group, sectors=(Sector(0, 1), Sector(1, 2)))
+
+    A = Tensor.random([idx, idx.flip()], seed=1, itags=['a', 'b'])
+    B = Tensor.random([idx, idx.flip()], seed=2, itags=['a', 'b'])
+
+    with pytest.raises(ValueError, match="at least one axis to merge"):
+        oplus(A, B, axes=axes)
+
+
 def test_oplus_invalid_axes_itag():
     """Test error for non-existent itag."""
     group = U1Group()

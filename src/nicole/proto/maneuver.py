@@ -363,9 +363,9 @@ def oplus(
         - Sequence of integers: axis positions (e.g., [0, 2])
         - Single string: itag name (e.g., 'i')
         - Sequence of strings: itag names (e.g., ['i', 'k'])
-        Axes not specified must have matching dimensions for any charge sectors
-        shared by both A and B; sectors exclusive to one tensor are included in
-        the output via union.
+        A sequence must name at least one axis. Axes not specified must have
+        matching dimensions for any charge sectors shared by both A and B;
+        sectors exclusive to one tensor are included in the output via union.
     
     Returns
     -------
@@ -375,8 +375,8 @@ def oplus(
     Raises
     ------
     ValueError
-        If tensors have incompatible structure or if shared sectors on non-merged
-        axes have mismatched dimensions
+        If `axes` is an empty sequence, if tensors have incompatible structure,
+        or if shared sectors on non-merged axes have mismatched dimensions
     
     Examples
     --------
@@ -452,6 +452,10 @@ def oplus(
     else:
         # Sequence of integers
         axes_int = list(axes)
+
+    # Without a merged axis, the blocks of A and B would overlap
+    if not axes_int:
+        raise ValueError("Direct sum requires at least one axis to merge, got none")
     
     # Validate axes range
     for ax in axes_int:
