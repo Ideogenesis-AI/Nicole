@@ -9,7 +9,7 @@ Nicole is a pure-Python package distributed on PyPI. It installs like any other 
 | Python | 3.11 – 3.15 | Tested on CPython; 3.11 is the minimum supported release |
 | [PyTorch](https://pytorch.org) | 2.5 or higher | Provides the dense block backend and GPU support |
 | [NumPy](https://numpy.org) | 2.0 or higher | Used for interoperability and array conversion |
-| [Yuzuha](https://ideogenesis-ai.github.io/Yuzuha/) | 0.1.5 or higher | Supplies Clebsch-Gordan data for non-Abelian groups |
+| [Yuzuha](https://ideogenesis-ai.github.io/Yuzuha/) | 0.3 or higher | Supplies Clebsch-Gordan data for non-Abelian groups |
 
 All three dependencies are installed automatically with Nicole, so the commands below are all you need.
 
@@ -153,7 +153,7 @@ pip install --upgrade torch
 
 ### Outdated Yuzuha
 
-SU(2) and other non-Abelian groups rely on Clebsch-Gordan data from Yuzuha. If constructing a non-Abelian `Index` or contracting such tensors raises an unexpected error, upgrade Yuzuha to 0.1.5 or higher:
+SU(2) and other non-Abelian groups rely on Clebsch-Gordan data from Yuzuha. If constructing a non-Abelian `Index` or contracting such tensors raises an unexpected error, upgrade Yuzuha to 0.3 or higher:
 
 ```bash
 pip install --upgrade yuzuha
