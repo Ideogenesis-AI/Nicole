@@ -95,7 +95,9 @@ fn exact(tensor: &Tensor, axis: usize, trunc: &Truncation) -> Svd {
 fn values(blocks: &Blocks) -> Vec<f64> {
     blocks
         .values()
-        .flat_map(|block| Vec::<f64>::try_from(block.to_kind(Kind::Double)).unwrap())
+        .flat_map(|block| {
+            Vec::<f64>::try_from(block.to_device(Device::Cpu).to_kind(Kind::Double)).unwrap()
+        })
         .collect()
 }
 
@@ -328,6 +330,34 @@ fn a_randomized_svd_past_the_full_rank_is_exact() {
         };
         assert!((expected_info.discarded_weight - actual_info.discarded_weight).abs() < 1e-10);
         assert!(close(&product(&randomized), &product(&expected)));
+    }
+}
+
+#[test]
+fn a_randomized_svd_runs_on_mps_where_it_is_available() {
+    if !tch::utils::has_mps() {
+        return;
+    }
+    let tensor = three(u1, Kind::Float, 9);
+    let trunc = Truncation {
+        nkeep: Some(3),
+        thresh: None,
+    };
+    let expected = exact(&tensor, 0, &trunc);
+    let on_mps = tensor.to(Device::Mps, Kind::Float).unwrap();
+    let engine = SvdEngine::Random(RsvdParams::default());
+    let randomized = svd(&on_mps, &position(0), &trunc, engine, true, &mut quiet).unwrap();
+    for factor in [&randomized.u, &randomized.vh] {
+        assert_eq!(factor.device(), Some(Device::Mps));
+    }
+    assert!(
+        randomized
+            .s
+            .values()
+            .all(|block| block.device() == Device::Mps)
+    );
+    for (expected, actual) in values(&expected.s).iter().zip(values(&randomized.s)) {
+        assert!((expected - actual).abs() < 1e-4);
     }
 }
 

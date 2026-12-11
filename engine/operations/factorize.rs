@@ -1179,9 +1179,14 @@ fn squared_sum(values: &Dense) -> Result<f64> {
 }
 
 /// The entries of a real vector as floats.
+///
+/// The vector is widened on the CPU, since MPS holds no `float64`.
 fn entries(values: &Dense) -> Result<Vec<f64>> {
     Ok(Vec::<f64>::try_from(
-        values.f_to_kind(Kind::Double)?.f_contiguous()?,
+        values
+            .f_to_device(Device::Cpu)?
+            .f_to_kind(Kind::Double)?
+            .f_contiguous()?,
     )?)
 }
 
