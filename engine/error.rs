@@ -32,9 +32,11 @@
 //!   message of their own. The conversion here repeats theirs.
 //! - **libtorch.** A [`tch::TchError`] becomes [`Error::Runtime`], the class of
 //!   most exceptions torch raises, with libtorch's message stripped of its C++
-//!   backtrace. torch raises a few failures as other classes, such as
-//!   `IndexError` for a dimension out of range, which the engine reports as
-//!   [`Error::Runtime`] all the same.
+//!   backtrace. A failure of a linear-algebra routine on its input, as a
+//!   decomposition that does not converge, becomes [`Error::LinAlg`], which
+//!   torch raises as `torch.linalg.LinAlgError`. torch raises a few other
+//!   failures as other classes, such as `IndexError` for a dimension out of
+//!   range, which the engine reports as [`Error::Runtime`] all the same.
 //!
 //! The conversion into a Python exception belongs to the PyO3 layer. This
 //! module stays free of Python so the core of the crate can be tested without
@@ -73,6 +75,11 @@ pub enum Error {
     #[error("{0}")]
     ZeroDivision(String),
 
+    /// A linear-algebra routine failed on its input, as a decomposition that
+    /// does not converge. Raised in Python as `torch.linalg.LinAlgError`.
+    #[error("{0}")]
+    LinAlg(String),
+
     /// An integer left the range the engine represents it in. Raised in Python
     /// as `OverflowError`.
     ///
@@ -93,6 +100,7 @@ impl Error {
             | Self::Index(message)
             | Self::Runtime(message)
             | Self::ZeroDivision(message)
+            | Self::LinAlg(message)
             | Self::Overflow(message) => message,
         }
     }
@@ -120,17 +128,29 @@ impl From<yuzuha::YuzuhaError> for Error {
     }
 }
 
+/// The start of the backtrace libtorch appends to the message of an exception.
+const BACKTRACE: &str = "\nException raised from ";
+
+/// The function of libtorch that raises every `torch.linalg.LinAlgError`,
+/// which the backtrace names first.
+const LINALG_CHECK: &str = "_linalg_check_errors ";
+
 /// Keeps the message of a libtorch exception and drops its C++ backtrace, as
 /// torch's Python layer shows it.
+///
+/// libtorch reports its failures to `tch` as text alone. An exception raised
+/// from `_linalg_check_errors` is the one torch raises as
+/// `torch.linalg.LinAlgError`, and becomes [`Error::LinAlg`].
 impl From<tch::TchError> for Error {
     fn from(error: tch::TchError) -> Self {
         match error {
-            tch::TchError::Torch(message) => {
-                let end = message
-                    .find("\nException raised from")
-                    .unwrap_or(message.len());
-                Self::Runtime(message[..end].to_owned())
-            }
+            tch::TchError::Torch(message) => match message.split_once(BACKTRACE) {
+                Some((head, origin)) if origin.starts_with(LINALG_CHECK) => {
+                    Self::LinAlg(head.to_owned())
+                }
+                Some((head, _)) => Self::Runtime(head.to_owned()),
+                None => Self::Runtime(message),
+            },
             other => Self::Runtime(other.to_string()),
         }
     }
@@ -144,7 +164,7 @@ mod tests {
     use super::*;
 
     /// One error of each variant, all carrying the same message.
-    fn every_variant(message: &str) -> [Error; 7] {
+    fn every_variant(message: &str) -> [Error; 8] {
         [
             Error::Value(message.to_owned()),
             Error::Type(message.to_owned()),
@@ -152,6 +172,7 @@ mod tests {
             Error::Index(message.to_owned()),
             Error::Runtime(message.to_owned()),
             Error::ZeroDivision(message.to_owned()),
+            Error::LinAlg(message.to_owned()),
             Error::Overflow(message.to_owned()),
         ]
     }
@@ -261,6 +282,40 @@ mod tests {
         );
         let bare = tch::TchError::Torch("no backtrace".to_owned());
         assert_eq!(Error::from(bare), Error::Runtime("no backtrace".to_owned()));
+    }
+
+    #[test]
+    fn torch_errors_from_the_linalg_check_are_linalg_errors() {
+        let error = tch::TchError::Torch(
+            "linalg.svd: The algorithm failed to converge (error code: 2).\nException raised \
+             from _linalg_check_errors at BatchLinearAlgebra.cpp:1664 (most recent call \
+             first):\nframe #0: c10::Error::Error"
+                .to_owned(),
+        );
+        assert_eq!(
+            Error::from(error),
+            Error::LinAlg(
+                "linalg.svd: The algorithm failed to converge (error code: 2).".to_owned()
+            )
+        );
+        // A function that merely starts with the same name is another origin.
+        let other = tch::TchError::Torch(
+            "failed\nException raised from _linalg_check_errors_v2 at Foo.cpp:1".to_owned(),
+        );
+        assert_eq!(Error::from(other), Error::Runtime("failed".to_owned()));
+    }
+
+    #[test]
+    fn a_real_non_convergence_of_libtorch_is_a_linalg_error() {
+        let nan = tch::Tensor::full([3, 3], f64::NAN, (tch::Kind::Double, tch::Device::Cpu));
+        let Err(error) = nan.f_linalg_eigh("L") else {
+            panic!("the eigendecomposition of NaN converged");
+        };
+        let Error::LinAlg(message) = Error::from(error) else {
+            panic!("not a linalg error");
+        };
+        assert!(message.starts_with("linalg.eigh: The algorithm failed to converge"));
+        assert!(!message.contains('\n'));
     }
 
     #[test]

@@ -25,6 +25,8 @@ use pyo3::exceptions::{
 
 use crate::Error;
 
+pyo3::import_exception!(torch.linalg, LinAlgError);
+
 impl From<Error> for PyErr {
     fn from(error: Error) -> Self {
         match error {
@@ -34,6 +36,7 @@ impl From<Error> for PyErr {
             Error::Index(message) => PyIndexError::new_err(message),
             Error::Runtime(message) => PyRuntimeError::new_err(message),
             Error::ZeroDivision(message) => PyZeroDivisionError::new_err(message),
+            Error::LinAlg(message) => LinAlgError::new_err(message),
             Error::Overflow(message) => PyOverflowError::new_err(message),
         }
     }
