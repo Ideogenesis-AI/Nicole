@@ -99,6 +99,13 @@ ENGINE_REPLAY_PATHS: tuple[str, ...] = (
     "integration/test_propagation.py",
     "integration/test_spectrum.py",
     "integration/test_unitarity.py",
+    "integration/test_property.py",
+    "operations/test_randsvd.py",
+    "primary/test_blocks.py",
+    "support/test_autograd.py",
+    "support/test_device.py",
+    "support/test_display.py",
+    "support/test_helpers.py",
 )
 
 # Session-wide record of the active engine, filled in by `pytest_configure`.

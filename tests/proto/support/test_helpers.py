@@ -188,6 +188,7 @@ def test_sorted_keys_is_deterministic():
     assert keys1 == tuple(sorted(tensor.data.keys(), key=str))
 
 
+@pytest.mark.proto_only
 def test_sorted_keys_is_cached():
     """Test that sorted_keys property is cached."""
     group = U1Group()
@@ -252,6 +253,7 @@ def test_block_returns_same_object_as_data():
         assert tensor.block(i) is tensor.data[key]
 
 
+@pytest.mark.proto_only
 def test_permute_invalidates_sorted_keys():
     """Test that permute invalidates the sorted_keys cache."""
     group = U1Group()
