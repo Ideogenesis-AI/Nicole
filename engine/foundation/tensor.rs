@@ -52,8 +52,8 @@ use crate::bridge::{Bridge, canonical_bridge, compute_rsymbol, deep_copy, size_r
 use crate::index::{Index, union_indices};
 use crate::symmetry::SymmetryGroup;
 use crate::typing::{
-    Charge, Direction, Scalar, Sector, is_complex, kind_name, normalize_kind_for_device,
-    promote_kinds, real_kind_for, scalar_result_kind,
+    Charge, Direction, Scalar, Sector, is_complex, is_floating_point, kind_name,
+    normalize_kind_for_device, promote_kinds, real_kind_for, scalar_result_kind,
 };
 use crate::{Error, Result};
 
@@ -663,11 +663,15 @@ impl Tensor {
 
     /// Backpropagate from a tensor without indices of one element.
     ///
+    /// The gradient of the element is implicitly one, which only a real
+    /// floating-point element admits.
+    ///
     /// # Errors
     ///
     /// [`Error::Value`] for a tensor with indices or a block of more than one
-    /// element, [`Error::Key`] without a block, and [`Error::Runtime`] when
-    /// libtorch cannot backpropagate.
+    /// element, [`Error::Key`] without a block, and [`Error::Runtime`] for an
+    /// element of another dtype, worded as `torch.Tensor.backward` refuses
+    /// it, and when libtorch cannot backpropagate.
     pub fn backward(&self) -> Result<()> {
         if !self.is_scalar() {
             return Err(Error::Value(format!(
@@ -680,6 +684,12 @@ impl Tensor {
             return Err(Error::Value(format!(
                 "backward() requires a scalar tensor with 1 element, got {} elements",
                 block.numel()
+            )));
+        }
+        if !is_floating_point(block.kind()) {
+            return Err(Error::Runtime(format!(
+                "grad can be implicitly created only for real scalar outputs but got torch.{}",
+                kind_name(block.kind())
             )));
         }
         Ok(block.f_backward()?)
@@ -2051,6 +2061,26 @@ mod tests {
         );
         scalar.set_data(Blocks::new());
         assert_eq!(scalar.backward(), Err(Error::Key("()".to_owned())));
+    }
+
+    #[test]
+    fn backward_requires_a_real_floating_point_entry() {
+        let value = Scalar::Complex { re: 3.0, im: 4.0 };
+        let scalar =
+            Tensor::from_scalar(value, Kind::ComplexDouble, "s", Device::Cpu, true).unwrap();
+        assert_eq!(
+            scalar.backward(),
+            Err(Error::Runtime(
+                "grad can be implicitly created only for real scalar outputs but got \
+                 torch.complex128"
+                    .to_owned()
+            ))
+        );
+        let scalar =
+            Tensor::from_scalar(Scalar::Int(1), Kind::Int64, "s", Device::Cpu, false).unwrap();
+        assert!(
+            matches!(scalar.backward(), Err(Error::Runtime(message)) if message.ends_with("torch.int64"))
+        );
     }
 
     #[test]
