@@ -55,9 +55,9 @@ cargo test --features test-utils      # Rust unit and integration tests
 Nicole carries two implementations of one public API, and `import nicole` binds the public names to one of them, chosen once at import time:
 
 - The **prototype** is pure Python, in `src/nicole/proto/`. It is the specification: its behavior defines what Nicole does.
-- The **engine** is written in Rust, in `engine/`, and compiled into the extension module `nicole._engine`. On every valid input it reproduces the prototype exactly, down to the order of the blocks and the bits of every number. The same crate is an ordinary Rust library, `nicole`, that Rust-based algorithms can depend on directly, so its public Rust API is held to the standard of a public interface.
+- The **engine** is written in Rust, in `engine/`, and compiled into the extension module `nicole._engine`. On every valid input it reproduces the prototype: the same blocks, equal bit for bit, and in the same order except where an operation, such as addition, collects them in another one. The same crate is an ordinary Rust library, `nicole`, that Rust-based algorithms can depend on directly, so its public Rust API is held to the standard of a public interface.
 
-Set the `NICOLE_ENGINE` environment variable to `python` or `rust` to choose explicitly, and call `nicole.get_engine()` to see which one is active. An explicit request for an engine that cannot be loaded is an error; without a request, Nicole warns and falls back to the prototype. While the engine is being ported, the prototype is the default, and the engine provides only the part of the public API it already covers.
+Set the `NICOLE_ENGINE` environment variable to `python` or `rust` to choose explicitly, and call `nicole.get_engine()` to see which one is active. The engine is the default. An explicit request for an engine that cannot be loaded is an error; without a request, Nicole warns and falls back to the prototype. A public name the prototype has gained but the engine has not ported yet is missing on the engine, and looking it up raises an `AttributeError` that says so.
 
 ### Prototype First
 
@@ -106,7 +106,7 @@ A few rules follow from this table:
 
 - A test in `tests/proto/` uses the public API, imported from `nicole`. One that has to reach into prototype internals imports them from `nicole.proto` and carries the `proto_only` marker.
 - `pytest --engine rust` replays the unmarked tests of `tests/proto/` on the engine, for the directories and modules listed in `ENGINE_REPLAY_PATHS` in `tests/conftest.py`. A port is finished when its tests are on that list and pass.
-- Alignment is exact. `tests/align/` compares with `assert_bitwise_equal`, never with a tolerance, because both implementations run the same libtorch kernels in the same order.
+- Alignment is exact. `tests/align/` compares blocks with `assert_bitwise_equal`, never with a tolerance, because both implementations run the same libtorch kernels in the same order. Block order is compared too, except for the operations that may collect blocks in another order; their tests compare the keys as a set and the norm to within rounding.
 - Alignment draws valid inputs. A refusal belongs in `tests/align/` only where both implementations refuse an input for the same reason, which `assert_refused_alike` checks without comparing messages.
 - Alignment stays fast. Strategies keep shapes and spins small, and a test that builds bridges through yuzuha draws a few dozen examples, so the suite runs in seconds.
 - The Rust integration tests mirror the source tree: those of `engine/foundation/tensor.rs` live in `tests/engine/foundation/test_tensor.rs`. A new file is registered in the `mod.rs` of its directory, or in `tests/engine/main.rs` at the top level, the single entry point Cargo compiles.
