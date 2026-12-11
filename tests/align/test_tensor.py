@@ -25,7 +25,9 @@ holds the formatting of numbers to that of Python.
 
 The sum of two tensors visits the keys in an order of its own on each side, a set's
 on the prototype and the order of the operands on the engine, so sums are compared
-key by key. Every other operation keeps the order of its keys alike.
+key by key. Their norms accumulate the blocks in those orders, so they agree to within
+rounding, and the text that shows them is compared without its norm. Every other
+operation keeps the order of its keys alike.
 """
 
 from __future__ import annotations
@@ -33,6 +35,7 @@ from __future__ import annotations
 import contextlib
 import io
 import math
+import re
 from types import ModuleType
 from typing import Any, Callable, List
 
@@ -48,6 +51,9 @@ from .test_delegate import describe as describe_bridge
 # A generic example builds its bridges through yuzuha, and the first use of a symbol
 # computes it, so the time an example takes says nothing about either implementation.
 few = settings(max_examples=25, deadline=None)
+
+# The norm the text of a tensor shows.
+NORM = re.compile(r"@ norm = \S+")
 
 # The dtypes of random tensors: real and complex, in both precisions.
 DTYPES = (torch.float64, torch.float32, torch.complex128, torch.complex64)
@@ -161,7 +167,11 @@ def describe(tensor: Any) -> tuple:
 
 def assert_same_tensor(prototype: Any, engine: Any, ordered: bool = True) -> None:
     """Require two tensors to be the same: their structure, their keys, in order unless
-    `ordered` is false, their blocks and weights bit for bit, and their text."""
+    `ordered` is false, their blocks and weights bit for bit, and their text.
+
+    Where the keys may come in another order, the norms are required to agree to within
+    rounding, and the texts apart from the norms they show.
+    """
     assert describe(engine) == describe(prototype)
     if ordered:
         assert list(engine.data) == list(prototype.data)
@@ -174,7 +184,12 @@ def assert_same_tensor(prototype: Any, engine: Any, ordered: bool = True) -> Non
         for key, bridge in prototype.intw.items():
             assert describe_bridge(engine.intw[key]) == describe_bridge(bridge)
             assert_bitwise_equal(bridge.weights, engine.intw[key].weights)
-    assert str(engine) == str(prototype)
+    if ordered:
+        assert str(engine) == str(prototype)
+        return
+    tolerance = 16 * torch.finfo(prototype.dtype).eps
+    assert math.isclose(engine.norm(), prototype.norm(), rel_tol=tolerance, abs_tol=tolerance)
+    assert NORM.sub("", str(engine)) == NORM.sub("", str(prototype))
 
 
 def assert_same(recipe: Callable[[ModuleType], Any], ordered: bool = True) -> None:
