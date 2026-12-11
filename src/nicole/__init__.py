@@ -79,8 +79,8 @@ if TYPE_CHECKING:
 __version__ = version("nicole")
 
 # The public API. The prototype provides each of these names except
-# `get_engine`, which belongs to the dispatcher itself. The Rust engine provides
-# the ones it has ported so far.
+# `get_engine`, which belongs to the dispatcher itself. A name that lands in the
+# prototype first is missing from the Rust engine until it is ported there.
 __all__ = [
     "Charge",
     "Direction",
@@ -176,9 +176,9 @@ def _bind_public_names(engine: ModuleType) -> None:
 def __getattr__(name: str) -> NoReturn:
     """Explain a failed lookup of a public name the active engine lacks.
 
-    Python calls this only after normal attribute lookup has failed. While the
-    Rust engine is being ported it covers part of the public API, and a name it
-    does not provide yet ends up here.
+    Python calls this only after normal attribute lookup has failed. A feature
+    lands in the prototype before the Rust engine ports it, and a public name the
+    engine does not provide yet ends up here.
     """
     if name in __all__:
         raise AttributeError(

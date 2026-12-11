@@ -57,7 +57,7 @@ Query the engine in use:
 
     >>> import nicole
     >>> nicole.get_engine()
-    'python'
+    'rust'
 """
 
 from __future__ import annotations
@@ -78,9 +78,9 @@ PYTHON_ENGINE = "python"
 RUST_ENGINE = "rust"
 ENGINES: tuple[str, ...] = (PYTHON_ENGINE, RUST_ENGINE)
 
-# Engine used when `NICOLE_ENGINE` is unset. It stays on the prototype until the
-# Rust engine covers the whole public API.
-DEFAULT_ENGINE = PYTHON_ENGINE
+# Engine used when `NICOLE_ENGINE` is unset. An installation whose extension
+# cannot be loaded falls back to the prototype, with a warning.
+DEFAULT_ENGINE = RUST_ENGINE
 
 # Importable module that implements the public API for each engine.
 ENGINE_MODULES: dict[str, str] = {

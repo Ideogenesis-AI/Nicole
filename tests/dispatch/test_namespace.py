@@ -38,7 +38,7 @@ DISPATCHER_NAMES = {"get_engine"}
 
 # Public names the engines are responsible for, and the split of them into what
 # the active engine provides and what it lacks. The prototype provides all of
-# them; the Rust engine provides the part it has ported.
+# them; the Rust engine lacks only what has not been ported from it yet.
 PUBLIC_NAMES = sorted(set(nicole.__all__) - DISPATCHER_NAMES)
 PROVIDED_NAMES = [name for name in PUBLIC_NAMES if hasattr(ACTIVE_MODULE, name)]
 MISSING_NAMES = [name for name in PUBLIC_NAMES if not hasattr(ACTIVE_MODULE, name)]
