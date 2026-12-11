@@ -30,9 +30,18 @@
 //!   forms of the structural operations, direct sums, diagonal matrices,
 //!   merging axes, and inverting a bond.
 //! - [`space`]: local spaces and operators of quantum many-body systems.
+//!
+//! The prototype's module `decomp` is split in two:
+//!
+//! - [`factorize`]: the bare factorizations, the singular value, QR, and
+//!   eigenvalue decompositions.
+//! - [`decomp`]: the decomposition in the forms an algorithm consumes,
+//!   built on them.
 
 pub mod contract;
+pub mod decomp;
 pub mod einsum;
+pub mod factorize;
 pub mod identity;
 pub mod maneuver;
 pub mod space;

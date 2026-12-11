@@ -16,10 +16,12 @@
 // along with Nicole. If not, see <https://www.gnu.org/licenses/>.
 
 //! Integration tests of the operations: contraction, trace, Einstein
-//! summation, and maneuvers.
+//! summation, maneuvers, factorizations, and decompositions.
 
 mod test_contract;
+mod test_decomp;
 mod test_einsum;
+mod test_factorize;
 mod test_identity;
 mod test_maneuver;
 mod test_space;

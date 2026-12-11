@@ -58,6 +58,9 @@
 //!     operations, direct sums, diagonal matrices, merging axes, and
 //!     inverting a bond.
 //!   - [`space`]: local spaces and operators of quantum many-body systems.
+//!   - [`factorize`]: the singular value, QR, and eigenvalue decompositions.
+//!   - [`decomp`]: the decomposition in the forms an algorithm consumes.
+//!     With [`factorize`], it makes up the prototype's module `decomp`.
 //!
 //! The PyO3 layer lives in `engine/bindings/` and compiles only under the
 //! `python` feature. The core of the crate never depends on Python, so
@@ -96,7 +99,7 @@ pub mod operations;
 pub mod symmetry;
 
 pub use foundation::{blocks, bridge, index, tensor, typing};
-pub use operations::{contract, einsum, identity, maneuver, space};
+pub use operations::{contract, decomp, einsum, factorize, identity, maneuver, space};
 
 #[cfg(feature = "python")]
 mod bindings;
