@@ -18,6 +18,7 @@
 
 """Physical space and operator construction for quantum many-body systems."""
 
+import math
 from typing import Dict, Optional, Tuple, Any
 import torch
 
@@ -302,11 +303,11 @@ def _load_spin_u1(option: Dict[str, Any]) -> Tuple[Index, Dict[str, Tensor]]:
         # Matrix element: -⟨m_z+1| S^+ |m_z⟩ / sqrt(2)
         # Additional minus sign for spherical tensor component convention
         # Scaled by 1/sqrt(2) so that S^+S^- + S^-S^+ = S_x^2 + S_y^2
-        coeff = -torch.sqrt(torch.tensor(J * (J + 1) - m_z * (m_z + 1))) / torch.sqrt(torch.tensor(2.0))
+        coeff = -math.sqrt(J * (J + 1) - m_z * (m_z + 1)) / math.sqrt(2.0)
         
         # Block key: (charge_out, charge_in, charge_aux)
         key = (charge_next, charge, 2)
-        Sp_data[key] = torch.tensor([[[coeff.item()]]], dtype=torch.float64)
+        Sp_data[key] = torch.tensor([[[coeff]]], dtype=torch.float64)
     
     Op["Sp"] = Tensor(
         indices=(Spc, Spc.flip(), aux_plus),
@@ -337,11 +338,11 @@ def _load_spin_u1(option: Dict[str, Any]) -> Tuple[Index, Dict[str, Tensor]]:
         
         # Matrix element: ⟨m_z-1| S^- |m_z⟩ / sqrt(2)
         # Scaled by 1/sqrt(2) so that S^+S^- + S^-S^+ = S_x^2 + S_y^2
-        coeff = torch.sqrt(torch.tensor(J * (J + 1) - m_z * (m_z - 1))) / torch.sqrt(torch.tensor(2.0))
+        coeff = math.sqrt(J * (J + 1) - m_z * (m_z - 1)) / math.sqrt(2.0)
         
         # Block key: (charge_out, charge_in, charge_aux)
         key = (charge_prev, charge, -2)
-        Sm_data[key] = torch.tensor([[[coeff.item()]]], dtype=torch.float64)
+        Sm_data[key] = torch.tensor([[[coeff]]], dtype=torch.float64)
     
     Op["Sm"] = Tensor(
         indices=(Spc, Spc.flip(), aux_minus),
@@ -797,7 +798,7 @@ def _load_band_u1u1(option: Dict[str, Any]) -> Tuple[Index, Dict[str, Tensor]]:
     
     Sp_data = {}
     # |↓⟩ → |↑⟩ with spherical convention coefficient
-    coeff_Sp = -1.0 / torch.sqrt(torch.tensor(2.0))
+    coeff_Sp = -1.0 / math.sqrt(2.0)
     Sp_data[((0, 1), (0, -1), (0, 2))] = torch.tensor([[[coeff_Sp]]], dtype=torch.float64)
     
     Op["Sp"] = Tensor(
@@ -818,7 +819,7 @@ def _load_band_u1u1(option: Dict[str, Any]) -> Tuple[Index, Dict[str, Tensor]]:
     
     Sm_data = {}
     # |↑⟩ → |↓⟩ with spherical convention coefficient
-    coeff_Sm = +1.0 / torch.sqrt(torch.tensor(2.0))
+    coeff_Sm = +1.0 / math.sqrt(2.0)
     Sm_data[((0, -1), (0, 1), (0, -2))] = torch.tensor([[[coeff_Sm]]], dtype=torch.float64)
     
     Op["Sm"] = Tensor(
@@ -964,7 +965,7 @@ def _load_band_z2u1(option: Dict[str, Any]) -> Tuple[Index, Dict[str, Tensor]]:
     )
     
     Sp_data = {}
-    coeff_Sp = -1.0 / torch.sqrt(torch.tensor(2.0))
+    coeff_Sp = -1.0 / math.sqrt(2.0)
     Sp_data[((1, 1), (1, -1), (0, 2))] = torch.tensor([[[coeff_Sp]]], dtype=torch.float64)
     
     Op["Sp"] = Tensor(
@@ -986,7 +987,7 @@ def _load_band_z2u1(option: Dict[str, Any]) -> Tuple[Index, Dict[str, Tensor]]:
     )
     
     Sm_data = {}
-    coeff_Sm = +1.0 / torch.sqrt(torch.tensor(2.0))
+    coeff_Sm = +1.0 / math.sqrt(2.0)
     Sm_data[((1, -1), (1, 1), (0, -2))] = torch.tensor([[[coeff_Sm]]], dtype=torch.float64)
     
     Op["Sm"] = Tensor(

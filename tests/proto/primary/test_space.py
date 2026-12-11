@@ -339,6 +339,17 @@ class TestMatrixElements:
         for block in Op["Sm"].data.values():
             assert block[0, 0, 0] > 0
 
+    def test_ladder_elements_are_exact_in_float64(self):
+        """Sp and Sm hold their float64 values exactly, whatever the default dtype of torch."""
+        J = 1.5
+        Spc, Op = load_space("Spin", "U1", {"J": J})
+        for (q_out, q_in, _), block in Op["Sp"].data.items():
+            m_z = q_in / 2.0
+            assert block.item() == -math.sqrt(J * (J + 1) - m_z * (m_z + 1)) / math.sqrt(2.0)
+        for (q_out, q_in, _), block in Op["Sm"].data.items():
+            m_z = q_in / 2.0
+            assert block.item() == math.sqrt(J * (J + 1) - m_z * (m_z - 1)) / math.sqrt(2.0)
+
 
 class TestErrorHandling:
     """Test error handling."""
@@ -956,6 +967,15 @@ class TestBandMatrixElements:
         key_m = ((0, -1), (0, 1), (0, -2))
         assert key_m in Sm.data
         assert torch.isclose(Sm.data[key_m][0, 0, 0], torch.tensor(+1.0 / math.sqrt(2.0), dtype=Sm.dtype), atol=1e-9)
+
+    @pytest.mark.parametrize("preserv", ["U1,U1", "Z2,U1"])
+    def test_spin_ladder_elements_are_exact_in_float64(self, preserv):
+        """Sp and Sm hold +-1/sqrt(2) exactly in float64, whatever the default dtype of torch."""
+        Spc, Op = load_space("Band", preserv)
+        (Sp,) = Op["Sp"].data.values()
+        (Sm,) = Op["Sm"].data.values()
+        assert Sp.item() == -1.0 / math.sqrt(2.0)
+        assert Sm.item() == 1.0 / math.sqrt(2.0)
 
 
 class TestBandErrorHandling:
