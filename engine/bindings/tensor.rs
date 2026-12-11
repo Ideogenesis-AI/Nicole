@@ -558,7 +558,10 @@ impl PyTensor {
     }
 
     /// Create a deep clone of this tensor.
+    ///
+    /// The clone shares the `Index` objects, which are immutable.
     fn clone(&self, py: Python<'_>) -> PyResult<Self> {
+        self.indices(py)?;
         self.derived(py, self.core()?.deep_clone()?, true)
     }
 

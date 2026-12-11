@@ -416,6 +416,13 @@ def test_show_prints_the_selected_blocks(capsys):
     assert str(tensor) == repr(tensor)
 
 
+def test_clone_shares_the_index_objects():
+    """The indices are immutable, so a clone shares them, even before they are read."""
+    tensor = u1_tensor()
+    cloned = tensor.clone()
+    assert all(a is b for a, b in zip(tensor.indices, cloned.indices, strict=True))
+
+
 def test_blocks_are_reached_by_position():
     """Positions count from one in display order."""
     tensor = u1_tensor()
