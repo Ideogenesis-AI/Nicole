@@ -66,6 +66,21 @@ def test_einsum_identity_permutation():
     assert_blocks_equal(result, A)
 
 
+def test_einsum_permutation_shares_storage_with_its_input():
+    """einsum 'ij->ji' returns permuted views of the input blocks, as Tensor.permute does."""
+    group = U1Group()
+    idx_i = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 2)))
+    idx_j = Index(Direction.IN, group, sectors=(Sector(0, 3), Sector(1, 2)))
+
+    A = Tensor.random([idx_i, idx_j], seed=13, itags=["i", "j"])
+
+    transposed = einsum('ij->ji', A)
+
+    for key, block in transposed.data.items():
+        source = A.data[(key[1], key[0])]
+        assert block.untyped_storage().data_ptr() == source.untyped_storage().data_ptr()
+
+
 def test_einsum_permutation_three_axes():
     """einsum 'ijk->kij' on an order-3 tensor matches a direct permute call."""
     group = U1Group()

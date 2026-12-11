@@ -44,7 +44,6 @@ from collections import Counter
 from typing import List, Tuple
 
 from .contract import contract, trace
-from .maneuver import permute
 from .tensor import Tensor
 from .typing import promote_tensors
 
@@ -190,7 +189,7 @@ def _apply_output_permutation(
     order = [current_sub.index(c) for c in output_sub]
     if order == list(range(len(current_sub))):
         return tensor
-    return permute(tensor, order)
+    return tensor.permute(order)
 
 
 def einsum(equation: str, *tensors: Tensor) -> Tensor:
