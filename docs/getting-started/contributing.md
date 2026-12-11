@@ -43,11 +43,19 @@ mkdocs serve
 
 The engine links the libtorch inside the installed `torch` package and is compiled against exactly one release of it, currently 2.15.0. Keep that release in your development environment. With any other, Nicole still works, on the Python prototype, and the engine counts as unavailable.
 
-Edits to Python files take effect immediately. After editing Rust, rebuild the extension, and run Cargo from the same environment so that it finds the same `torch`:
+Edits to Python files take effect immediately. After editing Rust, rebuild the extension, and run Cargo from the same environment so that it finds the same `torch`. Maturin is told where libtorch lives by `pyproject.toml`; Cargo run on its own needs `LIBTORCH_USE_PYTORCH=1` in the environment, without which torch-sys stops and asks for a libtorch install:
 
 ```bash
+export LIBTORCH_USE_PYTORCH=1         # let Cargo link the libtorch of torch
 maturin develop --release             # rebuild nicole._engine
 cargo test --features test-utils      # Rust unit and integration tests
+```
+
+To avoid exporting the variable in every shell, set it in a local Cargo configuration at `.cargo/config.toml`, which Cargo reads for every command run inside the repository. The `.cargo/` directory is ignored by git, so the file stays on your machine:
+
+```toml
+[env]
+LIBTORCH_USE_PYTORCH = "1"
 ```
 
 ## Engines
@@ -85,7 +93,7 @@ pytest tests/proto/operations/test_contract.py
 # Run the session on a specific engine
 pytest --engine rust
 
-# Run the Rust unit and integration tests
+# Run the Rust unit and integration tests, with LIBTORCH_USE_PYTORCH=1 set
 cargo test --features test-utils
 ```
 

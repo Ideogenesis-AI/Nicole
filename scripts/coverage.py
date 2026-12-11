@@ -154,10 +154,12 @@ def build_environment(venv_python: Path) -> dict[str, str]:
     """Build the environment in which Cargo finds the right libtorch.
 
     The engine links the libtorch of the `torch` package, which torch-sys
-    locates by asking the `python3` on `PATH`. Putting the virtual environment
-    first makes that the interpreter whose torch the tests will run on.
+    locates by asking the `python3` on `PATH` when `LIBTORCH_USE_PYTORCH` is
+    set. Putting the virtual environment first makes that the interpreter whose
+    torch the tests will run on.
     """
     env = dict(os.environ)
+    env["LIBTORCH_USE_PYTORCH"] = "1"
     env["PATH"] = f"{venv_python.parent}{os.pathsep}{env.get('PATH', '')}"
     env["VIRTUAL_ENV"] = str(venv_python.parent.parent)
     return env

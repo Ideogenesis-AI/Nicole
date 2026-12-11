@@ -21,7 +21,6 @@ include = [
   "/tests/engine/**/*.rs",
   # Read by the integration tests, which hold the two manifests to one version.
   "/pyproject.toml",
-  "/.cargo/config.toml",
   "/clippy.toml",
   "/README.md",
   "/LICENSE",

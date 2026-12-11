@@ -41,6 +41,9 @@
 # Cargo lock file (the engine is built as a library)
 Cargo.lock
 
+# Local Cargo configuration, such as LIBTORCH_USE_PYTORCH for direct Cargo runs
+.cargo/
+
 # Raw coverage profiles written by instrumented binaries
 *.profraw
 *.profdata

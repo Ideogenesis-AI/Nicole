@@ -112,9 +112,10 @@ Install from source if you want the latest development version or intend to cont
     uv sync --all-extras
     ```
 
-The editable install means edits to the Python files under `src/nicole/` take effect immediately, without reinstalling. Edits to the Rust engine under `engine/` need a rebuild with `maturin develop --release`. Day-to-day commands once the environment is ready:
+The editable install means edits to the Python files under `src/nicole/` take effect immediately, without reinstalling. Edits to the Rust engine under `engine/` need a rebuild with `maturin develop --release`. Cargo, when run directly, needs `LIBTORCH_USE_PYTORCH=1` to link the libtorch of the installed `torch`. Day-to-day commands once the environment is ready:
 
 ```bash
+export LIBTORCH_USE_PYTORCH=1       # once per shell, for Cargo
 pytest                              # run the Python test suites
 cargo test --features test-utils    # run the Rust test suites
 ruff check src/                     # lint

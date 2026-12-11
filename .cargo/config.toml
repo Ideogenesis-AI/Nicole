@@ -1,5 +1,0 @@
-# The engine links the libtorch that ships inside the installed `torch` Python
-# package, so the extension and Python share one copy of the library. With this
-# variable set, torch-sys asks the `python3` on PATH where that package lives.
-[env]
-LIBTORCH_USE_PYTORCH = "1"
