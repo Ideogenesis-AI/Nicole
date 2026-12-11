@@ -76,6 +76,16 @@ impl ElementaryGroup {
         }
     }
 
+    /// The name of the prototype's class of the group, such as `"U1Group"`.
+    #[must_use]
+    pub const fn class_name(self) -> &'static str {
+        match self {
+            Self::U1(_) => "U1Group",
+            Self::Z2(_) => "Z2Group",
+            Self::SU2(_) => "SU2Group",
+        }
+    }
+
     /// The neutral charge of the group.
     #[must_use]
     pub const fn neutral(self) -> i64 {
@@ -255,10 +265,18 @@ impl SymmetryGroup {
     #[must_use]
     pub const fn class_name(&self) -> &'static str {
         match self {
-            Self::Elementary(ElementaryGroup::U1(_)) => "U1Group",
-            Self::Elementary(ElementaryGroup::Z2(_)) => "Z2Group",
-            Self::Elementary(ElementaryGroup::SU2(_)) => "SU2Group",
+            Self::Elementary(group) => group.class_name(),
             Self::Product(_) => "ProductGroup",
+        }
+    }
+
+    /// The prototype's `repr` of the group, such as `"U1Group()"`, as its
+    /// messages quote it.
+    #[must_use]
+    pub fn repr(&self) -> String {
+        match self {
+            Self::Elementary(group) => format!("{}()", group.class_name()),
+            Self::Product(group) => group.repr(),
         }
     }
 
@@ -445,6 +463,20 @@ mod tests {
         assert_eq!(
             [U1.is_abelian(), Z2.is_abelian(), SU2.is_abelian()],
             [true, true, false]
+        );
+    }
+
+    #[test]
+    fn groups_are_shown_as_the_prototype_shows_them() {
+        let shown = [U1, Z2, SU2].map(|group| SymmetryGroup::Elementary(group).repr());
+        assert_eq!(shown, ["U1Group()", "Z2Group()", "SU2Group()"]);
+        assert_eq!(
+            product(&[U1, SU2]).repr(),
+            "ProductGroup(components=(U1Group(), SU2Group()), _has_unitary=True, _neutral=(0, 0))"
+        );
+        assert_eq!(
+            product(&[Z2]).repr(),
+            "ProductGroup(components=(Z2Group(),), _has_unitary=False, _neutral=(0,))"
         );
     }
 

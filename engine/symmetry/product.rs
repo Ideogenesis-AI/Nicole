@@ -127,6 +127,26 @@ impl ProductGroup {
         Charge::Tuple(self.neutral.clone())
     }
 
+    /// The prototype's `repr` of the group, that of a dataclass with the
+    /// fields `components`, `_has_unitary`, and `_neutral`.
+    #[must_use]
+    pub fn repr(&self) -> String {
+        let components: Vec<String> = self
+            .components
+            .iter()
+            .map(|group| format!("{}()", group.class_name()))
+            .collect();
+        let components = match components.as_slice() {
+            [one] => format!("({one},)"),
+            _ => format!("({})", components.join(", ")),
+        };
+        let has_unitary = if self.has_unitary { "True" } else { "False" };
+        format!(
+            "ProductGroup(components={components}, _has_unitary={has_unitary}, _neutral={})",
+            self.neutral()
+        )
+    }
+
     /// Whether every component is Abelian.
     #[must_use]
     pub const fn is_abelian(&self) -> bool {
