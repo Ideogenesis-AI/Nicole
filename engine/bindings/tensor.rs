@@ -641,21 +641,24 @@ impl PyTensor {
     }
 
     /// Remove sectors from each index that do not appear in any block.
-    fn normalize_sectors(&self) -> PyResult<()> {
+    ///
+    /// The `Index` objects of the indices left as they were are kept.
+    fn normalize_sectors(&self, py: Python<'_>) -> PyResult<()> {
         let mut core = self.core()?;
         core.normalize_sectors()?;
-        self.update(core, false)
+        self.update_indices(py, core)
     }
 
     /// Remove blocks whose magnitude is negligible relative to the norm.
     ///
     /// The threshold is `eps` times the norm, `eps` defaulting to the machine
-    /// epsilon of `float64`.
+    /// epsilon of `float64`. The `Index` objects of the indices left as they
+    /// were are kept.
     #[pyo3(signature = (eps = None))]
-    fn trim_zero_blocks(&self, eps: Option<f64>) -> PyResult<()> {
+    fn trim_zero_blocks(&self, py: Python<'_>, eps: Option<f64>) -> PyResult<()> {
         let mut core = self.core()?;
         core.trim_zero_blocks(eps)?;
-        self.update(core, false)
+        self.update_indices(py, core)
     }
 
     /// Canonicalize (2nd order) or regularize (higher order) Bridge weights.
@@ -888,6 +891,37 @@ impl PyTensor {
         if !same_indices {
             fields.indices = None;
         }
+        Ok(())
+    }
+
+    /// Store `tensor`, of as many indices as this one, as its state, keeping
+    /// the `Index` object of each index left as it was.
+    fn update_indices(&self, py: Python<'_>, tensor: Tensor) -> PyResult<()> {
+        let mut fields = lock(&self.state)?;
+        let kept = match (&fields.indices, &fields.group) {
+            (Some(stored), Some(group)) => {
+                let stored = stored.bind(py);
+                let indices = fields
+                    .tensor
+                    .indices()
+                    .iter()
+                    .zip(tensor.indices())
+                    .enumerate()
+                    .map(|(i, (old, new))| {
+                        if old == new {
+                            stored.get_item(i)
+                        } else {
+                            Ok(Bound::new(py, PyIndex::from_core(py, new.clone(), group)?)?
+                                .into_any())
+                        }
+                    })
+                    .collect::<PyResult<Vec<_>>>()?;
+                Some(PyTuple::new(py, indices)?.unbind())
+            }
+            _ => None,
+        };
+        fields.tensor = tensor;
+        fields.indices = kept;
         Ok(())
     }
 
