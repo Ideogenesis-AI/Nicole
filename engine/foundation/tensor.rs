@@ -37,6 +37,7 @@
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
+use std::fmt::Display;
 use std::sync::OnceLock;
 
 use indexmap::IndexMap;
@@ -847,9 +848,7 @@ impl Tensor {
     ) -> Result<()> {
         let n = self.indices.len();
         if position > n {
-            return Err(Error::Value(format!(
-                "Position {position} out of range [0, {n}]"
-            )));
+            return Err(insert_position_out_of_range(position, n));
         }
         let group = self
             .group()
@@ -898,12 +897,7 @@ impl Tensor {
     pub fn squeeze(&mut self, position: usize) -> Result<()> {
         let n = self.indices.len();
         if position >= n {
-            let last = n
-                .checked_sub(1)
-                .map_or_else(|| "-1".to_owned(), |last| last.to_string());
-            return Err(Error::Value(format!(
-                "Position {position} out of range [0, {last}]"
-            )));
+            return Err(squeeze_position_out_of_range(position, n));
         }
         if n == 2 {
             return Err(Error::Value(format!(
@@ -1098,9 +1092,7 @@ impl Tensor {
     pub fn invert(&mut self, positions: &[usize]) -> Result<()> {
         let n = self.indices.len();
         if let Some(&position) = positions.iter().find(|&&position| position >= n) {
-            return Err(Error::Index(format!(
-                "Index position {position} out of range [0, {n})"
-            )));
+            return Err(invert_position_out_of_range(position, n));
         }
         let Some(first) = self.indices.first() else {
             return Ok(());
@@ -1746,6 +1738,27 @@ pub(crate) fn first_value(block: &Dense) -> Result<Scalar> {
 /// The largest modulus of the entries of a block.
 fn max_modulus(block: &Dense) -> Result<f64> {
     Ok(block.f_abs()?.f_max()?.f_double_value(&[])?)
+}
+
+/// The refusal of the position `position` of [`Tensor::insert_index`] on a
+/// tensor of `n` indices.
+pub(crate) fn insert_position_out_of_range(position: impl Display, n: usize) -> Error {
+    Error::Value(format!("Position {position} out of range [0, {n}]"))
+}
+
+/// The refusal of the position `position` of [`Tensor::squeeze`] on a
+/// tensor of `n` indices.
+pub(crate) fn squeeze_position_out_of_range(position: impl Display, n: usize) -> Error {
+    let last = n
+        .checked_sub(1)
+        .map_or_else(|| "-1".to_owned(), |last| last.to_string());
+    Error::Value(format!("Position {position} out of range [0, {last}]"))
+}
+
+/// The refusal of the position `position` of [`Tensor::invert`] on a tensor
+/// of `n` indices.
+pub(crate) fn invert_position_out_of_range(position: impl Display, n: usize) -> Error {
+    Error::Index(format!("Index position {position} out of range [0, {n})"))
 }
 
 /// The truth of a one-element boolean tensor.

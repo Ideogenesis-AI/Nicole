@@ -57,7 +57,10 @@ use crate::blocks::BlockKey;
 use crate::bridge::Bridge;
 use crate::index::Index;
 use crate::symmetry::{ElementaryGroup, SymmetryGroup, U1Group};
-use crate::tensor::{Blocks, DEFAULT_CUTOFF, DEFAULT_LABEL, Intertwiners, SCALAR_LABEL, Tensor};
+use crate::tensor::{
+    Blocks, DEFAULT_CUTOFF, DEFAULT_LABEL, Intertwiners, SCALAR_LABEL, Tensor,
+    insert_position_out_of_range, invert_position_out_of_range, squeeze_position_out_of_range,
+};
 use crate::typing::{Scalar, is_complex, normalize_kind_for_device};
 
 /// The class `collections.abc.Mapping`.
@@ -613,20 +616,26 @@ impl PyTensor {
     #[pyo3(signature = (position, direction, itag = None))]
     fn insert_index(
         &self,
-        position: usize,
+        position: i64,
         direction: &Bound<'_, PyAny>,
         itag: Option<String>,
     ) -> PyResult<()> {
         let direction = direction_from_py(direction)?;
         let mut core = self.core()?;
+        let n = core.indices().len();
+        let position =
+            usize::try_from(position).map_err(|_| insert_position_out_of_range(position, n))?;
         core.insert_index(position, direction, itag)?;
         self.update(core, false)
     }
 
     /// Remove a trivial index (neutral charge, dimension 1) at a specified
     /// position.
-    fn squeeze(&self, position: usize) -> PyResult<()> {
+    fn squeeze(&self, position: i64) -> PyResult<()> {
         let mut core = self.core()?;
+        let n = core.indices().len();
+        let position =
+            usize::try_from(position).map_err(|_| squeeze_position_out_of_range(position, n))?;
         core.squeeze(position)?;
         self.update(core, false)
     }
@@ -660,12 +669,19 @@ impl PyTensor {
     /// Invert the direction of specified index/indices while maintaining
     /// charge conservation.
     fn invert(&self, positions: &Bound<'_, PyAny>) -> PyResult<()> {
-        let positions: Vec<usize> = if positions.is_instance_of::<PyInt>() {
+        let positions: Vec<i64> = if positions.is_instance_of::<PyInt>() {
             vec![positions.extract()?]
         } else {
             positions.extract()?
         };
         let mut core = self.core()?;
+        let n = core.indices().len();
+        let positions = positions
+            .into_iter()
+            .map(|position| {
+                usize::try_from(position).map_err(|_| invert_position_out_of_range(position, n))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
         core.invert(&positions)?;
         self.update(core, false)
     }
