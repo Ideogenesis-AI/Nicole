@@ -42,13 +42,18 @@
 //! - [`symmetry`]: the symmetry groups and their fusion rules.
 //! - [`foundation`]: the data structures of the engine and their basic
 //!   operations, in modules re-exported at the crate root:
-//!   - [`typing`]: charges, directions, sectors, scalars, and dtypes.
+//!   - [`typing`]: charges, directions, sectors, axes, scalars, and dtypes.
 //!   - [`index`]: tensor indices, and their fusion, splitting, and union.
 //!   - [`bridge`]: intertwiners of SU(2) blocks, and the recoupling symbols
 //!     of the `yuzuha` crate.
 //!   - [`blocks`]: block keys and shapes, charge conservation, and the
 //!     addition and compression of generic blocks.
 //!   - [`tensor`]: block-sparse tensors and their operations.
+//! - [`operations`]: the operations on tensors built on the foundation, in
+//!   modules re-exported at the crate root:
+//!   - [`contract`]: contraction of two tensors, and trace of one.
+//!   - [`einsum`]: Einstein summation over tensors.
+//!   - [`maneuver`]: functional forms of the structural operations.
 //!
 //! The PyO3 layer lives in `engine/bindings/` and compiles only under the
 //! `python` feature. The core of the crate never depends on Python, so
@@ -83,9 +88,11 @@
 
 pub mod error;
 pub mod foundation;
+pub mod operations;
 pub mod symmetry;
 
 pub use foundation::{blocks, bridge, index, tensor, typing};
+pub use operations::{contract, einsum, maneuver};
 
 #[cfg(feature = "python")]
 mod bindings;

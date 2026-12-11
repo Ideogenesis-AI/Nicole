@@ -47,6 +47,14 @@ use crate::{Error, Result};
 /// The key of a block, one charge per index of its tensor.
 pub type BlockKey = Box<[Charge]>;
 
+/// The relative tolerance by which [`bridge_collinear`] compares weights,
+/// the default of the prototype's `bridge_collinear` and `block_add`.
+pub const DEFAULT_RTOL: f64 = 1e-12;
+
+/// The absolute tolerance by which [`bridge_collinear`] compares weights,
+/// the default of the prototype's `bridge_collinear` and `block_add`.
+pub const DEFAULT_ATOL: f64 = 1e-15;
+
 /// Every key the indices admit, the Cartesian product of their charges.
 ///
 /// Keys come in the order of `itertools.product`: the charges of the last

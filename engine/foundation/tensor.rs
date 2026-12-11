@@ -44,8 +44,8 @@ use tch::{Device, Kind, Tensor as Dense};
 
 use super::display::{self, Rows};
 use crate::blocks::{
-    BlockKey, block_add, block_compress, charges_conserved, check_key_length, iter_admissible_keys,
-    shape_for_key, tuple_repr, validate_blocks,
+    BlockKey, DEFAULT_ATOL, DEFAULT_RTOL, block_add, block_compress, charges_conserved,
+    check_key_length, iter_admissible_keys, shape_for_key, tuple_repr, validate_blocks,
 };
 use crate::bridge::{Bridge, canonical_bridge, compute_rsymbol, deep_copy, size_repr};
 use crate::index::{Index, union_indices};
@@ -79,12 +79,8 @@ pub const DEFAULT_ITAG: &str = "_init_";
 /// The key of the one block of a tensor without indices.
 const SCALAR_KEY: &[Charge] = &[];
 
-/// The tolerances by which the sum of two generic tensors decides whether
-/// the weights of two blocks are collinear.
-const ADD_RTOL: f64 = 1e-12;
-const ADD_ATOL: f64 = 1e-15;
-
-const MISSING_INTW: &str = "Generic (non-Abelian) tensors must have intertwiner (intw) populated";
+pub(crate) const MISSING_INTW: &str =
+    "Generic (non-Abelian) tensors must have intertwiner (intw) populated";
 
 /// A block-sparse tensor of symmetry-aware indices.
 ///
@@ -335,7 +331,7 @@ impl Tensor {
 
     /// A tensor of the given fields, unchecked: the constructor of every
     /// operation, whose output is valid by construction.
-    fn assemble(
+    pub(crate) fn assemble(
         indices: Vec<Index>,
         itags: Vec<String>,
         data: Blocks,
@@ -1335,8 +1331,8 @@ impl Tensor {
             let (block, bridge) = block_add(
                 block_a.zip(bridge_a),
                 block_b.zip(bridge_b),
-                ADD_RTOL,
-                ADD_ATOL,
+                DEFAULT_RTOL,
+                DEFAULT_ATOL,
             )?;
             let (block, bridge) =
                 block_compress(&block, &bridge, DEFAULT_CUTOFF)?.unwrap_or((block, bridge));
@@ -1537,6 +1533,25 @@ enum Sign {
     Minus,
 }
 
+/// The tensors cast to their common dtype, the one torch promotes all of
+/// theirs to, as the prototype's `promote_tensors` casts them.
+///
+/// A tensor of that dtype is borrowed as it is, so operands that already
+/// agree are neither cast nor copied.
+///
+/// # Errors
+///
+/// The errors of [`promote_kinds`], and those of [`Tensor::to`] for a cast.
+pub fn promote_tensors<'a>(tensors: &[&'a Tensor]) -> Result<Vec<Cow<'a, Tensor>>> {
+    let Some((first, others)) = tensors.split_first() else {
+        return Ok(Vec::new());
+    };
+    let kind = others
+        .iter()
+        .try_fold(first.kind, |kind, tensor| promote_kinds(kind, tensor.kind))?;
+    tensors.iter().map(|&tensor| tensor.cast(kind)).collect()
+}
+
 /// The indices with the sectors whose charges no key uses removed; every
 /// sector when there are no keys.
 ///
@@ -1574,7 +1589,7 @@ fn charges_per_axis<'a>(indices: &[Index], data: &'a Blocks) -> Vec<HashSet<&'a 
 
 /// Check the structure common to every tensor: no single index, one tag per
 /// index, and one group for all indices.
-fn check_structure(indices: &[Index], num_itags: usize) -> Result<()> {
+pub(crate) fn check_structure(indices: &[Index], num_itags: usize) -> Result<()> {
     if indices.len() == 1 {
         return Err(Error::Value(
             "Tensors with exactly 1 index cannot properly enforce symmetry constraints. Use 0 \
@@ -1739,7 +1754,7 @@ fn truth(tensor: &Dense) -> Result<bool> {
 }
 
 /// The axis `position` as libtorch takes it.
-fn axis(position: usize) -> Result<i64> {
+pub(crate) fn axis(position: usize) -> Result<i64> {
     i64::try_from(position)
         .map_err(|_| Error::Overflow(format!("axis {position} exceeds the range of libtorch")))
 }

@@ -15,8 +15,8 @@
 // You should have received a copy of the GNU General Public License
 // along with Nicole. If not, see <https://www.gnu.org/licenses/>.
 
-//! Value types shared across the engine: charges, directions, sectors, and
-//! scalars, with the dtype helpers of the tensor core.
+//! Value types shared across the engine: charges, directions, sectors, axes,
+//! and scalars, with the dtype helpers of the tensor core.
 //!
 //! Mirrors `nicole.proto.typing`. A dtype of torch is a [`Kind`] of `tch`.
 
@@ -208,6 +208,19 @@ impl Sector {
     pub const fn dim(&self) -> usize {
         self.dim
     }
+}
+
+/// An axis of a tensor: the position of one of its indices, or the tag of
+/// the indices that carry it.
+///
+/// The prototype takes either one where an argument accepts an `int` or a
+/// `str`.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Axis {
+    /// The position of an index, a Python `int`.
+    Position(usize),
+    /// The `itag` of an index, a Python `str`.
+    Tag(String),
 }
 
 /// A Python number, as the engine takes a scalar and as it gives back the
