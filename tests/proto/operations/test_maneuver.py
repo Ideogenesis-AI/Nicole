@@ -2643,6 +2643,7 @@ def test_squeeze_preserves_label():
     assert tensor.label == "MyTensor"
 
 
+@pytest.mark.proto_only
 def test_squeeze_invalidates_sorted_keys():
     """Test that squeeze clears the sorted-keys cache."""
     group = U1Group()

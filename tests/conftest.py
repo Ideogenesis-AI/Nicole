@@ -82,8 +82,14 @@ ENGINE_REPLAY_PATHS: tuple[str, ...] = (
     "symmetry",
     "primary/test_index.py",
     "primary/test_construction.py",
+    "primary/test_identity.py",
+    "primary/test_space.py",
     "support/test_types.py",
+    "operations/test_capcup.py",
+    "operations/test_contract.py",
     "operations/test_einsum.py",
+    "operations/test_maneuver.py",
+    "operations/test_oplus.py",
 )
 
 # Session-wide record of the active engine, filled in by `pytest_configure`.
