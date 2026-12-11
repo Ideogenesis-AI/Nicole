@@ -1416,7 +1416,7 @@ fn block_position(tensor: &Tensor, i: i64) -> PyResult<usize> {
 ///
 /// `TypeError` for a value that is not a tuple, and the errors of reading a
 /// charge.
-fn key_from_py(group: &SymmetryGroup, key: &Bound<'_, PyAny>) -> PyResult<BlockKey> {
+pub(crate) fn key_from_py(group: &SymmetryGroup, key: &Bound<'_, PyAny>) -> PyResult<BlockKey> {
     let Ok(tuple) = key.cast::<PyTuple>() else {
         return Err(PyTypeError::new_err(format!(
             "block keys must be tuples of charges, got {}",

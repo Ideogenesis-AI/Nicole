@@ -24,10 +24,11 @@
 //! The extension reproduces the layout of the prototype package: its top level
 //! exports the public names the engine provides so far, and the submodules
 //! `typing`, `symmetry`, with the modules of the latter, `index`, `blocks`,
-//! `tensor`, `contract`, `maneuver`, `einsum`, `identity`, and `space` sit at
-//! the paths of their prototype counterparts. The dispatcher aliases them
-//! under `nicole`. As in the prototype, the top-level `contract`, `einsum`,
-//! and `identity` are the functions, not the modules of the same names.
+//! `tensor`, `contract`, `maneuver`, `decomp`, `einsum`, `identity`, `space`,
+//! and `serialize` sit at the paths of their prototype counterparts. The
+//! dispatcher aliases them under `nicole`. As in the prototype, the top-level
+//! `contract`, `decomp`, `einsum`, `identity`, and `serialize` are the
+//! functions, not the modules of the same names.
 //! Two more names serve the dispatcher, to decide whether the engine may be
 //! activated:
 //!
@@ -44,6 +45,7 @@ mod error;
 mod identity;
 mod index;
 mod maneuver;
+mod serialize;
 mod space;
 mod symmetry;
 mod tensor;
@@ -73,6 +75,7 @@ fn engine_module(module: &Bound<'_, PyModule>) -> PyResult<()> {
     let einsum = einsum::module(module)?;
     let identity = identity::module(module)?;
     let space = space::module(module)?;
+    let serialize = serialize::module(module)?;
 
     // The public names of the prototype's top level, in its order, as far as
     // they are ported.
@@ -107,6 +110,9 @@ fn engine_module(module: &Bound<'_, PyModule>) -> PyResult<()> {
         module.add(name, maneuver.getattr(name)?)?;
     }
     module.add("load_space", space.getattr("load_space")?)?;
+    for name in ["serialize", "deserialize"] {
+        module.add(name, serialize.getattr(name)?)?;
+    }
     Ok(())
 }
 
