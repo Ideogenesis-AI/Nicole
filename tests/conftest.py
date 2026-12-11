@@ -83,6 +83,7 @@ ENGINE_REPLAY_PATHS: tuple[str, ...] = (
     "primary/test_index.py",
     "primary/test_construction.py",
     "support/test_types.py",
+    "operations/test_einsum.py",
 )
 
 # Session-wide record of the active engine, filled in by `pytest_configure`.
