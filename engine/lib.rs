@@ -53,7 +53,11 @@
 //!   modules re-exported at the crate root:
 //!   - [`contract`]: contraction of two tensors, and trace of one.
 //!   - [`einsum`]: Einstein summation over tensors.
-//!   - [`maneuver`]: functional forms of the structural operations.
+//!   - [`identity`]: identity and fusion tensors.
+//!   - [`maneuver`]: comparison, the functional forms of the structural
+//!     operations, direct sums, diagonal matrices, merging axes, and
+//!     inverting a bond.
+//!   - [`space`]: local spaces and operators of quantum many-body systems.
 //!
 //! The PyO3 layer lives in `engine/bindings/` and compiles only under the
 //! `python` feature. The core of the crate never depends on Python, so
@@ -92,7 +96,7 @@ pub mod operations;
 pub mod symmetry;
 
 pub use foundation::{blocks, bridge, index, tensor, typing};
-pub use operations::{contract, einsum, maneuver};
+pub use operations::{contract, einsum, identity, maneuver, space};
 
 #[cfg(feature = "python")]
 mod bindings;

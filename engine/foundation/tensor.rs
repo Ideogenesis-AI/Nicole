@@ -1762,7 +1762,7 @@ pub(crate) fn invert_position_out_of_range(position: impl Display, n: usize) -> 
 }
 
 /// The truth of a one-element boolean tensor.
-fn truth(tensor: &Dense) -> Result<bool> {
+pub(crate) fn truth(tensor: &Dense) -> Result<bool> {
     Ok(tensor.f_int64_value(&[])? != 0)
 }
 
@@ -1773,7 +1773,7 @@ pub(crate) fn axis(position: usize) -> Result<i64> {
 }
 
 /// Sizes as libtorch takes them.
-fn sizes(shape: &[usize]) -> Result<Vec<i64>> {
+pub(crate) fn sizes(shape: &[usize]) -> Result<Vec<i64>> {
     shape
         .iter()
         .map(|&size| {

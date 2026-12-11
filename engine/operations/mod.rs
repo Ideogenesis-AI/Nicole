@@ -25,9 +25,14 @@
 //!   of their indices.
 //! - [`einsum`]: Einstein summation, carried out by trace, contraction, and
 //!   permutation.
-//! - [`maneuver`]: functional forms of the structural operations, whose
-//!   outcome owns its blocks.
+//! - [`identity`]: identity and fusion tensors.
+//! - [`maneuver`]: standalone tensor maneuvers: comparison, the functional
+//!   forms of the structural operations, direct sums, diagonal matrices,
+//!   merging axes, and inverting a bond.
+//! - [`space`]: local spaces and operators of quantum many-body systems.
 
 pub mod contract;
 pub mod einsum;
+pub mod identity;
 pub mod maneuver;
+pub mod space;

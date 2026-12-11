@@ -20,7 +20,9 @@
 
 mod test_contract;
 mod test_einsum;
+mod test_identity;
 mod test_maneuver;
+mod test_space;
 
 use nicole::index::Index;
 use nicole::symmetry::{SU2Group, SymmetryGroup, U1Group};
