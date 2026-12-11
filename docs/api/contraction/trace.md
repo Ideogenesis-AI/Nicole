@@ -2,7 +2,7 @@
 
 Sum a tensor over one or more of its own index pairs, dropping two axes for each pair traced. A pair qualifies on the same terms as a contraction pair, sharing an itag and carrying opposite directions, which makes `trace` the self-contraction counterpart of [contract](contract.md). Trace over every pair and a scalar comes back.
 
-::: nicole.contract.trace
+::: nicole.trace
     options:
       show_source: false
       heading_level: 2

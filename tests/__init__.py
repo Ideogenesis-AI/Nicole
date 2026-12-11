@@ -1,4 +1,4 @@
-# Copyright (C) 2025-2026 Changkai Zhang.
+# Copyright (C) 2026 Changkai Zhang.
 #
 # This file is part of Nicole library.
 #
@@ -16,84 +16,55 @@
 # along with Nicole. If not, see <https://www.gnu.org/licenses/>.
 
 
-"""Test suite for the Nicole symmetry-aware tensor network library.
-
-This package contains comprehensive unit tests and integration tests for all
-components of the Nicole library, organized into thematic subdirectories.
+"""Test suites for the Nicole library, one directory per subject under test.
 
 Test Organization
 -----------------
-The tests are organized into five main categories:
+proto/
+    Behavioral tests of the public API, written against the Python prototype.
+    They specify what the library does. Tests that reach into prototype
+    internals carry the `proto_only` marker; the remainder can be replayed on
+    the Rust engine.
 
-primary/
-    Core data structures and tensor construction:
-    - test_index.py: Index operations, fusion, and validation
-    - test_space.py: Space operations and charge structure
-    - test_blocks.py: Block schema and charge conservation
-    - test_construction.py: Tensor creation and initialization
-    - test_identity.py: Identity and isometry tensor construction
+engine/
+    Tests of the Rust engine in its own terms. The Rust integration tests
+    (`main.rs`, `test_*.rs`) are a Cargo target and check mathematical
+    properties through the public Rust API; `bindings/` holds pytest modules
+    for the PyO3 layer alone.
 
-operations/
-    Tensor operations and transformations:
-    - test_arithmetic.py: Addition, subtraction, scalar multiplication
-    - test_contract.py: Tensor contractions and traces
-    - test_decomp.py: SVD, eigendecomposition, and other decompositions
-    - test_factorize.py: SVD- and QR-based tensor factorization
-    - test_diag_inv.py: Diagonal matrix creation (diag) and inversion (inv)
-    - test_einsum.py: einsum-based contractions, permutations, and traces
-    - test_maneuver.py: Permutation, transposition, conjugation, merging
-    - test_oplus.py: Direct sum operations
-    - test_capcup.py: Bond direction inversion (capcup)
-    - test_randsvd.py: Randomized SVD engine and fallback ladder
+align/
+    Differential tests: the same computation on the prototype and on the Rust
+    engine, required to agree bit for bit.
 
-symmetry/
-    Symmetry group operations:
-    - test_group_elem.py: Elementary symmetry group operations (U1, Z2)
-    - test_group_prod.py: Product group operations and multi-symmetry
-    - test_group_su2.py: SU(2) group operations and recoupling
-    - test_delegate.py: Bridge and CG tensor delegation
-
-support/
-    Utilities and secondary features:
-    - test_helpers.py: Tensor cloning, element access, filter_blocks, regularize
-    - test_display.py: Tensor display and formatting
-    - test_types.py: Type definitions and enumerations
-    - test_autograd.py: Automatic differentiation support
-    - test_device.py: Multi-device tensor operations
-
-integration/
-    Multi-component interaction tests:
-    - test_consistency.py: Algebraic consistency (distributivity, linearity)
-    - test_unitarity.py: Unitarity properties (isometries, conjugation)
-    - test_integration.py: End-to-end workflow tests
-    - test_spectrum.py: Physically correct spectra for known models
-    - test_propagation.py: Device argument propagation (accelerator required)
-    - test_property.py: Hypothesis-driven invariants across groups and dtypes
+dispatch/
+    Tests of the dispatcher in `nicole/__init__.py` and `nicole/config.py`:
+    engine selection, the torch guard, fallback, and the republished namespace.
 
 Root level:
-    - utils.py: Shared test utilities, assertions, and group stubs
+    - conftest.py: the `--engine` option, the engine replay rules, and the
+      guard for suites that need the compiled extension
 
 Running Tests
 -------------
-Execute all tests:
-    $ pytest tests/
+Execute all tests on the default engine:
+    $ pytest
 
-Run tests in a specific category:
-    $ pytest tests/primary/
-    $ pytest tests/operations/
-    $ pytest tests/symmetry/
-    $ pytest tests/support/
-    $ pytest tests/integration/
+Run one suite:
+    $ pytest tests/proto/
+    $ pytest tests/dispatch/
+    $ pytest tests/align/
+    $ pytest tests/engine/
 
-Run specific test file:
-    $ pytest tests/operations/test_contract.py
+Run the Rust unit and integration tests:
+    $ cargo test --features test-utils
 
-Run with verbose output:
-    $ pytest tests/ -v
+Select the engine for the run:
+    $ pytest --engine python
+    $ pytest --engine rust
 
-Run tests matching a pattern:
-    $ pytest tests/ -k "svd"
-
-Run a specific test function:
-    $ pytest tests/operations/test_decomp.py::test_svd_basic
+The engine is fixed for the lifetime of a process, so one run exercises one
+engine. Under `--engine rust`, tests marked `proto_only` are skipped, and every
+directory of `proto/` that the engine does not cover yet is left uncollected.
+`align/` and `engine/bindings/` need the compiled extension, built with
+`maturin develop`, and are skipped without it.
 """
