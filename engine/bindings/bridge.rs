@@ -42,7 +42,7 @@ use super::torch::{
 };
 use super::typing::{charge_from_py, direction_from_py, type_name};
 use crate::Error;
-use crate::bridge::{self, Bridge};
+use crate::bridge::{self, Bridge, SerializedBridge};
 use crate::symmetry::SymmetryGroup;
 use crate::typing::Direction;
 
@@ -353,16 +353,7 @@ fn canonical_bridge(
 /// with `dir_sign` `+1` for an incoming edge and `-1` for an outgoing one.
 #[pyfunction]
 fn serialize<'py>(bridge: &Bound<'py, PyBridge>) -> PyResult<Bound<'py, PyDict>> {
-    let py = bridge.py();
-    let serialized = bridge::serialize(&bridge.get().core()?);
-    let dict = PyDict::new(py);
-    let edges = serialized
-        .edges
-        .iter()
-        .map(|&(two_j, direction)| (two_j, direction.value()));
-    dict.set_item("edges", PyTuple::new(py, edges)?)?;
-    dict.set_item("weights", tensor_to_py(py, serialized.weights)?)?;
-    Ok(dict)
+    serialized_bridge_to_py(bridge.py(), bridge::serialize(&bridge.get().core()?))
 }
 
 /// Reconstruct a Bridge from a dict produced by `serialize`.
@@ -376,6 +367,36 @@ fn deserialize(
     device: Option<&Bound<'_, PyAny>>,
     dtype: Option<&Bound<'_, PyAny>>,
 ) -> PyResult<PyBridge> {
+    let SerializedBridge { edges, weights } = serialized_bridge_from_py(d)?;
+    let device = match device {
+        Some(device) => device_from_py(device)?,
+        None => tch::Device::Cpu,
+    };
+    let kind = dtype.map(kind_from_py).transpose()?;
+    Ok(PyBridge::from_core(bridge::deserialize(
+        &edges, &weights, device, kind,
+    )?))
+}
+
+/// The dict of a serialized bridge, `{"edges": ..., "weights": ...}`, as
+/// `serialize` returns it.
+pub(crate) fn serialized_bridge_to_py(
+    py: Python<'_>,
+    serialized: SerializedBridge,
+) -> PyResult<Bound<'_, PyDict>> {
+    let dict = PyDict::new(py);
+    let edges = serialized
+        .edges
+        .iter()
+        .map(|&(two_j, direction)| (two_j, direction.value()));
+    dict.set_item("edges", PyTuple::new(py, edges)?)?;
+    dict.set_item("weights", tensor_to_py(py, serialized.weights)?)?;
+    Ok(dict)
+}
+
+/// Read the entries `"edges"` and `"weights"` of a serialized bridge from
+/// `d`, which may hold others.
+pub(crate) fn serialized_bridge_from_py(d: &Bound<'_, PyAny>) -> PyResult<SerializedBridge> {
     let edges = d
         .get_item("edges")?
         .try_iter()?
@@ -387,14 +408,7 @@ fn deserialize(
     let weights = tensor_from_py(&d.get_item("weights")?, |type_repr| {
         format!("weights must be a torch.Tensor, got {type_repr}")
     })?;
-    let device = match device {
-        Some(device) => device_from_py(device)?,
-        None => tch::Device::Cpu,
-    };
-    let kind = dtype.map(kind_from_py).transpose()?;
-    Ok(PyBridge::from_core(bridge::deserialize(
-        &edges, &weights, device, kind,
-    )?))
+    Ok(SerializedBridge { edges, weights })
 }
 
 /// Return the Frobenius-Schur phase `(-1)^{2j}` for the SU(2) part of a
