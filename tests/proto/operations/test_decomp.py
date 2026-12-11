@@ -178,6 +178,40 @@ def test_decomp_qr_mode_single_axis():
     assert_blocks_equal(contract(Q, R), T, atol=1e-12)
 
 
+def test_decomp_qr_mode_runs_no_svd():
+    """QR mode does not fail where only an SVD would.
+
+    LAPACK's SVD does not converge on a NaN matrix of at least three rows and
+    columns, where its QR decomposition returns NaN without complaint.
+    """
+    group = U1Group()
+    idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 3),))
+    idx2 = Index(Direction.IN, group, sectors=(Sector(0, 3),))
+    T = Tensor.random([idx1, idx2], itags=["a", "b"], seed=3)
+    for block in T.data.values():
+        block.fill_(float("nan"))
+
+    with pytest.raises(torch.linalg.LinAlgError):
+        decomp(T, axes=0, mode="SVD")
+    Q, R = decomp(T, axes=0, mode="QR")
+    assert all(block.isnan().any() for block in R.data.values())
+
+
+def test_decomp_qr_mode_checks_trunc():
+    """QR mode ignores a well-formed `trunc`, and refuses a malformed one."""
+    group = U1Group()
+    idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
+    idx2 = Index(Direction.IN, group, sectors=(Sector(0, 2), Sector(1, 3)))
+    T = Tensor.random([idx1, idx2], itags=["a", "b"], seed=5)
+
+    Q, R = decomp(T, axes=0, mode="QR", trunc={"nkeep": 1, "thresh": 10.0})
+    assert Q == decomp(T, axes=0, mode="QR")[0]
+    with pytest.raises(ValueError, match="trunc must be a dict"):
+        decomp(T, axes=0, mode="QR", trunc=[1])
+    with pytest.raises(ValueError, match="Invalid truncation mode"):
+        decomp(T, axes=0, mode="QR", trunc={"rank": 1})
+
+
 def test_decomp_ur_multiindex():
     """Test UR mode with multi-index tensor."""
     group = U1Group()

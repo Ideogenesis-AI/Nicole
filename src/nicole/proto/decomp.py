@@ -85,6 +85,24 @@ RSVD_NITER = 2
 _TRUNC_KEYS = frozenset({"nkeep", "thresh", "oversample", "niter", "seed"})
 
 
+def _check_trunc(trunc: Optional[Dict[str, Any]]) -> None:
+    """Refuse a `trunc` of `svd` or `decomp` that is not a dict of known keys.
+
+    The randomized engine's tuning shares this dict, so its keys are accepted
+    too, and simply ignored where no randomized SVD runs.
+    """
+    if trunc is None:
+        return
+    if not isinstance(trunc, dict):
+        raise ValueError("trunc must be a dict with keys 'nkeep' and/or 'thresh'")
+    unsupported = set(trunc.keys()) - _TRUNC_KEYS
+    if unsupported:
+        raise ValueError(
+            f"Invalid truncation mode(s): {unsupported}. "
+            f"Must be one of {sorted(_TRUNC_KEYS)}"
+        )
+
+
 def _describe_matrix(mat: torch.Tensor, sector: Optional[Any]) -> str:
     """Format a matrix's identity for a diagnostic log record."""
     where = "weight matrix" if sector is None else f"sector {sector}"
@@ -477,18 +495,7 @@ def svd(
     ...     T, axis=0, trunc={"nkeep": 10, "seed": 42}, engine="random"
     ... )
     """
-    # Validate trunc parameter. The randomized engine's tuning shares this dict,
-    # so its keys are accepted here too and simply ignored by the exact engine.
-    if trunc is not None:
-        if not isinstance(trunc, dict):
-            raise ValueError("trunc must be a dict with keys 'nkeep' and/or 'thresh'")
-        
-        unsupported = set(trunc.keys()) - _TRUNC_KEYS
-        if unsupported:
-            raise ValueError(
-                f"Invalid truncation mode(s): {unsupported}. "
-                f"Must be one of {sorted(_TRUNC_KEYS)}"
-            )
+    _check_trunc(trunc)
     
     # Validate engine and unpack the randomized engine's tuning knobs
     if engine not in ("exact", "random"):
@@ -1442,6 +1449,25 @@ def decomp(
     left_index = T.indices[axis_idx]
     # Natural flow is "<<" if left_index is OUT, ">>" if left_index is IN
     natural_flow = "<<" if left_index.direction == Direction.OUT else ">>"
+
+    if mode.upper() == "QR":
+        # QR mode runs no SVD, so it neither pays for one nor fails where one
+        # does not converge. Its `trunc` is ignored, but still checked.
+        _check_trunc(trunc)
+        Q, R = qr(T, axis_idx)
+
+        # One tag for both ends of the bond, so Q and R contract automatically.
+        Q.retag({Q.itags[1]: bond_tag_left})
+        R.retag({R.itags[0]: bond_tag_left})
+
+        # As for UR mode, both ">>" and "><" mean ">>". QR's natural flow is
+        # that of the SVD, as both point the bond away from an incoming left index.
+        normalized_flow = ">>" if flow in (">>", "><") else "<<"
+        if normalized_flow != natural_flow:
+            capcup(Q, 1, R, 0)
+
+        return Q, R
+
     # Determine decomposition engine based on mode
     engine = "random" if mode.upper() == "RSVD" else "exact"
     
@@ -1597,34 +1623,3 @@ def decomp(
             capcup(L_tensor, 1, Vh, 0)
         
         return L_tensor, Vh
-    
-    elif mode.upper() == "QR":
-        # Use the qr function directly
-        # axes go into Q, remaining axes go into R
-        Q, R = qr(T, axis_idx)
-        
-        # Update bond tags to use unified tag (or custom tags if specified)
-        # If itag is a string (same tag for both), use it; otherwise use separate tags
-        if isinstance(itag, str):
-            unified_tag = itag
-        else:
-            # For QR, we use bond_tag_left for both to allow automatic contraction
-            unified_tag = bond_tag_left
-        
-        Q.retag({Q.itags[1]: unified_tag})
-        R.retag({R.itags[0]: unified_tag})
-        
-        # For QR mode: natural flow depends on left_index direction
-        # Similar to UR mode, normalize flow (both ">>" and "><" mean ">>")
-        normalized_flow = ">>" if flow in (">>", "><") else "<<"
-        
-        # Determine natural flow from Q's left index (same as SVD logic)
-        q_left_direction = Q.indices[0].direction
-        # If Q's left index is OUT, natural flow is "<<"; if IN, natural flow is ">>"
-        qr_natural_flow = "<<" if q_left_direction == Direction.OUT else ">>"
-        
-        # Invert Q-R contraction bond if normalized flow differs from natural flow
-        if normalized_flow != qr_natural_flow:
-            capcup(Q, 1, R, 0)
-        
-        return Q, R
