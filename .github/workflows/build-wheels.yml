@@ -160,6 +160,11 @@ jobs:
           }
 
       - name: Build wheel
+        env:
+          # torch-sys publishes the libtorch directory on Linux and macOS only.
+          # Without that path the build script cannot read the version, and it
+          # accepts this override. Windows has no rpath to record.
+          NICOLE_TORCH_VERSION: ${{ env.TORCH_VERSION }}
         run: maturin build --release --out dist --interpreter python
 
       - uses: actions/upload-artifact@v7
