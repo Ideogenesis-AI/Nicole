@@ -1,0 +1,284 @@
+name: Build Wheels and Test
+
+on:
+  push:
+    branches:
+      - workflow
+  # Manual dispatch is registered from the default branch. This file is not on
+  # stable, so a push to this branch is what starts a run.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TORCH_VERSION: "2.15.0"
+  # Linux wheels on the CPU index are versioned 2.15.0+cpu. A requirement of
+  # exactly 2.15.0 does not match them, and on PyPI that requirement resolves
+  # to the CUDA build. The import guard compares public versions, so an
+  # extension built against the CPU wheel loads on 2.15.0 and on 2.15.0+cu129.
+  TORCH_CPU_VERSION: "2.15.0+cpu"
+  # Lets Cargo, when run directly, link the libtorch of the installed torch.
+  # Builds through maturin take the same setting from pyproject.toml.
+  LIBTORCH_USE_PYTORCH: "1"
+  # Builds and tests need only the CPU kernels of torch. The extension links
+  # the libtorch of whichever build the user installs, CUDA ones included,
+  # since the guard at import ignores the local segment of the version.
+  TORCH_INDEX: https://download.pytorch.org/whl/cpu
+
+# The engine links the libtorch inside the `torch` package of the interpreter
+# it is built for, and through `tch/python-extension` also that interpreter's
+# `libtorch_python`. Every wheel is therefore built natively, one per CPython
+# version, with torch installed into the very interpreter maturin targets.
+jobs:
+  linux:
+    name: Linux (${{ matrix.arch }}, Python ${{ matrix.python-version }})
+    runs-on: ${{ matrix.runner }}
+    # The manylinux_2_28 images match the glibc baseline of the torch wheels.
+    container: quay.io/pypa/manylinux_2_28_${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      # torch-sys asks the `python3` on PATH where torch lives.
+      - name: Select Python ${{ matrix.python-version }}
+        run: |
+          tag="cp$(echo '${{ matrix.python-version }}' | tr -d .)"
+          echo "/opt/python/${tag}-${tag}/bin" >> "$GITHUB_PATH"
+
+      # The CPU index is where the torch wheel lives. Its dependencies are
+      # ordinary packages, taken from PyPI.
+      - name: Install build dependencies
+        run: |
+          python3 -m pip install "maturin>=1.0,<2.0"
+          python3 -m pip install "torch==${TORCH_CPU_VERSION}" \
+            --index-url "${TORCH_INDEX}" \
+            --extra-index-url https://pypi.org/simple
+
+      # `auditwheel = "skip"` leaves the platform tag to this flag. Building
+      # inside the image is what makes the tag true.
+      - name: Build wheel
+        run: >
+          maturin build --release --out dist --interpreter python3
+          --compatibility manylinux_2_28
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wheels-linux-${{ matrix.arch }}-${{ matrix.python-version }}
+          path: dist/*.whl
+          if-no-files-found: error
+
+  macos:
+    name: macOS (arm64, Python ${{ matrix.python-version }})
+    # torch publishes no wheels for Intel macOS, so there is no x86_64 build.
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install build dependencies
+        run: python3 -m pip install "maturin>=1.0,<2.0" "torch==${TORCH_VERSION}"
+
+      - name: Build wheel
+        run: maturin build --release --out dist --interpreter python3
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wheels-macos-arm64-${{ matrix.python-version }}
+          path: dist/*.whl
+          if-no-files-found: error
+
+  windows:
+    name: Windows (x86_64, Python ${{ matrix.python-version }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      # On Windows, torch-sys asks the `python.exe` on PATH.
+      - name: Install build dependencies
+        run: python -m pip install "maturin>=1.0,<2.0" "torch==$env:TORCH_VERSION"
+
+      - name: Build wheel
+        run: maturin build --release --out dist --interpreter python
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wheels-windows-x86_64-${{ matrix.python-version }}
+          path: dist/*.whl
+          if-no-files-found: error
+
+  sdist:
+    name: Source Distribution
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: PyO3/maturin-action@v1
+        with:
+          command: sdist
+          args: --out dist
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sdist
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  rust-test:
+    name: Rust Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install torch
+        run: >
+          python3 -m pip install "torch==${TORCH_CPU_VERSION}"
+          --index-url "${TORCH_INDEX}"
+          --extra-index-url https://pypi.org/simple
+
+      - name: Run Rust tests
+        run: cargo test --features test-utils
+
+  test:
+    name: Test (${{ matrix.os }}, Python ${{ matrix.python-version }}, ${{ matrix.engine }})
+    needs: [linux, macos, windows]
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - ubuntu-24.04-arm
+          - macos-latest
+          - windows-latest
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+        engine: [rust, python]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Download built wheels
+        uses: actions/download-artifact@v8
+        with:
+          pattern: wheels-*
+          merge-multiple: true
+          path: dist
+
+      # NumPy and Yuzuha are not on the CPU index, so torch is installed on its
+      # own. Off Linux, PyPI's torch is already the CPU build, at exactly
+      # TORCH_VERSION. On Linux the CPU wheel is TORCH_CPU_VERSION.
+      - name: Install dependencies
+        shell: bash
+        run: |
+          if [ "${RUNNER_OS}" = "Linux" ]; then
+            python -m pip install "torch==${TORCH_CPU_VERSION}" \
+              --index-url "${TORCH_INDEX}" \
+              --extra-index-url https://pypi.org/simple
+          else
+            python -m pip install "torch==${TORCH_VERSION}"
+          fi
+          python -m pip install "numpy>=2.0" "yuzuha>=0.3" "pytest>=7.0" "hypothesis>=6.0"
+
+      # --no-index keeps pip from substituting a published release for the wheel
+      # under test; dependencies are already installed above.
+      - name: Install wheel
+        run: python -m pip install --no-index --no-deps --find-links dist nicole
+
+      # The checkout holds no importable `nicole`, the package living under
+      # `src/`, so the tests import the installed wheel. Naming the engine makes
+      # an extension that fails to load an error, not a fallback.
+      - name: Run tests
+        run: python -m pytest --engine ${{ matrix.engine }} --tb=short
+
+  test-sdist:
+    name: Test sdist build
+    needs: [sdist]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Download sdist
+        uses: actions/download-artifact@v8
+        with:
+          name: sdist
+          path: dist
+
+      # The sdist requires exactly torch==2.15.0, and on Linux that wheel pulls
+      # the CUDA stack. The CPU index's 2.15.0+cpu does not satisfy the pin, so
+      # pip is not asked to build the tarball. maturin builds it against the
+      # CPU wheel; the public version recorded in the extension is still 2.15.0.
+      - name: Build and install from sdist
+        run: |
+          python -m pip install "torch==${TORCH_CPU_VERSION}" \
+            --index-url "${TORCH_INDEX}" \
+            --extra-index-url https://pypi.org/simple
+          python -m pip install "maturin>=1.0,<2.0" "numpy>=2.0" "yuzuha>=0.3" \
+            "pytest>=7.0" "hypothesis>=6.0"
+          tar -xzf dist/*.tar.gz
+          cd nicole-*
+          maturin build --release --out dist --interpreter python
+          python -m pip install --no-index --no-deps --find-links dist nicole
+
+      - name: Run tests
+        run: python -m pytest --engine rust --tb=short
