@@ -160,12 +160,26 @@ jobs:
           }
 
       - name: Build wheel
+        shell: pwsh
         env:
           # torch-sys publishes the libtorch directory on Linux and macOS only.
           # Without that path the build script cannot read the version, and it
           # accepts this override. Windows has no rpath to record.
           NICOLE_TORCH_VERSION: ${{ env.TORCH_VERSION }}
-        run: maturin build --release --out dist --interpreter python
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # Python.h names pythonXY.lib as a default library. PyO3 links the
+          # interpreter through raw-dylib and does not add this directory to
+          # the search path, so the import library has to be named for link.exe.
+          $prefix = python -c "import sys; print(sys.base_prefix)"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $libs = Join-Path $prefix 'libs'
+          $importLib = @(Get-ChildItem -Path $libs -Filter 'python3*.lib' -ErrorAction SilentlyContinue)
+          if ($importLib.Count -lt 1) { throw "no Python import library under $libs" }
+          if ($env:LIB) { $env:LIB = "$($env:LIB);$libs" } else { $env:LIB = $libs }
+          Write-Host "Python import library: $($importLib[0].FullName)"
+          maturin build --release --out dist --interpreter python
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - uses: actions/upload-artifact@v7
         with:
