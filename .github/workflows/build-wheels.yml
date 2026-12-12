@@ -133,7 +133,13 @@ jobs:
       - name: Install build dependencies
         run: python -m pip install "maturin>=1.0,<2.0" "torch==$env:TORCH_VERSION"
 
+      # torch-sys compiles its C API as C++20. A line that begins with `module`
+      # is a module declaration on MSVC, and torch_api.h uses that word as a
+      # type name. Renaming the token for this compilation keeps those
+      # declarations valid. The libtorch headers do not use the identifier.
       - name: Build wheel
+        env:
+          CXXFLAGS: /Dmodule=tch_module
         run: maturin build --release --out dist --interpreter python
 
       - uses: actions/upload-artifact@v7
