@@ -2,7 +2,7 @@
 
 Convert a `Tensor` to a plain dict of Python primitives and `torch.Tensor`. The symmetry structure a tensor depends on — index directions, the group, the charge sectors, and for a generic group the intertwiner weights — cannot survive being pickled as objects, so it is written out as data that a saver/loader can recognize without importing Nicole's classes. What comes back holds primitives and tensors, which is exactly the subset `torch.save` and `torch.load(..., weights_only=True)` can accept.
 
-::: nicole.serialize.serialize
+::: nicole.serialize
     options:
       show_source: false
       heading_level: 2

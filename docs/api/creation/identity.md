@@ -2,7 +2,7 @@
 
 Build the 2nd-order identity tensor on an index and its flipped partner. Each charge sector contributes one diagonal block holding the identity matrix of that sector's dimension, making the tensor the symmetry-aware form of the Kronecker delta \(\delta_{ij}\). It serves as the neutral element of a contraction, as a resolution of the identity on a physical space, and as the starting point for building a diagonal operator.
 
-::: nicole.identity.identity
+::: nicole.identity
     options:
       show_source: false
       heading_level: 2

@@ -2,7 +2,7 @@
 
 Evaluate an Einstein summation equation on symmetry-aware tensors, naming the whole operation in one subscript string. Permutation, trace, and contraction are all expressible, and they combine freely, so a pattern that would take several calls to [contract](contract.md), [trace](trace.md), and [permute](../manipulation/permute.md) can be stated once and dispatched internally. Reach for it when the pattern is easier to read as an equation than as a sequence of axis pairs.
 
-::: nicole.einsum.einsum
+::: nicole.einsum
     options:
       show_source: false
       heading_level: 2

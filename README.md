@@ -9,14 +9,14 @@
   <a href="https://github.com/Ideogenesis-AI/Nicole/blob/stable/LICENSE"><img src="https://img.shields.io/github/license/Ideogenesis-AI/Nicole?color=orange" alt="License"></a>
   <a href="https://ideogenesis-ai.github.io/Nicole"><img src="https://img.shields.io/badge/docs-github.io-c9a400" alt="Documentation"></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-%E2%89%A5_3.11-228b22" alt="Python ≥ 3.11"></a>
-  <a href="https://pytorch.org/"><img src="https://img.shields.io/badge/PyTorch-%E2%89%A5_2.5-blue?logo=pytorch&logoColor=white" alt="PyTorch ≥ 2.5"></a>
+  <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/rust-%E2%89%A5_1.85-blue?logo=rust&logoColor=white" alt="Rust ≥ 1.85"></a>
   <a href="#"><img src="https://img.shields.io/badge/coverage-%3E99%25-9400d3" alt="Coverage"></a>
   <a href="https://pypi.org/project/nicole/"><img src="https://img.shields.io/pypi/status/nicole?color=4b0082" alt="Status"></a>
 </p>
 
 Nicole is a Python library for symmetry-aware tensor computations, specifically designed for quantum many-body physics and tensor network algorithms. It provides efficient block-sparse tensor operations that respect both Abelian (U(1), Z₂) and non-Abelian (SU(2)) symmetries, enabling memory-efficient and computationally optimized tensor network calculations with exact quantum number conservation.
 
-With the assistance of various AI coding agents, Nicole reimagines the block-symmetric tensor approach with a Python-native API built upon PyTorch, making it accessible to the broader scientific Python ecosystem while maintaining the mathematical rigor needed for quantum physics applications.
+With the assistance of various AI coding agents, Nicole reimagines the block-symmetric tensor approach with a Python-native API built upon PyTorch and accelerated by a Rust engine, making it accessible to the broader scientific Python ecosystem while maintaining the mathematical rigor needed for quantum physics applications.
 
 
 ## Key Features

@@ -2,6 +2,125 @@
 
 All notable changes to Nicole will be documented in this file.
 
+## [0.6.0] - 2026-12-12
+
+**Rust Engine**
+
+Nicole now carries two implementations of one public API. The Python code of
+0.5.1 moves to `nicole.proto`, where it serves as the prototype and the
+specification, and a Rust engine, built on libtorch through `tch` and exposed
+through PyO3 as `nicole._engine`, reproduces it and becomes the default.
+`import nicole` binds the public names to one of the two, chosen once per
+process. Every name of the public API is available on both.
+
+### Engine Selection
+
+- The `NICOLE_ENGINE` environment variable selects `rust` or `python`, and
+  `nicole.get_engine()` reports the active engine
+- Without the variable, Nicole uses the engine and falls back to the prototype
+  with a `RuntimeWarning` when the extension cannot be loaded; an explicit
+  request for an engine that cannot be loaded raises
+- The engine is compiled against one release of PyTorch, currently 2.15.0, and
+  counts as unavailable alongside any other
+- The engine's crate is also a Rust library, `nicole`, for Rust-based
+  algorithms to be built upon directly
+
+### Agreement With the Prototype
+
+The engine produces the same blocks as the prototype, bit for bit, and in the
+same order except where an operation such as addition collects them in another
+one. Iterative diagonalization benchmarks of 50 sites, keeping 300 states
+for an Abelian symmetry and 300 multiplets for SU(2), agree in energy to
+5e-14 on spin and fermion chains. The two-band chains agree to
+within the truncation error but not beyond it: their spectra are degenerate at
+the cut, and with the blocks in another order, the engine keeps a different but
+equally valid set of states. The engine refuses malformed input with exceptions
+of its own, and with the prototype's messages where both refuse an input for
+the same reason.
+
+### Performance
+
+Wall-clock time of the iterative diagonalization benchmarks on CPU, 50 sites
+keeping 300 states for an Abelian symmetry and 300 multiplets for SU(2):
+
+| Model | Prototype | Engine | Speedup |
+| --- | ---: | ---: | ---: |
+| Spin chain, U(1) | 0.59 s | 0.38 s | 1.55× |
+| Spin chain, SU(2) | 1.12 s | 0.82 s | 1.37× |
+| Fermion chain, U(1) | 0.48 s | 0.28 s | 1.68× |
+| Fermion chain, Z2 | 0.85 s | 0.72 s | 1.19× |
+| Two-band chain, U1,U1 | 1.72 s | 0.71 s | 2.42× |
+| Two-band chain, Z2,U1 | 1.59 s | 1.21 s | 1.32× |
+| Two-band chain, U1,SU2 | 4.14 s | 2.73 s | 1.51× |
+| Two-band chain, Z2,SU2 | 2.67 s | 2.22 s | 1.20× |
+
+### Fixed
+
+- `load_space` computed the ladder coefficients of the spin presets in the
+  default dtype of torch, float32 unless changed, before storing them in
+  float64 blocks; they are now exact in float64
+- `einsum` deep-copied every block when it reordered its outcome, so even
+  `'ij->ji'` detached the outcome from its input; the blocks are now views,
+  and an equation that changes nothing returns the input itself
+- `oplus` with an empty sequence of axes overwrote Abelian blocks and added
+  generic ones; it now raises `ValueError`
+- `decomp(mode="QR")` computed and discarded a full SVD of every sector, and
+  could raise a `LinAlgError` where only that SVD failed to converge; it now
+  factorizes by QR without computing that SVD
+- `compute_xsymbol` refuses axis lists of different lengths with a
+  `ValueError` naming both lengths
+
+### Dependencies
+
+- Yuzuha 0.3 or higher. Recoupling symbols are read through its persistent
+  caches, which the engine shares
+- Building from source needs a Rust toolchain, 1.85 or newer, and PyTorch
+  2.15.0
+
+### Test Suite (2962 Python tests, 423 Rust tests)
+
+- Python, on the Python engine: **2954 passed**, 8 skipped (6 CUDA
+  unavailable, 2 where MPS has no `torch.linalg.eig`)
+- Python, on the Rust engine: **2545 passed**, 417 skipped (335 of prototype
+  internals, 74 namespace checks against the prototype, 6 CUDA unavailable, 2
+  where MPS has no `torch.linalg.eig`)
+- Rust: **423 passed** (246 unit, 170 integration, 7 doc), 0 skipped
+- The former suite moves to `tests/proto` and is replayed on the engine.
+  Tests of prototype internals carry the `proto_only` marker
+- `tests/align` runs each operation on both implementations and compares the
+  blocks bit for bit
+- `tests/dispatch` covers engine selection and the namespace republished
+  under `nicole`
+- `tests/engine` holds the Rust tests, and `tests/engine/bindings` the PyO3
+  layer
+
+### Statistics
+
+- **89 commits** since v0.5.1
+- **182 files changed**: 36044 insertions, 357 deletions
+- The Python implementation moves to `src/nicole/proto`. Engine selection
+  lives in `src/nicole/__init__.py` and `src/nicole/config.py`
+- The engine is the `engine/` crate, compiled to `nicole._engine`
+- Test suites added: `tests/align`, `tests/dispatch`, `tests/engine`, and the
+  replay configuration in `tests/conftest.py`
+- Documentation touched: the installation and contributing guides, the
+  README, and the API pages retargeted after the move
+
+### Compatibility
+
+**Breaking Changes:** None in the public signatures. `import nicole` binds
+the same names. The default implementation is now the Rust engine. Addition,
+and the operations built on it, may collect blocks in another order; the
+blocks themselves agree bit for bit. `NICOLE_ENGINE=python` selects the
+prototype, and an installation whose extension cannot be loaded falls back
+to it with a `RuntimeWarning`.
+
+**Requirements:** Python ≥ 3.11, PyTorch ≥ 2.5 (the engine is built against
+2.15.0 and loads only beside that release), Yuzuha ≥ 0.3, and Rust ≥ 1.85 to
+build from source.
+
+---
+
 ## [0.5.1] - 2026-11-18
 
 **API Reference and Test Coverage**
@@ -1658,6 +1777,7 @@ Researchers and students in quantum many-body physics, condensed matter theory, 
 
 ---
 
+[0.6.0]: https://github.com/Ideogenesis-AI/Nicole/releases/tag/v0.6.0
 [0.5.1]: https://github.com/Ideogenesis-AI/Nicole/releases/tag/v0.5.1
 [0.5.0]: https://github.com/Ideogenesis-AI/Nicole/releases/tag/v0.5.0
 [0.4.2]: https://github.com/Ideogenesis-AI/Nicole/releases/tag/v0.4.2

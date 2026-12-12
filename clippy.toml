@@ -1,0 +1,9 @@
+# The bans on `unwrap`, `expect`, and `panic!` in Cargo.toml protect library
+# paths. A test fails by panicking, so the same calls are the idiom there.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+
+# Proper nouns that `doc_markdown` would otherwise ask to wrap in backticks.
+# The `..` entry keeps the default list.
+doc-valid-idents = ["PyTorch", "PyO3", ".."]
