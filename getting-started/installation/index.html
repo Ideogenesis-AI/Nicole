@@ -619,6 +619,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#choosing-an-engine" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Choosing an Engine
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#installing-from-source" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -679,6 +690,17 @@
     <span class="md-ellipsis">
       
         Outdated Yuzuha
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#engine-falls-back-to-the-prototype" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Engine Falls Back to the Prototype
       
     </span>
   </a>
@@ -3698,6 +3720,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#choosing-an-engine" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Choosing an Engine
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#installing-from-source" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3764,6 +3797,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#engine-falls-back-to-the-prototype" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Engine Falls Back to the Prototype
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -3814,7 +3858,7 @@
 
 
 <h1 id="installation">Installation<a class="headerlink" href="#installation" title="Permanent link">&para;</a></h1>
-<p>Nicole is a pure-Python package distributed on PyPI. It installs like any other scientific Python library: no compiler, no CUDA toolkit, and no build step are required, because all heavy numerical work is delegated to PyTorch. This guide covers the user install, the editable install used for development, GPU setup, and the problems that come up most often.</p>
+<p>Nicole is distributed on PyPI as prebuilt wheels for Linux, macOS, and Windows. It installs like any other scientific Python library: no compiler, no CUDA toolkit, and no build step are required. Each wheel carries the Rust engine, which runs the library's bookkeeping in compiled code and delegates the dense numerical work to PyTorch, together with the Python prototype it reproduces. This guide covers the user install, the choice of engine, the editable install used for development, GPU setup, and the problems that come up most often.</p>
 <h2 id="requirements">Requirements<a class="headerlink" href="#requirements" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -3833,7 +3877,7 @@
 <tr>
 <td><a href="https://pytorch.org">PyTorch</a></td>
 <td>2.5 or higher</td>
-<td>Provides the dense block backend and GPU support</td>
+<td>Provides the dense block backend and GPU support; the Rust engine needs exactly 2.15.0</td>
 </tr>
 <tr>
 <td><a href="https://numpy.org">NumPy</a></td>
@@ -3842,7 +3886,7 @@
 </tr>
 <tr>
 <td><a href="https://ideogenesis-ai.github.io/Yuzuha/">Yuzuha</a></td>
-<td>0.1.5 or higher</td>
+<td>0.3 or higher</td>
 <td>Supplies Clebsch-Gordan data for non-Abelian groups</td>
 </tr>
 </tbody>
@@ -3903,11 +3947,12 @@
 </span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Nicole version:  </span><span class="si">{</span><span class="n">nicole</span><span class="o">.</span><span class="n">__version__</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
 </span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;PyTorch version: </span><span class="si">{</span><span class="n">torch</span><span class="o">.</span><span class="n">__version__</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
 </span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Default device:  </span><span class="si">{</span><span class="n">torch</span><span class="o">.</span><span class="n">get_default_device</span><span class="p">()</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
-</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>
-</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="n">group</span> <span class="o">=</span> <span class="n">U1Group</span><span class="p">()</span>
-</span><span id="__span-3-10"><a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="n">index</span> <span class="o">=</span> <span class="n">Index</span><span class="p">(</span><span class="n">Direction</span><span class="o">.</span><span class="n">OUT</span><span class="p">,</span> <span class="n">group</span><span class="p">,</span> <span class="n">sectors</span><span class="o">=</span><span class="p">(</span><span class="n">Sector</span><span class="p">(</span><span class="n">charge</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">2</span><span class="p">),))</span>
-</span><span id="__span-3-11"><a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="n">tensor</span> <span class="o">=</span> <span class="n">Tensor</span><span class="o">.</span><span class="n">random</span><span class="p">([</span><span class="n">index</span><span class="p">,</span> <span class="n">index</span><span class="o">.</span><span class="n">flip</span><span class="p">()],</span> <span class="n">itags</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;i&quot;</span><span class="p">,</span> <span class="s2">&quot;j&quot;</span><span class="p">],</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">)</span>
-</span><span id="__span-3-12"><a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="nb">print</span><span class="p">(</span><span class="n">tensor</span><span class="p">)</span>
+</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Active engine:   </span><span class="si">{</span><span class="n">nicole</span><span class="o">.</span><span class="n">get_engine</span><span class="p">()</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>
+</span><span id="__span-3-10"><a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="n">group</span> <span class="o">=</span> <span class="n">U1Group</span><span class="p">()</span>
+</span><span id="__span-3-11"><a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="n">index</span> <span class="o">=</span> <span class="n">Index</span><span class="p">(</span><span class="n">Direction</span><span class="o">.</span><span class="n">OUT</span><span class="p">,</span> <span class="n">group</span><span class="p">,</span> <span class="n">sectors</span><span class="o">=</span><span class="p">(</span><span class="n">Sector</span><span class="p">(</span><span class="n">charge</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">2</span><span class="p">),))</span>
+</span><span id="__span-3-12"><a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="n">tensor</span> <span class="o">=</span> <span class="n">Tensor</span><span class="o">.</span><span class="n">random</span><span class="p">([</span><span class="n">index</span><span class="p">,</span> <span class="n">index</span><span class="o">.</span><span class="n">flip</span><span class="p">()],</span> <span class="n">itags</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;i&quot;</span><span class="p">,</span> <span class="s2">&quot;j&quot;</span><span class="p">],</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">)</span>
+</span><span id="__span-3-13"><a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="nb">print</span><span class="p">(</span><span class="n">tensor</span><span class="p">)</span>
 </span></code></pre></div>
 <p>The last line prints a block-sparse tensor summary that looks like this:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>  info:  2x { 1 x 1 }  having &#39;A&#39;,   Tensor,  { i*, j }
@@ -3916,58 +3961,77 @@
 </span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>     1.  2x2     |  1x1     [ 0 ; 0 ]    32 B
 </span></code></pre></div>
 <p>If you see a tensor summary instead of a traceback, the installation is complete. The <a href="../quick-examples/">Quick Examples</a> page explains how to read this output in detail.</p>
+<h2 id="choosing-an-engine">Choosing an Engine<a class="headerlink" href="#choosing-an-engine" title="Permanent link">&para;</a></h2>
+<p>Nicole carries two implementations of one public API, and <code>import nicole</code> binds the public names to one of them:</p>
+<ul>
+<li>The <strong>Rust engine</strong>, <code>rust</code>, is the default. It is compiled against one release of PyTorch, currently 2.15.0, and loads only alongside that release.</li>
+<li>The <strong>Python prototype</strong>, <code>python</code>, is the reference implementation the engine reproduces. It runs with any supported release of PyTorch.</li>
+</ul>
+<p>When the engine cannot be loaded, Nicole falls back to the prototype with a <code>RuntimeWarning</code>, so an installation keeps working. To choose explicitly, set the <code>NICOLE_ENGINE</code> environment variable before Nicole is first imported; an explicit request for an engine that cannot be loaded is an error:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nv">NICOLE_ENGINE</span><span class="o">=</span>python<span class="w"> </span>python<span class="w"> </span>my_script.py
+</span></code></pre></div>
+<p>The engine is fixed for the lifetime of the process, and <code>nicole.get_engine()</code> reports which one is active. The two produce the same blocks, bit for bit. Only the order in which some operations, addition among them, list their blocks may differ, and a truncation that cuts through a degenerate level may then keep a different but equally valid set of states.</p>
 <h2 id="installing-from-source">Installing from Source<a class="headerlink" href="#installing-from-source" title="Permanent link">&para;</a></h2>
-<p>Install from source if you want the latest development version or intend to contribute:</p>
+<p>Install from source if you want the latest development version or intend to contribute. A source install compiles the Rust engine, so it needs a <a href="https://rustup.rs">Rust toolchain</a> (1.85 or newer) in addition to Python:</p>
 <div class="tabbed-set tabbed-alternate" data-tabs="2:2"><input checked="checked" id="__tabbed_2_1" name="__tabbed_2" type="radio" /><input id="__tabbed_2_2" name="__tabbed_2" type="radio" /><div class="tabbed-labels"><label for="__tabbed_2_1">pip</label><label for="__tabbed_2_2">uv</label></div>
 <div class="tabbed-content">
 <div class="tabbed-block">
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/Ideogenesis-AI/Nicole.git
-</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="nb">cd</span><span class="w"> </span>Nicole
-</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>pip<span class="w"> </span>install<span class="w"> </span>-e<span class="w"> </span><span class="s2">&quot;.[test,docs,lint]&quot;</span>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/Ideogenesis-AI/Nicole.git
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="nb">cd</span><span class="w"> </span>Nicole
+</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>pip<span class="w"> </span>install<span class="w"> </span>-e<span class="w"> </span><span class="s2">&quot;.[test,docs,lint]&quot;</span>
 </span></code></pre></div>
 </div>
 <div class="tabbed-block">
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/Ideogenesis-AI/Nicole.git
-</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="nb">cd</span><span class="w"> </span>Nicole
-</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>uv<span class="w"> </span>sync<span class="w"> </span>--all-extras
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/Ideogenesis-AI/Nicole.git
+</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="nb">cd</span><span class="w"> </span>Nicole
+</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>uv<span class="w"> </span>sync<span class="w"> </span>--all-extras
 </span></code></pre></div>
 </div>
 </div>
 </div>
-<p>The editable install means edits under <code>src/nicole/</code> take effect immediately, without reinstalling. Day-to-day commands once the environment is ready:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>pytest<span class="w">                  </span><span class="c1"># run the test suite</span>
-</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>ruff<span class="w"> </span>check<span class="w"> </span>src/<span class="w">         </span><span class="c1"># lint</span>
-</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>mypy<span class="w"> </span>src/<span class="w">               </span><span class="c1"># type check</span>
-</span><span id="__span-7-4"><a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>mkdocs<span class="w"> </span>serve<span class="w">            </span><span class="c1"># preview the documentation at http://127.0.0.1:8000</span>
+<p>The editable install means edits to the Python files under <code>src/nicole/</code> take effect immediately, without reinstalling. Edits to the Rust engine under <code>engine/</code> need a rebuild with <code>maturin develop --release</code>. Cargo, when run directly, needs <code>LIBTORCH_USE_PYTORCH=1</code> to link the libtorch of the installed <code>torch</code>. Day-to-day commands once the environment is ready:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="nb">export</span><span class="w"> </span><span class="nv">LIBTORCH_USE_PYTORCH</span><span class="o">=</span><span class="m">1</span><span class="w">       </span><span class="c1"># once per shell, for Cargo</span>
+</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>pytest<span class="w">                              </span><span class="c1"># run the Python test suites</span>
+</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>cargo<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--features<span class="w"> </span>test-utils<span class="w">    </span><span class="c1"># run the Rust test suites</span>
+</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>ruff<span class="w"> </span>check<span class="w"> </span>src/<span class="w">                     </span><span class="c1"># lint</span>
+</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a>mypy<span class="w"> </span>src/<span class="w">                           </span><span class="c1"># type check</span>
+</span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>mkdocs<span class="w"> </span>serve<span class="w">                        </span><span class="c1"># preview the documentation at http://127.0.0.1:8000</span>
 </span></code></pre></div>
+<p>The engine is compiled against one release of PyTorch, currently 2.15.0, so keep that release in a development environment; with any other, Nicole runs on the prototype, as described in <a href="#choosing-an-engine">Choosing an Engine</a>.</p>
 <p>Development on Nicole starts from the <code>develop</code> branch; see <a href="../contributing/">Contributing</a> for the branch workflow, code style, and pull request guidelines.</p>
 <h2 id="gpu-support">GPU Support<a class="headerlink" href="#gpu-support" title="Permanent link">&para;</a></h2>
 <p>Nicole runs on any device PyTorch supports, including NVIDIA GPUs through CUDA and Apple Silicon through MPS. Nicole itself needs no extra configuration — it follows whichever device PyTorch is set up for.</p>
 <p><strong>NVIDIA (CUDA)</strong>: the default PyPI wheels of PyTorch already bundle CUDA on Linux. If you need a build for a specific CUDA version, install it from the PyTorch index and pick the tag matching your driver (see <a href="https://pytorch.org/get-started/locally/">PyTorch's install selector</a> for the current list):</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>pip<span class="w"> </span>install<span class="w"> </span>torch<span class="w"> </span>--index-url<span class="w"> </span>https://download.pytorch.org/whl/cu128
-</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>
-</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>python<span class="w"> </span>-c<span class="w"> </span><span class="s2">&quot;import torch; print(f&#39;CUDA available: {torch.cuda.is_available()}&#39;)&quot;</span>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>pip<span class="w"> </span>install<span class="w"> </span>torch<span class="w"> </span>--index-url<span class="w"> </span>https://download.pytorch.org/whl/cu128
+</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>
+</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>python<span class="w"> </span>-c<span class="w"> </span><span class="s2">&quot;import torch; print(f&#39;CUDA available: {torch.cuda.is_available()}&#39;)&quot;</span>
 </span></code></pre></div>
 <p><strong>Apple Silicon (MPS)</strong>: MPS support is part of the standard macOS wheel, so nothing extra is required:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>python<span class="w"> </span>-c<span class="w"> </span><span class="s2">&quot;import torch; print(f&#39;MPS available: {torch.backends.mps.is_available()}&#39;)&quot;</span>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>python<span class="w"> </span>-c<span class="w"> </span><span class="s2">&quot;import torch; print(f&#39;MPS available: {torch.backends.mps.is_available()}&#39;)&quot;</span>
 </span></code></pre></div>
 <p>For moving tensors between devices and the performance trade-offs involved, see the <a href="../../examples/advanced/gpu-acceleration/">GPU Acceleration</a> guide.</p>
 <h2 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Permanent link">&para;</a></h2>
 <h3 id="wrong-python-version">Wrong Python Version<a class="headerlink" href="#wrong-python-version" title="Permanent link">&para;</a></h3>
 <p>Nicole supports Python 3.11 through 3.15. Check which version you are running:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>python<span class="w"> </span>--version
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>python<span class="w"> </span>--version
 </span></code></pre></div>
 <p>If your system has several versions installed, <code>python</code> may not point at the one you expect, so name the interpreter explicitly, for example <code>python3.11</code> or <code>python3.15</code>.</p>
 <h3 id="outdated-pytorch">Outdated PyTorch<a class="headerlink" href="#outdated-pytorch" title="Permanent link">&para;</a></h3>
 <p>An <code>ImportError</code> or an unexpected failure in a tensor operation often means PyTorch is older than 2.5:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>python<span class="w"> </span>-c<span class="w"> </span><span class="s2">&quot;import torch; print(torch.__version__)&quot;</span>
-</span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>pip<span class="w"> </span>install<span class="w"> </span>--upgrade<span class="w"> </span>torch
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>python<span class="w"> </span>-c<span class="w"> </span><span class="s2">&quot;import torch; print(torch.__version__)&quot;</span>
+</span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a>pip<span class="w"> </span>install<span class="w"> </span>--upgrade<span class="w"> </span>torch
 </span></code></pre></div>
 <h3 id="outdated-yuzuha">Outdated Yuzuha<a class="headerlink" href="#outdated-yuzuha" title="Permanent link">&para;</a></h3>
-<p>SU(2) and other non-Abelian groups rely on Clebsch-Gordan data from Yuzuha. If constructing a non-Abelian <code>Index</code> or contracting such tensors raises an unexpected error, upgrade Yuzuha to 0.1.5 or higher:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>pip<span class="w"> </span>install<span class="w"> </span>--upgrade<span class="w"> </span>yuzuha
+<p>SU(2) and other non-Abelian groups rely on Clebsch-Gordan data from Yuzuha. If constructing a non-Abelian <code>Index</code> or contracting such tensors raises an unexpected error, upgrade Yuzuha to 0.3 or higher:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>pip<span class="w"> </span>install<span class="w"> </span>--upgrade<span class="w"> </span>yuzuha
 </span></code></pre></div>
 <p>Yuzuha stores computed Clebsch-Gordan coefficients in a local cache directory, so the first non-Abelian computation in a fresh environment is slower than subsequent ones. See the <a href="../yuzuha-protocol/">SU(2) Protocol</a> page for background.</p>
+<h3 id="engine-falls-back-to-the-prototype">Engine Falls Back to the Prototype<a class="headerlink" href="#engine-falls-back-to-the-prototype" title="Permanent link">&para;</a></h3>
+<p>A warning at import that begins with "The Rust engine is unavailable because" means Nicole is running on the prototype. The reason it gives is most often a PyTorch release other than the one the engine was built against:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>python<span class="w"> </span>-c<span class="w"> </span><span class="s2">&quot;import torch; print(torch.__version__)&quot;</span>
+</span><span id="__span-14-2"><a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a>pip<span class="w"> </span>install<span class="w"> </span><span class="nv">torch</span><span class="o">==</span><span class="m">2</span>.15.0
+</span></code></pre></div>
+<p>The prototype gives the same results, more slowly. If that is acceptable, set <code>NICOLE_ENGINE=python</code> to select it explicitly and silence the warning.</p>
 <h2 id="next-steps">Next Steps<a class="headerlink" href="#next-steps" title="Permanent link">&para;</a></h2>
 <p>Once installed, continue with:</p>
 <ul>
@@ -3996,7 +4060,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="November 13, 2026 16:33:32 UTC"><span class="timeago" datetime="2026-11-13T16:33:32+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="November 13, 2026 16:33:32 UTC">2026-11-13</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="December 11, 2026 14:36:48 UTC"><span class="timeago" datetime="2026-12-11T14:36:48+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 11, 2026 14:36:48 UTC">2026-12-11</span>
   </span>
 
     

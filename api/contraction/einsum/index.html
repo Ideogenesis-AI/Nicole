@@ -2042,13 +2042,41 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#nicole.einsum.einsum" class="md-nav__link">
+  <a href="#nicole.einsum" class="md-nav__link">
     <span class="md-ellipsis">
       
-        <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;einsum
+        <code class="doc-symbol doc-symbol-toc doc-symbol-module"></code>&nbsp;einsum
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label=" einsum">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#nicole.einsum-classes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Classes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#nicole.einsum-functions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Functions
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -3599,13 +3627,41 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#nicole.einsum.einsum" class="md-nav__link">
+  <a href="#nicole.einsum" class="md-nav__link">
     <span class="md-ellipsis">
       
-        <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;einsum
+        <code class="doc-symbol doc-symbol-toc doc-symbol-module"></code>&nbsp;einsum
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label=" einsum">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#nicole.einsum-classes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Classes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#nicole.einsum-functions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Functions
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -3701,18 +3757,86 @@
 <p>Evaluate an Einstein summation equation on symmetry-aware tensors, naming the whole operation in one subscript string. Permutation, trace, and contraction are all expressible, and they combine freely, so a pattern that would take several calls to <a href="../contract/">contract</a>, <a href="../trace/">trace</a>, and <a href="../../manipulation/permute/">permute</a> can be stated once and dispatched internally. Reach for it when the pattern is easier to read as an equation than as a sequence of axis pairs.</p>
 
 
+<div class="doc doc-object doc-module">
+
+
+
+<h2 id="nicole.einsum" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-module"></code>            <span class="doc doc-object-name doc-module-name">einsum</span>
+
+
+<a href="#nicole.einsum" class="headerlink" title="Permanent link">&para;</a></h2>
+
+    <div class="doc doc-contents first">
+
+        <p>Einstein summation notation for symmetry-aware tensors.</p>
+<p>This module provides <code>einsum</code>, which parses a subscript equation string and
+dispatches to <code>contract</code>, <code>trace</code>, and <code>permute</code> to carry out the requested
+operation.</p>
+<p>Three equation types are supported:</p>
+<ol>
+<li><strong>Permutation</strong> — a single input tensor whose output subscript is a
+   reordering of the input subscript, e.g. <code>'ij-&gt;ji'</code>.</li>
+<li><strong>Trace</strong> — a single input tensor with one repeated subscript letter,
+   e.g. <code>'ii-&gt;'</code>. A permutation of the surviving axes follows if needed.</li>
+<li><strong>Sequential contraction</strong> — two or more input tensors contracted from left
+   to right, e.g. <code>'ij,jk-&gt;ik'</code>. Tensors are contracted pairwise in the
+   order they appear; no contraction-order optimisation is performed.</li>
+</ol>
+
+
+<p><span class="doc-section-title">Functions:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+            <tr class="doc-section-item">
+              <td><code><a class="autorefs autorefs-internal" title="            einsum (nicole.einsum.einsum)" href="#nicole.einsum.einsum">einsum</a></code></td>
+              <td>
+                <div class="doc-md-description">
+                  <p>Evaluate an Einstein summation equation on symmetry-aware tensors.</p>
+                </div>
+              </td>
+            </tr>
+      </tbody>
+    </table>
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+<h3 id="nicole.einsum-classes">Classes<a href="#nicole.einsum-classes" class="headerlink" title="Permanent link">&para;</a></h3>
+<h3 id="nicole.einsum-functions">Functions<a href="#nicole.einsum-functions" class="headerlink" title="Permanent link">&para;</a></h3>
+
 <div class="doc doc-object doc-function">
 
 
-<h2 id="nicole.einsum.einsum" class="doc doc-heading">
+<h4 id="nicole.einsum.einsum" class="doc doc-heading">
 <code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <span class="doc doc-object-name doc-function-name">einsum</span>
 
 
-<a href="#nicole.einsum.einsum" class="headerlink" title="Permanent link">&para;</a></h2>
+<a href="#nicole.einsum.einsum" class="headerlink" title="Permanent link">&para;</a></h4>
 <div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">einsum</span><span class="p">(</span><span class="n">equation</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="n">tensors</span><span class="p">:</span> <span class="n">Tensor</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Tensor</span>
 </span></code></pre></div>
 
-    <div class="doc doc-contents first">
+    <div class="doc doc-contents ">
 
         <p>Evaluate an Einstein summation equation on symmetry-aware tensors.</p>
 <p>Parses <code>equation</code> and dispatches to <code>contract</code>, <code>trace</code>, and <code>permute</code>.
@@ -3785,7 +3909,7 @@ evaluation pair).</p>
 
   
       dataclass
-   (nicole.tensor.Tensor)" href="../../core/tensor/#nicole.Tensor">Tensor</a></code>
+   (nicole.proto.tensor.Tensor)" href="../../core/tensor/#nicole.Tensor">Tensor</a></code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -3818,7 +3942,7 @@ each tensor must equal the length of its subscript.</p>
 
   
       dataclass
-   (nicole.tensor.Tensor)" href="../../core/tensor/#nicole.Tensor">Tensor</a></code>
+   (nicole.proto.tensor.Tensor)" href="../../core/tensor/#nicole.Tensor">Tensor</a></code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -3897,6 +4021,14 @@ summed over, which requires element-wise multiplication semantics that
     <div class="language-pycon highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">einsum</span><span class="p">(</span><span class="s1">&#39;ij,jk,kl-&gt;il&#39;</span><span class="p">,</span> <span class="n">A</span><span class="p">,</span> <span class="n">B</span><span class="p">,</span> <span class="n">C</span><span class="p">)</span>
 </span></code></pre></div>
 
+
+    </div>
+
+</div>
+
+
+
+  </div>
 
     </div>
 
@@ -4003,7 +4135,7 @@ supported (e.g. <code>'ij,ij-&gt;ij'</code>).</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="November 17, 2026 08:15:31 UTC"><span class="timeago" datetime="2026-11-17T08:15:31+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="November 17, 2026 08:15:31 UTC">2026-11-17</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="December 10, 2026 07:30:19 UTC"><span class="timeago" datetime="2026-12-10T07:30:19+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 10, 2026 07:30:19 UTC">2026-12-10</span>
   </span>
 
     

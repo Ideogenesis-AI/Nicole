@@ -1986,13 +1986,41 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#nicole.contract.contract" class="md-nav__link">
+  <a href="#nicole.contract" class="md-nav__link">
     <span class="md-ellipsis">
       
-        <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;contract
+        <code class="doc-symbol doc-symbol-toc doc-symbol-module"></code>&nbsp;contract
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label=" contract">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#nicole.contract-classes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Classes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#nicole.contract-functions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Functions
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -3588,13 +3616,41 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#nicole.contract.contract" class="md-nav__link">
+  <a href="#nicole.contract" class="md-nav__link">
     <span class="md-ellipsis">
       
-        <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;contract
+        <code class="doc-symbol doc-symbol-toc doc-symbol-module"></code>&nbsp;contract
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label=" contract">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#nicole.contract-classes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Classes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#nicole.contract-functions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Functions
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -3679,14 +3735,53 @@
 <p>Contract two tensors over one or more index pairs, computing only the blocks that charge conservation admits. It generalizes matrix multiplication to tensors of any order, and in the default mode, it works out the pairs itself by matching itags with opposing directions. The output carries the free axes of <code>A</code> followed by those of <code>B</code>.</p>
 
 
+<div class="doc doc-object doc-module">
+
+
+
+<h2 id="nicole.contract" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-module"></code>            <span class="doc doc-object-name doc-module-name">contract</span>
+
+
+<a href="#nicole.contract" class="headerlink" title="Permanent link">&para;</a></h2>
+
+    <div class="doc doc-contents first">
+
+        <p>Tensor contraction helpers for symmetry-aware tensors.</p>
+<p>This module provides functions for contracting pairs of tensors along specified
+index pairs while preserving charge conservation rules enforced by the symmetry
+groups associated with the indices. The <code>contract</code> function implements the
+general tensor contraction operation, while <code>trace</code> provides a specialised
+variant for reducing a tensor along pairs of its own indices.</p>
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+<h3 id="nicole.contract-classes">Classes<a href="#nicole.contract-classes" class="headerlink" title="Permanent link">&para;</a></h3>
+<h3 id="nicole.contract-functions">Functions<a href="#nicole.contract-functions" class="headerlink" title="Permanent link">&para;</a></h3>
+
 <div class="doc doc-object doc-function">
 
 
-<h2 id="nicole.contract.contract" class="doc doc-heading">
+<h4 id="nicole.contract.contract" class="doc doc-heading">
 <code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <span class="doc doc-object-name doc-function-name">contract</span>
 
 
-<a href="#nicole.contract.contract" class="headerlink" title="Permanent link">&para;</a></h2>
+<a href="#nicole.contract.contract" class="headerlink" title="Permanent link">&para;</a></h4>
 <div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">contract</span><span class="p">(</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">A</span><span class="p">:</span> <span class="n">Tensor</span><span class="p">,</span>
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">B</span><span class="p">:</span> <span class="n">Tensor</span><span class="p">,</span>
@@ -3698,7 +3793,7 @@
 </span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Tensor</span>
 </span></code></pre></div>
 
-    <div class="doc doc-contents first">
+    <div class="doc doc-contents ">
 
         <p>Contract two tensors along provided index pairs while respecting symmetry.</p>
 
@@ -3724,7 +3819,7 @@
 
   
       dataclass
-   (nicole.tensor.Tensor)" href="../../core/tensor/#nicole.Tensor">Tensor</a></code>
+   (nicole.proto.tensor.Tensor)" href="../../core/tensor/#nicole.Tensor">Tensor</a></code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -3745,7 +3840,7 @@
 
   
       dataclass
-   (nicole.tensor.Tensor)" href="../../core/tensor/#nicole.Tensor">Tensor</a></code>
+   (nicole.proto.tensor.Tensor)" href="../../core/tensor/#nicole.Tensor">Tensor</a></code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -3835,7 +3930,7 @@ of the contracted tensor will be reordered according to this sequence.</p>
 
   
       dataclass
-   (nicole.tensor.Tensor)" href="../../core/tensor/#nicole.Tensor">Tensor</a></code>
+   (nicole.proto.tensor.Tensor)" href="../../core/tensor/#nicole.Tensor">Tensor</a></code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -3940,6 +4035,210 @@ reorder if needed.</p>
 
     </div>
 
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h4 id="nicole.contract.trace" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <span class="doc doc-object-name doc-function-name">trace</span>
+
+
+<a href="#nicole.contract.trace" class="headerlink" title="Permanent link">&para;</a></h4>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">trace</span><span class="p">(</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">T</span><span class="p">:</span> <span class="n">Tensor</span><span class="p">,</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">axes</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">int</span><span class="p">]</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">Tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">int</span><span class="p">]]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">excl</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span> <span class="o">|</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Tensor</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Trace over pairs of indices on a single tensor while preserving symmetry.</p>
+<p>This function performs a partial trace by summing over diagonal elements of
+specified index pairs. Each pair must have matching charges, opposite directions,
+and equal dimensions within each symmetry block.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>T</code>
+            </td>
+            <td>
+                  <code><a class="autorefs autorefs-internal" title="            Tensor
+
+
+  
+      dataclass
+   (nicole.proto.tensor.Tensor)" href="../../core/tensor/#nicole.Tensor">Tensor</a></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Tensor to be traced.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>axes</code>
+            </td>
+            <td>
+                  <code><span title="typing.Optional">Optional</span>[<span title="typing.Tuple">Tuple</span>[<span title="int">int</span>, <span title="int">int</span>] | <span title="typing.Sequence">Sequence</span>[<span title="typing.Tuple">Tuple</span>[<span title="int">int</span>, <span title="int">int</span>]]]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Optional specification of axes to trace. Can be either:
+<ul>
+<li>Single pair: (axis_a, axis_b) for tracing one pair</li>
+<li>Multiple pairs: [(a1, b1), (a2, b2), ...] for tracing multiple pairs</li>
+</ul>
+Must use integer indices only. Validates that each pair has matching itags
+and opposite directions. Mutually exclusive with <code>excl</code>.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>excl</code>
+            </td>
+            <td>
+                  <code><span title="typing.Optional">Optional</span>[<span title="int">int</span> | <span title="str">str</span> | <span title="typing.Sequence">Sequence</span>[<span title="int">int</span>] | <span title="typing.Sequence">Sequence</span>[<span title="str">str</span>]]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Optional specification of axes to exclude from automatic tracing.
+Can be a single int/str or sequence of ints/strs. When specified, automatically
+traces all indices with matching itags and opposite directions, except those
+in the exclusion list. Mutually exclusive with <code>axes</code>.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+    <p><span class="doc-section-title">Returns:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><a class="autorefs autorefs-internal" title="            Tensor
+
+
+  
+      dataclass
+   (nicole.proto.tensor.Tensor)" href="../../core/tensor/#nicole.Tensor">Tensor</a></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Tensor with the traced indices removed. The remaining indices retain their
+original order.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="ValueError">ValueError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If both axes and excl are specified, or if paired indices have the same direction,
+mismatched charges, incompatible dimensions, or if no valid pairs are found,
+or if automatic detection encounters ambiguous pairing.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<details class="note" open>
+  <summary>Notes</summary>
+  <p>The trace operation sums over matching diagonal entries: Tr(A) = Σᵢ Aᵢᵢ.</p>
+<p>For multiple pairs, traces are performed sequentially to ensure consistency:
+<code>trace(T, [(a,b), (c,d)])</code> is equivalent to <code>trace(trace(T, (a,b)), (c,d))</code>.
+This guarantees that the result does not depend on whether pairs are traced
+simultaneously or one at a time. The order of pairs does not affect the
+final result for commuting traces.</p>
+</details>
+
+<p><span class="doc-section-title">Examples:</span></p>
+    <p><strong>Automatic tracing</strong> (recommended for most cases):</p>
+    <div class="language-pycon highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="gp">&gt;&gt;&gt; </span><span class="c1"># Tensors with matching itags and opposite directions</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">T</span> <span class="o">=</span> <span class="n">Tensor</span><span class="o">.</span><span class="n">random</span><span class="p">([</span><span class="n">idx_a</span><span class="p">,</span> <span class="n">idx_a_flip</span><span class="p">,</span> <span class="n">idx_b</span><span class="p">],</span> <span class="n">itags</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;left&quot;</span><span class="p">,</span> <span class="s2">&quot;left&quot;</span><span class="p">,</span> <span class="s2">&quot;mid&quot;</span><span class="p">])</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">result</span> <span class="o">=</span> <span class="n">trace</span><span class="p">(</span><span class="n">T</span><span class="p">)</span>  <span class="c1"># Automatically traces &quot;left&quot; pair</span>
+</span></code></pre></div>
+    <p><strong>Manual tracing with axes parameter:</strong></p>
+    <div class="language-pycon highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="gp">&gt;&gt;&gt; </span><span class="c1"># Single pair: concise syntax</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">result</span> <span class="o">=</span> <span class="n">trace</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">axes</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">))</span>
+</span></code></pre></div>
+    <div class="language-pycon highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="gp">&gt;&gt;&gt; </span><span class="c1"># Single pair: also works with sequence syntax</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">result</span> <span class="o">=</span> <span class="n">trace</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">axes</span><span class="o">=</span><span class="p">[(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)])</span>
+</span></code></pre></div>
+    <div class="language-pycon highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="gp">&gt;&gt;&gt; </span><span class="c1"># Multiple pairs</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">result</span> <span class="o">=</span> <span class="n">trace</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">axes</span><span class="o">=</span><span class="p">[(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">)])</span>
+</span></code></pre></div>
+    <p><strong>Using excl parameter for automatic tracing with exclusions:</strong></p>
+    <div class="language-pycon highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="gp">&gt;&gt;&gt; </span><span class="c1"># Trace all matching pairs except axis 0</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">result</span> <span class="o">=</span> <span class="n">trace</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">excl</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+</span></code></pre></div>
+    <div class="language-pycon highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="gp">&gt;&gt;&gt; </span><span class="c1"># Trace all matching pairs except &quot;left&quot; indices</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">result</span> <span class="o">=</span> <span class="n">trace</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">excl</span><span class="o">=</span><span class="s2">&quot;left&quot;</span><span class="p">)</span>
+</span></code></pre></div>
+    <div class="language-pycon highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="gp">&gt;&gt;&gt; </span><span class="c1"># Exclude multiple axes</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">result</span> <span class="o">=</span> <span class="n">trace</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">excl</span><span class="o">=</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">])</span>
+</span></code></pre></div>
+
+
+    </div>
+
+</div>
+
+
+
+  </div>
+
+    </div>
+
 </div><h2 id="description">Description<a class="headerlink" href="#description" title="Permanent link">&para;</a></h2>
 <p>A pair is contractible when its two indices share an itag and carry opposite directions. On a contracted axis the charges must agree for a block pair to contribute, and the block that comes out must still conserve the total charge. Only those blocks are computed, which is where the saving over a dense contraction comes from: the forbidden combinations are never visited.</p>
 <p>The output index order is fixed. The axes of <code>A</code> that were not contracted come first, in their original order, followed by those of <code>B</code>. Pass <code>perm</code> to reorder them within the same call, which saves a separate <a href="../../manipulation/permute/">permute</a> afterwards.</p>
@@ -3983,7 +4282,7 @@ reorder if needed.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="November 16, 2026 17:57:11 UTC"><span class="timeago" datetime="2026-11-16T17:57:11+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="November 16, 2026 17:57:11 UTC">2026-11-16</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="December 10, 2026 07:30:19 UTC"><span class="timeago" datetime="2026-12-10T07:30:19+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 10, 2026 07:30:19 UTC">2026-12-10</span>
   </span>
 
     
@@ -4011,9 +4310,9 @@ reorder if needed.</p>
     
     <nav>
       
-        <a href="https://github.com/Phy-David-Zhang" class="md-author" title="@Phy-David-Zhang">
+        <a href="https://github.com/changkai-zhang" class="md-author" title="@changkai-zhang">
           
-          <img src="https://avatars.githubusercontent.com/u/20659726?v=4&size=72" alt="Phy-David-Zhang">
+          <img src="https://avatars.githubusercontent.com/u/20659726?v=4&size=72" alt="changkai-zhang">
         </a>
       
       

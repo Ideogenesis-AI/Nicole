@@ -2145,13 +2145,41 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#nicole.decomp.decomp" class="md-nav__link">
+  <a href="#nicole.decomp" class="md-nav__link">
     <span class="md-ellipsis">
       
-        <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;decomp
+        <code class="doc-symbol doc-symbol-toc doc-symbol-module"></code>&nbsp;decomp
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label=" decomp">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#nicole.decomp-classes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Classes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#nicole.decomp-functions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Functions
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -3616,13 +3644,41 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#nicole.decomp.decomp" class="md-nav__link">
+  <a href="#nicole.decomp" class="md-nav__link">
     <span class="md-ellipsis">
       
-        <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;decomp
+        <code class="doc-symbol doc-symbol-toc doc-symbol-module"></code>&nbsp;decomp
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label=" decomp">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#nicole.decomp-classes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Classes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#nicole.decomp-functions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Functions
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -3735,14 +3791,816 @@
 <p>High-level tensor decomposition with multiple output modes. This is the front door to factorization: name the axes that go to the left factor and a mode, and the tensor is factorized along a fresh bond with every charge sector decomposed on its own. The modes differ in how the singular values are distributed over the factors returned, so an algorithm can ask for the grouping it will actually require without ever bothering to absorb one back in afterwards.</p>
 
 
+<div class="doc doc-object doc-module">
+
+
+
+<h2 id="nicole.decomp" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-module"></code>            <span class="doc doc-object-name doc-module-name">decomp</span>
+
+
+<a href="#nicole.decomp" class="headerlink" title="Permanent link">&para;</a></h2>
+
+    <div class="doc doc-contents first">
+
+        <p>Decomposition utilities for symmetry-aware Nicole tensors.</p>
+<p>This module provides functions for decomposing tensors into their singular
+value decomposition (SVD) components, QR decomposition, and eigen-decomposition.</p>
+
+
+<p><span class="doc-section-title">Functions:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+            <tr class="doc-section-item">
+              <td><code><a class="autorefs autorefs-internal" title="            svd (nicole.decomp.svd)" href="#nicole.decomp.svd">svd</a></code></td>
+              <td>
+                <div class="doc-md-description">
+                  <p>Low-level SVD returning U tensor, singular values dict, and Vh tensor.
+Returns singular values as 1D arrays for memory efficiency. The "random"
+engine substitutes a randomized SVD, tuned through the same trunc dict, and
+either engine falls back through a ladder of alternative routes when the
+direct call fails to converge.</p>
+                </div>
+              </td>
+            </tr>
+            <tr class="doc-section-item">
+              <td><code><a class="autorefs autorefs-internal" title="            qr (nicole.decomp.qr)" href="#nicole.decomp.qr">qr</a></code></td>
+              <td>
+                <div class="doc-md-description">
+                  <p>QR decomposition returning Q (orthogonal) and R (upper triangular) tensors.
+Separates specified axis into Q, all other axes go to R. No truncation applied.</p>
+                </div>
+              </td>
+            </tr>
+            <tr class="doc-section-item">
+              <td><code><a class="autorefs autorefs-internal" title="            eig (nicole.decomp.eig)" href="#nicole.decomp.eig">eig</a></code></td>
+              <td>
+                <div class="doc-md-description">
+                  <p>Eigenvalue decomposition of square matrix returning U tensor and eigenvalues dict.
+Returns eigenvalues as 1D arrays for memory efficiency. Supports sorting eigenvalues
+in ascending or descending order (always by real part). When is_hermitian=True,
+uses torch.linalg.eigh for real eigenvalues and orthonormal eigenvectors.</p>
+                </div>
+              </td>
+            </tr>
+            <tr class="doc-section-item">
+              <td><code><a class="autorefs autorefs-internal" title="            decomp (nicole.decomp.decomp)" href="#nicole.decomp.decomp">decomp</a></code></td>
+              <td>
+                <div class="doc-md-description">
+                  <p>High-level decomposition with five modes:
+<ul>
+<li>"SVD": Returns (U, S, Vh) with S as diagonal matrix tensor</li>
+<li>"RSVD": As "SVD", but computed with the randomized engine</li>
+<li>"UR": Returns (U, R) where R = S*Vh</li>
+<li>"LV": Returns (L, V) where L = U*S</li>
+<li>"QR": Returns (Q, R) where Q is orthogonal and R is upper triangular</li>
+</ul>
+The flow parameter controls arrow directions. The itag parameter customizes bond tags.</p>
+                </div>
+              </td>
+            </tr>
+      </tbody>
+    </table>
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+<h3 id="nicole.decomp-classes">Classes<a href="#nicole.decomp-classes" class="headerlink" title="Permanent link">&para;</a></h3>
+<h3 id="nicole.decomp-functions">Functions<a href="#nicole.decomp-functions" class="headerlink" title="Permanent link">&para;</a></h3>
+
 <div class="doc doc-object doc-function">
 
 
-<h2 id="nicole.decomp.decomp" class="doc doc-heading">
+<h4 id="nicole.decomp.svd" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <span class="doc doc-object-name doc-function-name">svd</span>
+
+
+<a href="#nicole.decomp.svd" class="headerlink" title="Permanent link">&para;</a></h4>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">svd</span><span class="p">(</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">T</span><span class="p">:</span> <span class="n">Tensor</span><span class="p">,</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">axis</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="nb">str</span><span class="p">,</span>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">trunc</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Union</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">float</span><span class="p">]]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="o">*</span><span class="p">,</span>
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">requires_info</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">engine</span><span class="p">:</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">&quot;exact&quot;</span><span class="p">,</span> <span class="s2">&quot;random&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="s2">&quot;exact&quot;</span><span class="p">,</span>
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="p">(</span>
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    <span class="n">Tuple</span><span class="p">[</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">MutableMapping</span><span class="p">[</span><span class="n">BlockKey</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">],</span> <span class="n">Tensor</span><span class="p">]</span>
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="o">|</span> <span class="n">Tuple</span><span class="p">[</span>
+</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>        <span class="n">Tensor</span><span class="p">,</span> <span class="n">MutableMapping</span><span class="p">[</span><span class="n">BlockKey</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">],</span> <span class="n">Tensor</span><span class="p">,</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span>
+</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    <span class="p">]</span>
+</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="p">)</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Perform a symmetry-preserving SVD separating one axis from all others.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>T</code>
+            </td>
+            <td>
+                  <code><a class="autorefs autorefs-internal" title="            Tensor
+
+
+  
+      dataclass
+   (nicole.proto.tensor.Tensor)" href="../../core/tensor/#nicole.Tensor">Tensor</a></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Tensor to be decomposed.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>axis</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span> | <span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Axis to separate from all others. Can be an integer axis or itag.
+This axis forms the left partition, all others form the right partition.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>trunc</code>
+            </td>
+            <td>
+                  <code><span title="typing.Optional">Optional</span>[<span title="typing.Dict">Dict</span>[<span title="str">str</span>, <span title="typing.Union">Union</span>[<span title="int">int</span>, <span title="float">float</span>]]]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Truncation specification as a dict. If None, no truncation. Supported keys:
+<ul>
+<li>"nkeep": Keep at most n singular values globally (largest across all blocks)</li>
+<li>"thresh": Keep singular values &gt;= t per block</li>
+</ul>
+Both can be specified together: thresh is applied first, then nkeep.</p>
+<p>The randomized engine takes its tuning from the same dict, since "nkeep" is
+already what sets its target rank. These keys are ignored by the exact
+engine:
+<ul>
+<li>"oversample": extra subspace dimensions per sector (default 10). These triplets are computed for accuracy and then offered to the global "nkeep" selection, so 0 both disables oversampling and narrows the candidate pool to the per-sector target rank</li>
+<li>"niter": subspace (power) iterations (default 2)</li>
+<li>"seed": seed making the decomposition reproducible (default None)</li>
+</ul></p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>requires_info</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If True, return a 4-tuple <code>(U, S_blocks, Vh, info)</code> where <code>info</code> is a dict
+containing auxiliary decomposition data. If False (default), return the usual
+3-tuple <code>(U, S_blocks, Vh)</code> with no overhead.</p>
+              </div>
+            </td>
+            <td>
+                  <code>False</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>engine</code>
+            </td>
+            <td>
+                  <code><span title="typing.Literal">Literal</span>[&#39;exact&#39;, &#39;random&#39;]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Which solver computes each sector's decomposition:
+<ul>
+<li>"exact" (default): <code>torch.linalg.svd</code>, the complete spectrum.</li>
+<li>"random": a randomized SVD resolving only the leading singular values. Requires <code>trunc["nkeep"]</code> to set the target rank.</li>
+</ul>
+Either engine falls back through a ladder of alternative routes when the
+direct call fails to converge; see the Notes section.</p>
+              </div>
+            </td>
+            <td>
+                  <code>&#39;exact&#39;</code>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+    <p><span class="doc-section-title">Returns:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="tuple">tuple</span>[<a class="autorefs autorefs-internal" title="            Tensor
+
+
+  
+      dataclass
+   (nicole.proto.tensor.Tensor)" href="../../core/tensor/#nicole.Tensor">Tensor</a>, <span title="typing.MutableMapping">MutableMapping</span>[<span title="nicole.proto.blocks.BlockKey">BlockKey</span>, <span title="torch.Tensor">Tensor</span>], <a class="autorefs autorefs-internal" title="            Tensor
+
+
+  
+      dataclass
+   (nicole.proto.tensor.Tensor)" href="../../core/tensor/#nicole.Tensor">Tensor</a>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>When <code>requires_info=False</code> (default): 3-tuple <code>(U, S_blocks, Vh)</code> where:
+<ul>
+<li>U has indices (left_index, bond_index)</li>
+<li>S_blocks is a Dict mapping block keys to 1D arrays of singular values</li>
+<li>Vh has indices (bond_index.flip(), *right_indices)</li>
+</ul></p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="tuple">tuple</span>[<a class="autorefs autorefs-internal" title="            Tensor
+
+
+  
+      dataclass
+   (nicole.proto.tensor.Tensor)" href="../../core/tensor/#nicole.Tensor">Tensor</a>, <span title="typing.MutableMapping">MutableMapping</span>[<span title="nicole.proto.blocks.BlockKey">BlockKey</span>, <span title="torch.Tensor">Tensor</span>], <a class="autorefs autorefs-internal" title="            Tensor
+
+
+  
+      dataclass
+   (nicole.proto.tensor.Tensor)" href="../../core/tensor/#nicole.Tensor">Tensor</a>, <span title="dict">dict</span>[<span title="str">str</span>, <span title="typing.Any">Any</span>]]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>When <code>requires_info=True</code>: 4-tuple <code>(U, S_blocks, Vh, info)</code> where <code>info</code>
+currently contains:
+<ul>
+<li>"discarded_weight": float in [0, 1), the relative sum of squared singular values truncated away across all charge sectors, i.e. the fractional squared 2-norm loss ‖T − T_trunc‖²/‖T‖². Zero when <code>trunc</code> is None or nothing was cut.</li>
+<li>"engine": the engine that ran, echoing the argument of the same name.</li>
+<li>"fallbacks": dict mapping each charge sector that needed the fallback ladder to the list of steps it took. Empty when nothing failed.</li>
+</ul></p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="ValueError">ValueError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If trunc format is invalid or contains unsupported modes, if engine is not
+"exact" or "random", or if engine="random" is used without <code>trunc["nkeep"]</code>.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="torch.linalg.LinAlgError">LinAlgError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If a sector fails to converge and no step of the fallback ladder succeeds.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<details class="note" open>
+  <summary>Notes</summary>
+  <p>The singular values are returned as 1D arrays for memory efficiency.
+Use the <code>decomp()</code> function with mode="SVD" if you need S as a diagonal matrix tensor.</p>
+<p>For "nkeep" mode, truncation is applied globally: the top n singular values across
+all blocks are retained. For "thresh" mode, truncation is applied per block: each
+block independently keeps singular values &gt;= threshold.</p>
+<p>When both modes are specified, "thresh" is applied first (per-block filtering),
+then "nkeep" is applied globally to the remaining singular values.</p>
+<p>The reported "discarded_weight" is the relative squared weight</p>
+<div class="language-text highlight"><pre><span></span><code>discarded_weight = (Σ_q d_q Σ_dropped s²) / (Σ_q d_q Σ_all s²)
+</code></pre></div>
+<p>where <code>d_q = irrep_dim(q)</code> is the number of degenerate Schmidt values each reduced
+singular value stands for, so the denominator equals <code>T.norm()**2</code>. For Abelian
+groups <code>d_q = 1</code>. The factor weights the reported value only, not the truncation
+criteria: all <code>d_q</code> Schmidt vectors of a multiplet share the same singular value.</p>
+<p>Under <code>engine="random"</code> the discarded tail is never computed, so the same quantity
+is obtained from the identity <code>Σ_i s_i² = ‖M‖_F²</code>: the denominator comes from the
+Frobenius norm of each sector's matrix, exactly and at negligible cost, and the
+numerator is the difference against the retained singular values.</p>
+<p>The fallback ladder, applied per sector and reported at DEBUG level on the
+"nicole.decomp" logger, answers a non-converging <code>torch.linalg.svd</code> with a retry
+on the <code>gesvd</code> cuSOLVER driver (CUDA only) and then with a full-rank randomized
+SVD, before giving up and re-raising. Being full rank, the last step returns a
+complete spectrum, so a sector recovered that way is treated as exact.</p>
+<p>The randomized engine turns the global "nkeep" budget into a per-sector target
+rank by reducing every sector by the same ratio of its own full rank, with a
+floor of one singular value per sector. This allocates by dimension and not by
+spectral weight, which is exact when the two correlate — the usual case for a
+symmetric MPS — and otherwise draws rank away from a small dominant sector
+towards a large negligible one.</p>
+</details>
+
+<p><span class="doc-section-title">Examples:</span></p>
+    <div class="language-pycon highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="gp">&gt;&gt;&gt; </span><span class="c1"># No truncation</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">U</span><span class="p">,</span> <span class="n">S_blocks</span><span class="p">,</span> <span class="n">Vh</span> <span class="o">=</span> <span class="n">svd</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="gp">&gt;&gt;&gt; </span>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="gp">&gt;&gt;&gt; </span><span class="c1"># Keep top 10 singular values</span>
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">U</span><span class="p">,</span> <span class="n">S_blocks</span><span class="p">,</span> <span class="n">Vh</span> <span class="o">=</span> <span class="n">svd</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">trunc</span><span class="o">=</span><span class="p">{</span><span class="s2">&quot;nkeep&quot;</span><span class="p">:</span> <span class="mi">10</span><span class="p">})</span>
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="gp">&gt;&gt;&gt; </span>
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="gp">&gt;&gt;&gt; </span><span class="c1"># Keep singular values &gt;= 0.01</span>
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">U</span><span class="p">,</span> <span class="n">S_blocks</span><span class="p">,</span> <span class="n">Vh</span> <span class="o">=</span> <span class="n">svd</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">trunc</span><span class="o">=</span><span class="p">{</span><span class="s2">&quot;thresh&quot;</span><span class="p">:</span> <span class="mf">0.01</span><span class="p">})</span>
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="gp">&gt;&gt;&gt; </span>
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="gp">&gt;&gt;&gt; </span><span class="c1"># Apply both: first thresh, then nkeep</span>
+</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">U</span><span class="p">,</span> <span class="n">S_blocks</span><span class="p">,</span> <span class="n">Vh</span> <span class="o">=</span> <span class="n">svd</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">trunc</span><span class="o">=</span><span class="p">{</span><span class="s2">&quot;thresh&quot;</span><span class="p">:</span> <span class="mf">0.01</span><span class="p">,</span> <span class="s2">&quot;nkeep&quot;</span><span class="p">:</span> <span class="mi">10</span><span class="p">})</span>
+</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="gp">&gt;&gt;&gt; </span>
+</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="gp">&gt;&gt;&gt; </span><span class="c1"># Special case: inspect discarded weight</span>
+</span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">U</span><span class="p">,</span> <span class="n">S_blocks</span><span class="p">,</span> <span class="n">Vh</span><span class="p">,</span> <span class="n">info</span> <span class="o">=</span> <span class="n">svd</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">trunc</span><span class="o">=</span><span class="p">{</span><span class="s2">&quot;nkeep&quot;</span><span class="p">:</span> <span class="mi">10</span><span class="p">},</span> <span class="n">requires_info</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">dw</span> <span class="o">=</span> <span class="n">info</span><span class="p">[</span><span class="s2">&quot;discarded_weight&quot;</span><span class="p">]</span>
+</span><span id="__span-0-16"><a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="gp">&gt;&gt;&gt; </span>
+</span><span id="__span-0-17"><a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="gp">&gt;&gt;&gt; </span><span class="c1"># Randomized engine: only the leading 10 singular values are computed</span>
+</span><span id="__span-0-18"><a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">U</span><span class="p">,</span> <span class="n">S_blocks</span><span class="p">,</span> <span class="n">Vh</span> <span class="o">=</span> <span class="n">svd</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">trunc</span><span class="o">=</span><span class="p">{</span><span class="s2">&quot;nkeep&quot;</span><span class="p">:</span> <span class="mi">10</span><span class="p">},</span> <span class="n">engine</span><span class="o">=</span><span class="s2">&quot;random&quot;</span><span class="p">)</span>
+</span><span id="__span-0-19"><a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a><span class="gp">&gt;&gt;&gt; </span>
+</span><span id="__span-0-20"><a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a><span class="gp">&gt;&gt;&gt; </span><span class="c1"># Reproducible randomized decomposition: the tuning rides along in trunc</span>
+</span><span id="__span-0-21"><a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">U</span><span class="p">,</span> <span class="n">S_blocks</span><span class="p">,</span> <span class="n">Vh</span> <span class="o">=</span> <span class="n">svd</span><span class="p">(</span>
+</span><span id="__span-0-22"><a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a><span class="gp">... </span>    <span class="n">T</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">trunc</span><span class="o">=</span><span class="p">{</span><span class="s2">&quot;nkeep&quot;</span><span class="p">:</span> <span class="mi">10</span><span class="p">,</span> <span class="s2">&quot;seed&quot;</span><span class="p">:</span> <span class="mi">42</span><span class="p">},</span> <span class="n">engine</span><span class="o">=</span><span class="s2">&quot;random&quot;</span>
+</span><span id="__span-0-23"><a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a><span class="gp">... </span><span class="p">)</span>
+</span></code></pre></div>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h4 id="nicole.decomp.qr" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <span class="doc doc-object-name doc-function-name">qr</span>
+
+
+<a href="#nicole.decomp.qr" class="headerlink" title="Permanent link">&para;</a></h4>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">qr</span><span class="p">(</span><span class="n">T</span><span class="p">:</span> <span class="n">Tensor</span><span class="p">,</span> <span class="n">axis</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Tuple</span><span class="p">[</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">Tensor</span><span class="p">]</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Perform a symmetry-preserving QR decomposition separating one axis from all others.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>T</code>
+            </td>
+            <td>
+                  <code><a class="autorefs autorefs-internal" title="            Tensor
+
+
+  
+      dataclass
+   (nicole.proto.tensor.Tensor)" href="../../core/tensor/#nicole.Tensor">Tensor</a></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Tensor to be decomposed.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>axis</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span> | <span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Axis to separate from all others. Can be an integer axis or itag.
+This axis forms the left partition (Q), all others form the right partition (R).</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+    <p><span class="doc-section-title">Returns:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="tuple">tuple</span>[<a class="autorefs autorefs-internal" title="            Tensor
+
+
+  
+      dataclass
+   (nicole.proto.tensor.Tensor)" href="../../core/tensor/#nicole.Tensor">Tensor</a>, <a class="autorefs autorefs-internal" title="            Tensor
+
+
+  
+      dataclass
+   (nicole.proto.tensor.Tensor)" href="../../core/tensor/#nicole.Tensor">Tensor</a>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Pair <code>(Q, R)</code> where:
+<ul>
+<li>Q has indices (left_index, bond_index) and is orthogonal</li>
+<li>R has indices (bond_index.flip(), *right_indices) and is upper triangular</li>
+</ul></p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="ValueError">ValueError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If axis specification is invalid or ambiguous.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<details class="note" open>
+  <summary>Notes</summary>
+  <p>QR decomposition factors a tensor into an orthogonal matrix Q and an upper triangular
+matrix R such that T = Q @ R. Unlike SVD, no truncation is applied.</p>
+<p>The decomposition is performed block-wise, preserving symmetry structure. For each
+charge sector, blocks with the same left charge are concatenated horizontally,
+QR decomposed together, and then R is split back into individual blocks.</p>
+</details>
+
+<p><span class="doc-section-title">Examples:</span></p>
+    <div class="language-pycon highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="gp">&gt;&gt;&gt; </span><span class="c1"># Basic QR decomposition</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">Q</span><span class="p">,</span> <span class="n">R</span> <span class="o">=</span> <span class="n">qr</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="gp">&gt;&gt;&gt; </span>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="gp">&gt;&gt;&gt; </span><span class="c1"># Using itag</span>
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">Q</span><span class="p">,</span> <span class="n">R</span> <span class="o">=</span> <span class="n">qr</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="s2">&quot;physical&quot;</span><span class="p">)</span>
+</span></code></pre></div>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h4 id="nicole.decomp.eig" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <span class="doc doc-object-name doc-function-name">eig</span>
+
+
+<a href="#nicole.decomp.eig" class="headerlink" title="Permanent link">&para;</a></h4>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">eig</span><span class="p">(</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">T</span><span class="p">:</span> <span class="n">Tensor</span><span class="p">,</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">itag</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">order</span><span class="p">:</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">&quot;ascend&quot;</span><span class="p">,</span> <span class="s2">&quot;descend&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="s2">&quot;ascend&quot;</span><span class="p">,</span>
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">trunc</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Union</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">float</span><span class="p">]]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">is_hermitian</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Tuple</span><span class="p">[</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">MutableMapping</span><span class="p">[</span><span class="n">BlockKey</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">]]</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Perform eigenvalue decomposition of a square matrix tensor.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>T</code>
+            </td>
+            <td>
+                  <code><a class="autorefs autorefs-internal" title="            Tensor
+
+
+  
+      dataclass
+   (nicole.proto.tensor.Tensor)" href="../../core/tensor/#nicole.Tensor">Tensor</a></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Square matrix tensor to be decomposed. Must have exactly 2 indices
+with matching charge structure (opposite directions).</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>itag</code>
+            </td>
+            <td>
+                  <code><span title="typing.Optional">Optional</span>[<span title="str">str</span>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Index tag for the bond dimension. If None, uses default tag "_bond_eig".</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>order</code>
+            </td>
+            <td>
+                  <code><span title="typing.Literal">Literal</span>[&#39;ascend&#39;, &#39;descend&#39;]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Sorting order for eigenvalues. Either "ascend" for ascending order (smallest
+to largest) or "descend" for descending order (largest to smallest). Default
+is "ascend". For real eigenvalues, sorts by value (e.g., -5 &lt; -3 &lt; 1 &lt; 2).
+For complex eigenvalues, sorts by real part. Sorting is applied per block and
+affects both truncation modes.</p>
+              </div>
+            </td>
+            <td>
+                  <code>&#39;ascend&#39;</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>trunc</code>
+            </td>
+            <td>
+                  <code><span title="typing.Optional">Optional</span>[<span title="typing.Dict">Dict</span>[<span title="str">str</span>, <span title="typing.Union">Union</span>[<span title="int">int</span>, <span title="float">float</span>]]]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Truncation specification as a dict. If None, no truncation. Supported keys:
+<ul>
+<li>"nkeep": Keep at most n eigenvalues globally. With order="descend", keeps the n largest (most positive) eigenvalues. With order="ascend", keeps the n smallest (most negative) eigenvalues.</li>
+<li>"thresh": Keep eigenvalues relative to threshold t per block. With order="descend", keeps eigenvalues &gt;= t. With order="ascend", keeps eigenvalues &lt;= t.</li>
+</ul>
+Both can be specified together: thresh is applied first, then nkeep.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>is_hermitian</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If True, asserts that T is Hermitian and uses <code>torch.linalg.eigh</code> for every
+block, guaranteeing real eigenvalues and orthonormal eigenvectors even in the
+presence of degeneracies. Works for both real symmetric and complex Hermitian
+blocks. Default is False.</p>
+              </div>
+            </td>
+            <td>
+                  <code>False</code>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+    <p><span class="doc-section-title">Returns:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="tuple">tuple</span>[<a class="autorefs autorefs-internal" title="            Tensor
+
+
+  
+      dataclass
+   (nicole.proto.tensor.Tensor)" href="../../core/tensor/#nicole.Tensor">Tensor</a>, <span title="typing.MutableMapping">MutableMapping</span>[<span title="nicole.proto.blocks.BlockKey">BlockKey</span>, <span title="torch.Tensor">Tensor</span>]]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Pair <code>(U, D)</code> where:
+<ul>
+<li>U has indices (row_index, bond_index) containing eigenvectors as columns</li>
+<li>D is a Dict mapping block keys to 1D arrays of eigenvalues</li>
+</ul></p>
+<p>The decomposition satisfies: T @ U = U @ diag(D) for each block</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="ValueError">ValueError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If T is not a square matrix, or if indices are not compatible,
+or if trunc format is invalid or contains unsupported modes.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<details class="note" open>
+  <summary>Notes</summary>
+  <p>The eigenvalues are returned as 1D arrays for memory efficiency.
+Eigenvalues can be complex even for real matrices.</p>
+<p>Sorting behavior:
+<ul>
+<li>For real eigenvalues: sorts by actual value (e.g., -5 &lt; -3 &lt; 1 &lt; 2)</li>
+<li>For complex eigenvalues: sorts by real part</li>
+<li>Use order="ascend" to get smallest/most negative eigenvalues first (e.g., ground states)</li>
+<li>Use order="descend" to get largest/most positive eigenvalues first</li>
+</ul></p>
+<p>For "nkeep" mode, truncation respects the order parameter: with order="descend",
+keeps the n largest eigenvalues; with order="ascend", keeps the n smallest.
+For "thresh" mode, truncation is also order-aware: with order="descend", keeps
+eigenvalues &gt;= threshold (most positive); with order="ascend", keeps eigenvalues
+&lt;= threshold (most negative). Threshold filtering is applied per block.</p>
+<p>When both modes are specified, "thresh" is applied first (per-block filtering),
+then "nkeep" is applied globally to the remaining eigenvalues.</p>
+<p>The eigenvectors are stored in columns of U, normalized such that U is unitary
+(or as close as the eigendecomposition provides).</p>
+</details>
+
+<p><span class="doc-section-title">Examples:</span></p>
+    <div class="language-pycon highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="gp">&gt;&gt;&gt; </span><span class="c1"># No truncation, ascending order (default - smallest eigenvalues first)</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">U</span><span class="p">,</span> <span class="n">D_blocks</span> <span class="o">=</span> <span class="n">eig</span><span class="p">(</span><span class="n">T</span><span class="p">)</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="gp">&gt;&gt;&gt; </span>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="gp">&gt;&gt;&gt; </span><span class="c1"># Descending order (largest eigenvalues first)</span>
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">U</span><span class="p">,</span> <span class="n">D_blocks</span> <span class="o">=</span> <span class="n">eig</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">order</span><span class="o">=</span><span class="s2">&quot;descend&quot;</span><span class="p">)</span>
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="gp">&gt;&gt;&gt; </span>
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="gp">&gt;&gt;&gt; </span><span class="c1"># Keep 5 smallest (most negative) eigenvalues - useful for ground states</span>
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">U</span><span class="p">,</span> <span class="n">D_blocks</span> <span class="o">=</span> <span class="n">eig</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">order</span><span class="o">=</span><span class="s2">&quot;ascend&quot;</span><span class="p">,</span> <span class="n">trunc</span><span class="o">=</span><span class="p">{</span><span class="s2">&quot;nkeep&quot;</span><span class="p">:</span> <span class="mi">5</span><span class="p">})</span>
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="gp">&gt;&gt;&gt; </span>
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="gp">&gt;&gt;&gt; </span><span class="c1"># Keep 5 largest (most positive) eigenvalues</span>
+</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">U</span><span class="p">,</span> <span class="n">D_blocks</span> <span class="o">=</span> <span class="n">eig</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">order</span><span class="o">=</span><span class="s2">&quot;descend&quot;</span><span class="p">,</span> <span class="n">trunc</span><span class="o">=</span><span class="p">{</span><span class="s2">&quot;nkeep&quot;</span><span class="p">:</span> <span class="mi">5</span><span class="p">})</span>
+</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="gp">&gt;&gt;&gt; </span>
+</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="gp">&gt;&gt;&gt; </span><span class="c1"># Keep eigenvalues &gt;= 0.1 (positive eigenvalues above threshold)</span>
+</span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">U</span><span class="p">,</span> <span class="n">D_blocks</span> <span class="o">=</span> <span class="n">eig</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">order</span><span class="o">=</span><span class="s2">&quot;descend&quot;</span><span class="p">,</span> <span class="n">trunc</span><span class="o">=</span><span class="p">{</span><span class="s2">&quot;thresh&quot;</span><span class="p">:</span> <span class="mf">0.1</span><span class="p">})</span>
+</span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="gp">&gt;&gt;&gt; </span>
+</span><span id="__span-0-16"><a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="gp">&gt;&gt;&gt; </span><span class="c1"># Keep eigenvalues &lt;= -0.5 (negative eigenvalues below threshold)</span>
+</span><span id="__span-0-17"><a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">U</span><span class="p">,</span> <span class="n">D_blocks</span> <span class="o">=</span> <span class="n">eig</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">order</span><span class="o">=</span><span class="s2">&quot;ascend&quot;</span><span class="p">,</span> <span class="n">trunc</span><span class="o">=</span><span class="p">{</span><span class="s2">&quot;thresh&quot;</span><span class="p">:</span> <span class="o">-</span><span class="mf">0.5</span><span class="p">})</span>
+</span><span id="__span-0-18"><a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a><span class="gp">&gt;&gt;&gt; </span>
+</span><span id="__span-0-19"><a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a><span class="gp">&gt;&gt;&gt; </span><span class="c1"># Apply both: keep eigenvalues &gt;= 0.1, then keep top 5</span>
+</span><span id="__span-0-20"><a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">U</span><span class="p">,</span> <span class="n">D_blocks</span> <span class="o">=</span> <span class="n">eig</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">order</span><span class="o">=</span><span class="s2">&quot;descend&quot;</span><span class="p">,</span> <span class="n">trunc</span><span class="o">=</span><span class="p">{</span><span class="s2">&quot;thresh&quot;</span><span class="p">:</span> <span class="mf">0.1</span><span class="p">,</span> <span class="s2">&quot;nkeep&quot;</span><span class="p">:</span> <span class="mi">5</span><span class="p">})</span>
+</span></code></pre></div>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h4 id="nicole.decomp.decomp" class="doc doc-heading">
 <code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <span class="doc doc-object-name doc-function-name">decomp</span>
 
 
-<a href="#nicole.decomp.decomp" class="headerlink" title="Permanent link">&para;</a></h2>
+<a href="#nicole.decomp.decomp" class="headerlink" title="Permanent link">&para;</a></h4>
 <div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">decomp</span><span class="p">(</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">T</span><span class="p">:</span> <span class="n">Tensor</span><span class="p">,</span>
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">axes</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">str</span><span class="p">,</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">Union</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">str</span><span class="p">]]],</span>
@@ -3753,7 +4611,7 @@
 </span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Union</span><span class="p">[</span><span class="n">Tuple</span><span class="p">[</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">Tensor</span><span class="p">],</span> <span class="n">Tuple</span><span class="p">[</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">Tensor</span><span class="p">,</span> <span class="n">Tensor</span><span class="p">]]</span>
 </span></code></pre></div>
 
-    <div class="doc doc-contents first">
+    <div class="doc doc-contents ">
 
         <p>Perform tensor decomposition with flexible output modes.</p>
 
@@ -3779,7 +4637,7 @@
 
   
       dataclass
-   (nicole.tensor.Tensor)" href="../../core/tensor/#nicole.Tensor">Tensor</a></code>
+   (nicole.proto.tensor.Tensor)" href="../../core/tensor/#nicole.Tensor">Tensor</a></code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -3921,27 +4779,27 @@ Mode "RSVD" takes its tuning from this dict as well, through the keys
 
   
       dataclass
-   (nicole.tensor.Tensor)" href="../../core/tensor/#nicole.Tensor">Tensor</a>, <a class="autorefs autorefs-internal" title="            Tensor
+   (nicole.proto.tensor.Tensor)" href="../../core/tensor/#nicole.Tensor">Tensor</a>, <a class="autorefs autorefs-internal" title="            Tensor
 
 
   
       dataclass
-   (nicole.tensor.Tensor)" href="../../core/tensor/#nicole.Tensor">Tensor</a>] or <span title="tuple">tuple</span>[<a class="autorefs autorefs-internal" title="            Tensor
+   (nicole.proto.tensor.Tensor)" href="../../core/tensor/#nicole.Tensor">Tensor</a>] or <span title="tuple">tuple</span>[<a class="autorefs autorefs-internal" title="            Tensor
 
 
   
       dataclass
-   (nicole.tensor.Tensor)" href="../../core/tensor/#nicole.Tensor">Tensor</a>, <a class="autorefs autorefs-internal" title="            Tensor
+   (nicole.proto.tensor.Tensor)" href="../../core/tensor/#nicole.Tensor">Tensor</a>, <a class="autorefs autorefs-internal" title="            Tensor
 
 
   
       dataclass
-   (nicole.tensor.Tensor)" href="../../core/tensor/#nicole.Tensor">Tensor</a>, <a class="autorefs autorefs-internal" title="            Tensor
+   (nicole.proto.tensor.Tensor)" href="../../core/tensor/#nicole.Tensor">Tensor</a>, <a class="autorefs autorefs-internal" title="            Tensor
 
 
   
       dataclass
-   (nicole.tensor.Tensor)" href="../../core/tensor/#nicole.Tensor">Tensor</a>]</code>
+   (nicole.proto.tensor.Tensor)" href="../../core/tensor/#nicole.Tensor">Tensor</a>]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -4018,6 +4876,14 @@ or if mode="RSVD" is used without <code>trunc["nkeep"]</code></p>
   decomposed, and then the U tensor is unmerged back to the original axes</li>
 </ul>
 </details>
+
+    </div>
+
+</div>
+
+
+
+  </div>
 
     </div>
 
@@ -4111,7 +4977,7 @@ or if mode="RSVD" is used without <code>trunc["nkeep"]</code></p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="November 17, 2026 06:33:49 UTC"><span class="timeago" datetime="2026-11-17T06:33:49+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="November 17, 2026 06:33:49 UTC">2026-11-17</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="December 10, 2026 07:30:19 UTC"><span class="timeago" datetime="2026-12-10T07:30:19+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 10, 2026 07:30:19 UTC">2026-12-10</span>
   </span>
 
     

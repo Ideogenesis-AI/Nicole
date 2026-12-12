@@ -876,6 +876,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#engines" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Engines
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Engines">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#prototype-first" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Prototype First
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#testing" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -883,6 +911,34 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Testing">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#where-to-place-a-test" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where to Place a Test
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#test-coverage" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Test Coverage
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -3658,6 +3714,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#engines" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Engines
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Engines">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#prototype-first" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Prototype First
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#testing" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3665,6 +3749,34 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Testing">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#where-to-place-a-test" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where to Place a Test
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#test-coverage" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Test Coverage
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -3780,12 +3892,13 @@
 <p>When contributing to Nicole, please follow these guidelines:</p>
 <ul>
 <li><strong>Testing</strong>: Ensure all contributions include appropriate tests</li>
-<li><strong>Code style</strong>: Follow the existing code style (enforced by <code>ruff</code>)</li>
+<li><strong>Code style</strong>: Follow the existing code style (enforced by <code>ruff</code> for Python, <code>rustfmt</code> and <code>clippy</code> for Rust)</li>
+<li><strong>Prototype first</strong>: Land new behavior in the Python prototype before porting it to the Rust engine</li>
 <li><strong>Type hints</strong>: Add type hints for new functions and classes</li>
 <li><strong>Documentation</strong>: Update documentation for user-facing changes</li>
 </ul>
 <h2 id="development-setup">Development Setup<a class="headerlink" href="#development-setup" title="Permanent link">&para;</a></h2>
-<p>To set up a development environment:</p>
+<p>Nicole is a mixed Python and Rust project. Besides Python you need a <a href="https://rustup.rs">Rust toolchain</a> (1.85 or newer), since the editable install compiles the Rust engine:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="c1"># Clone the repository</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/Ideogenesis-AI/Nicole.git
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="nb">cd</span><span class="w"> </span>Nicole
@@ -3802,24 +3915,127 @@
 </span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="c1"># Build documentation</span>
 </span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>mkdocs<span class="w"> </span>serve
 </span></code></pre></div>
-<h2 id="testing">Testing<a class="headerlink" href="#testing" title="Permanent link">&para;</a></h2>
-<p>Nicole uses <code>pytest</code> for testing. The test suite is comprehensive with 1400+ tests covering all functionality:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="c1"># Run all tests</span>
-</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>pytest
-</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
-</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="c1"># Run specific test file</span>
-</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>pytest<span class="w"> </span>tests/test_contract.py
-</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>
-</span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="c1"># Run with coverage</span>
-</span><span id="__span-1-8"><a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>pytest<span class="w"> </span>--cov<span class="o">=</span>nicole<span class="w"> </span>--cov-report<span class="o">=</span>html
+<p>The engine links the libtorch inside the installed <code>torch</code> package and is compiled against exactly one release of it, currently 2.15.0. Keep that release in your development environment. With any other, Nicole still works, on the Python prototype, and the engine counts as unavailable.</p>
+<p>Edits to Python files take effect immediately. After editing Rust, rebuild the extension, and run Cargo from the same environment so that it finds the same <code>torch</code>. Maturin is told where libtorch lives by <code>pyproject.toml</code>; Cargo run on its own needs <code>LIBTORCH_USE_PYTORCH=1</code> in the environment, without which torch-sys stops and asks for a libtorch install:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nb">export</span><span class="w"> </span><span class="nv">LIBTORCH_USE_PYTORCH</span><span class="o">=</span><span class="m">1</span><span class="w">         </span><span class="c1"># let Cargo link the libtorch of torch</span>
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>maturin<span class="w"> </span>develop<span class="w"> </span>--release<span class="w">             </span><span class="c1"># rebuild nicole._engine</span>
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>cargo<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--features<span class="w"> </span>test-utils<span class="w">      </span><span class="c1"># Rust unit and integration tests</span>
 </span></code></pre></div>
+<p>To avoid exporting the variable in every shell, set it in a local Cargo configuration at <code>.cargo/config.toml</code>, which Cargo reads for every command run inside the repository. The <code>.cargo/</code> directory is ignored by git, so the file stays on your machine:</p>
+<div class="language-toml highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="k">[env]</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">LIBTORCH_USE_PYTORCH</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;1&quot;</span>
+</span></code></pre></div>
+<h2 id="engines">Engines<a class="headerlink" href="#engines" title="Permanent link">&para;</a></h2>
+<p>Nicole carries two implementations of one public API, and <code>import nicole</code> binds the public names to one of them, chosen once at import time:</p>
+<ul>
+<li>The <strong>prototype</strong> is pure Python, in <code>src/nicole/proto/</code>. It is the specification: its behavior defines what Nicole does.</li>
+<li>The <strong>engine</strong> is written in Rust, in <code>engine/</code>, and compiled into the extension module <code>nicole._engine</code>. On every valid input it reproduces the prototype: the same blocks, equal bit for bit, and in the same order except where an operation, such as addition, collects them in another one. The same crate is an ordinary Rust library, <code>nicole</code>, that Rust-based algorithms can depend on directly, so its public Rust API is held to the standard of a public interface.</li>
+</ul>
+<p>Set the <code>NICOLE_ENGINE</code> environment variable to <code>python</code> or <code>rust</code> to choose explicitly, and call <code>nicole.get_engine()</code> to see which one is active. The engine is the default. An explicit request for an engine that cannot be loaded is an error; without a request, Nicole warns and falls back to the prototype. A public name the prototype has gained but the engine has not ported yet is missing on the engine, and looking it up raises an <code>AttributeError</code> that says so.</p>
+<h3 id="prototype-first">Prototype First<a class="headerlink" href="#prototype-first" title="Permanent link">&para;</a></h3>
+<p>A change to behavior always lands in the prototype first:</p>
+<ol>
+<li>Implement it in <code>src/nicole/proto/</code>, with tests in <code>tests/proto/</code>. This settles what the feature does.</li>
+<li>Port it to <code>engine/</code>, with inline unit tests and, for mathematical properties, tests in <code>tests/engine/</code>.</li>
+<li>Add cases to <code>tests/align/</code> that run the feature on both implementations and require identical output.</li>
+</ol>
+<p>If the two disagree on a valid input, the prototype is right by definition. When the prototype itself looks wrong, fix it there, with a test, and let the engine follow; never make the engine deviate on its own.</p>
+<p>Agreement is required within the domain of an operation, not outside it. The engine reads its arguments by their types, as Rust does, and may refuse an input the prototype accepts by accident or fails on in passing, such as a charge of the wrong form or a key of the wrong length. Such a refusal raises the exception the engine finds fitting, with its own message, and is tested in <code>tests/engine/bindings/</code> or inline. The engine never carries code whose only purpose is to reproduce how the prototype fails.</p>
+<h2 id="testing">Testing<a class="headerlink" href="#testing" title="Permanent link">&para;</a></h2>
+<p>Nicole uses <code>pytest</code> for the Python suites and Cargo for the Rust ones:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="c1"># Run all Python suites on the default engine</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>pytest
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="c1"># Run specific test file</span>
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>pytest<span class="w"> </span>tests/proto/operations/test_contract.py
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>
+</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="c1"># Run the session on a specific engine</span>
+</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>pytest<span class="w"> </span>--engine<span class="w"> </span>rust
+</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>
+</span><span id="__span-3-10"><a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="c1"># Run the Rust unit and integration tests, with LIBTORCH_USE_PYTORCH=1 set</span>
+</span><span id="__span-3-11"><a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>cargo<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--features<span class="w"> </span>test-utils
+</span></code></pre></div>
+<h3 id="where-to-place-a-test">Where to Place a Test<a class="headerlink" href="#where-to-place-a-test" title="Permanent link">&para;</a></h3>
+<p>Where a test lives is determined by what it asserts, not by what it happens to call.</p>
+<table>
+<thead>
+<tr>
+<th>Location</th>
+<th>Holds</th>
+<th>Runs with</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tests/proto/</code></td>
+<td>The behavior of the public API, written against the prototype</td>
+<td><code>pytest</code></td>
+</tr>
+<tr>
+<td>Inline <code>#[cfg(test)]</code> modules in <code>engine/</code></td>
+<td>Unit tests of one Rust function, every error branch, and anything touching a private item</td>
+<td><code>cargo test</code></td>
+</tr>
+<tr>
+<td><code>tests/engine/**/*.rs</code></td>
+<td>Mathematical properties of the engine, through its public Rust API only</td>
+<td><code>cargo test</code></td>
+</tr>
+<tr>
+<td><code>tests/engine/bindings/</code></td>
+<td>The PyO3 layer alone: exported names, argument conversion, exception mapping</td>
+<td><code>pytest</code></td>
+</tr>
+<tr>
+<td><code>tests/align/</code></td>
+<td>The same computation on both implementations, required to agree bit for bit</td>
+<td><code>pytest</code></td>
+</tr>
+<tr>
+<td><code>tests/dispatch/</code></td>
+<td>Engine selection and the namespace republished under <code>nicole</code></td>
+<td><code>pytest</code></td>
+</tr>
+</tbody>
+</table>
+<p>A few rules follow from this table:</p>
+<ul>
+<li>A test in <code>tests/proto/</code> uses the public API, imported from <code>nicole</code>. One that has to reach into prototype internals imports them from <code>nicole.proto</code> and carries the <code>proto_only</code> marker.</li>
+<li><code>pytest --engine rust</code> replays the unmarked tests of <code>tests/proto/</code> on the engine, for the directories and modules listed in <code>ENGINE_REPLAY_PATHS</code> in <code>tests/conftest.py</code>. A port is finished when its tests are on that list and pass.</li>
+<li>Alignment is exact. <code>tests/align/</code> compares blocks with <code>assert_bitwise_equal</code>, never with a tolerance, because both implementations run the same libtorch kernels in the same order. Block order is compared too, except for the operations that may collect blocks in another order; their tests compare the keys as a set and the norm to within rounding.</li>
+<li>Alignment draws valid inputs. A refusal belongs in <code>tests/align/</code> only where both implementations refuse an input for the same reason, which <code>assert_refused_alike</code> checks without comparing messages.</li>
+<li>Alignment stays fast. Strategies keep shapes and spins small, and a test that builds bridges through yuzuha draws a few dozen examples, so the suite runs in seconds.</li>
+<li>The Rust integration tests mirror the source tree: those of <code>engine/foundation/tensor.rs</code> live in <code>tests/engine/foundation/test_tensor.rs</code>. A new file is registered in the <code>mod.rs</code> of its directory, or in <code>tests/engine/main.rs</code> at the top level, the single entry point Cargo compiles.</li>
+<li>No existing test is weakened or skipped to make the engine pass.</li>
+</ul>
+<h3 id="test-coverage">Test Coverage<a class="headerlink" href="#test-coverage" title="Permanent link">&para;</a></h3>
+<p>The project holds production line coverage above 95% for the engine, the bindings, the dispatcher, and the prototype independently. Production coverage excludes the lines inside inline <code>#[cfg(test)]</code> modules, so a file cannot raise its score by testing its own test code. One script measures all four and fails if any falls below the gate:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="c1"># One-off tooling setup</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>cargo<span class="w"> </span>install<span class="w"> </span>cargo-llvm-cov
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>rustup<span class="w"> </span>component<span class="w"> </span>add<span class="w"> </span>llvm-tools-preview
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>
+</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>python<span class="w"> </span>scripts/coverage.py<span class="w">                </span><span class="c1"># everything</span>
+</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>python<span class="w"> </span>scripts/coverage.py<span class="w"> </span>--rust-only<span class="w">    </span><span class="c1"># the engine alone</span>
+</span></code></pre></div>
+<p>The script builds the extension with coverage instrumentation, runs pytest once per engine, and restores a clean release build before it exits. When adding code, look at the uncovered lines it lists instead of the percentage.</p>
 <h2 id="code-style">Code Style<a class="headerlink" href="#code-style" title="Permanent link">&para;</a></h2>
-<p>Nicole follows modern Python best practices:</p>
+<p>Python follows modern best practices:</p>
 <ul>
 <li>Use <code>ruff</code> for linting and formatting</li>
 <li>Follow PEP 8 conventions</li>
 <li>Use type hints throughout</li>
 <li>Write clear docstrings in NumPy style</li>
+</ul>
+<p>Rust is held to the following, all of which must pass without warnings:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>cargo<span class="w"> </span>fmt<span class="w"> </span>--check
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>cargo<span class="w"> </span>clippy<span class="w"> </span>--all-targets<span class="w"> </span>--features<span class="w"> </span>python,test-utils<span class="w"> </span>--<span class="w"> </span>-D<span class="w"> </span>warnings
+</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="nv">RUSTDOCFLAGS</span><span class="o">=</span><span class="s2">&quot;-D warnings&quot;</span><span class="w"> </span>cargo<span class="w"> </span>doc<span class="w"> </span>--no-deps
+</span></code></pre></div>
+<ul>
+<li>Every public item is documented, with <code># Errors</code> and <code># Panics</code> sections where they apply; undocumented items do not compile.</li>
+<li><code>unsafe</code> code is denied. Where the PyO3 layer cannot avoid it, the exception is allowed locally with a <code>// SAFETY:</code> comment.</li>
+<li>Library code never calls <code>unwrap</code>, <code>expect</code>, or <code>panic!</code>. Failures are returned as <code>nicole::Error</code>, which carries the exception type and the message, those of the prototype wherever it refuses the input for the same reason. A tch call that can fail goes through its <code>f_</code> form; note that even these panic when libtorch rejects a <code>Scalar</code> argument, so the engine checks such arguments before the call.</li>
+<li>Types, functions, and modules carry the prototype's names, so the two implementations read side by side.</li>
 </ul>
 <h2 id="submitting-changes">Submitting Changes<a class="headerlink" href="#submitting-changes" title="Permanent link">&para;</a></h2>
 <ol>
@@ -3873,7 +4089,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="March 30, 2026 14:22:49 UTC"><span class="timeago" datetime="2026-03-30T14:22:49+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="March 30, 2026 14:22:49 UTC">2026-03-30</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="December 11, 2026 14:36:48 UTC"><span class="timeago" datetime="2026-12-11T14:36:48+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 11, 2026 14:36:48 UTC">2026-12-11</span>
   </span>
 
     
@@ -3901,9 +4117,9 @@
     
     <nav>
       
-        <a href="https://github.com/Phy-David-Zhang" class="md-author" title="@Phy-David-Zhang">
+        <a href="https://github.com/changkai-zhang" class="md-author" title="@changkai-zhang">
           
-          <img src="https://avatars.githubusercontent.com/u/20659726?v=4&size=72" alt="Phy-David-Zhang">
+          <img src="https://avatars.githubusercontent.com/u/20659726?v=4&size=72" alt="changkai-zhang">
         </a>
       
       

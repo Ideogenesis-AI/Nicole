@@ -3706,7 +3706,7 @@ then applied to remove any resulting linear dependence among components.</p>
 
   
       dataclass
-   (nicole.tensor.Tensor)" href="../../core/tensor/#nicole.Tensor">Tensor</a></code>
+   (nicole.proto.tensor.Tensor)" href="../../core/tensor/#nicole.Tensor">Tensor</a></code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -3727,7 +3727,7 @@ then applied to remove any resulting linear dependence among components.</p>
 
   
       dataclass
-   (nicole.tensor.Tensor)" href="../../core/tensor/#nicole.Tensor">Tensor</a></code>
+   (nicole.proto.tensor.Tensor)" href="../../core/tensor/#nicole.Tensor">Tensor</a></code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -3755,9 +3755,9 @@ then applied to remove any resulting linear dependence among components.</p>
 <li>Single string: itag name (e.g., 'i')</li>
 <li>Sequence of strings: itag names (e.g., ['i', 'k'])</li>
 </ul>
-Axes not specified must have matching dimensions for any charge sectors
-shared by both A and B; sectors exclusive to one tensor are included in
-the output via union.</p>
+A sequence must name at least one axis. Axes not specified must have
+matching dimensions for any charge sectors shared by both A and B;
+sectors exclusive to one tensor are included in the output via union.</p>
               </div>
             </td>
             <td>
@@ -3784,7 +3784,7 @@ the output via union.</p>
 
   
       dataclass
-   (nicole.tensor.Tensor)" href="../../core/tensor/#nicole.Tensor">Tensor</a></code>
+   (nicole.proto.tensor.Tensor)" href="../../core/tensor/#nicole.Tensor">Tensor</a></code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -3811,8 +3811,8 @@ the output via union.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>If tensors have incompatible structure or if shared sectors on non-merged
-axes have mismatched dimensions</p>
+                <p>If <code>axes</code> is an empty sequence, if tensors have incompatible structure,
+or if shared sectors on non-merged axes have mismatched dimensions</p>
               </div>
             </td>
           </tr>
