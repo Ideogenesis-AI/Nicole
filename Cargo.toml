@@ -55,6 +55,14 @@ python = ["dep:pyo3", "dep:pyo3-tch", "tch/python-extension"]
 # Reserved for test helpers compiled into the library for the integration
 # suite. Nothing needs it yet; the test commands pass it so they never change.
 test-utils = []
+# Documents the crate without linking libtorch. docs.rs builds with this
+# feature, because its builders have no libtorch install. The build records
+# the release this crate is written against.
+doc-only = ["tch/doc-only", "torch-sys/doc-only"]
+
+# Selects the feature above for the documentation build on docs.rs.
+[package.metadata.docs.rs]
+features = ["doc-only"]
 
 [[test]]
 name = "engine"

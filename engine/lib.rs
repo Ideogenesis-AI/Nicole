@@ -114,7 +114,8 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Version of libtorch this build links against, without a local segment.
 ///
 /// A build against `2.15.0+cu129` reports `2.15.0`. The dispatcher activates
-/// the engine only when the installed `torch` reports the same version.
+/// the engine only when the installed `torch` reports the same version. The
+/// documentation build reports the release this crate is written against.
 pub const TORCH_VERSION: &str = env!("NICOLE_TORCH_VERSION");
 
 #[cfg(test)]

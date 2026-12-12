@@ -21,7 +21,9 @@
 //!
 //! 1. It records the version of that libtorch in the `NICOLE_TORCH_VERSION`
 //!    compile-time variable. The dispatcher compares it with the installed
-//!    `torch` before it activates the engine.
+//!    `torch` before it activates the engine. The `doc-only` feature records
+//!    the release this crate is written against, which is how docs.rs builds
+//!    the crate.
 //! 2. It tells the loader where libtorch lives, which differs between the
 //!    Python extension and the test binaries.
 //!
@@ -42,27 +44,48 @@ const VERSION_OVERRIDE: &str = "NICOLE_TORCH_VERSION";
 /// Metadata key under which torch-sys publishes the libtorch library directory.
 const LIBTORCH_LIB: &str = "DEP_TCH_LIBTORCH_LIB";
 
+/// libtorch release this crate is written against.
+///
+/// The `doc-only` feature records this release. A normal build reads the
+/// version from the libtorch it links.
+const DOC_ONLY_TORCH_VERSION: &str = "2.15.0";
+
 fn main() {
     println!("cargo:rerun-if-changed=engine/build.rs");
     println!("cargo:rerun-if-env-changed={VERSION_OVERRIDE}");
 
-    let libtorch_lib = env::var_os(LIBTORCH_LIB).map(PathBuf::from);
+    // Set for the `doc-only` feature. Cargo renames the hyphen to an underscore.
+    let doc_only = env::var_os("CARGO_FEATURE_DOC_ONLY").is_some();
+    // torch-sys publishes no library directory for a documentation build.
+    let libtorch_lib = if doc_only {
+        None
+    } else {
+        env::var_os(LIBTORCH_LIB).map(PathBuf::from)
+    };
 
-    let version = env::var(VERSION_OVERRIDE)
-        .ok()
-        .or_else(|| libtorch_lib.as_deref().and_then(detect_version))
-        .unwrap_or_else(|| {
-            panic!(
-                "cannot determine the version of libtorch at {libtorch_lib:?}; \
-                 set {VERSION_OVERRIDE} to the version of torch being linked"
-            )
-        });
+    let version = if let Ok(version) = env::var(VERSION_OVERRIDE) {
+        version
+    } else if doc_only {
+        DOC_ONLY_TORCH_VERSION.to_owned()
+    } else {
+        libtorch_lib
+            .as_deref()
+            .and_then(detect_version)
+            .unwrap_or_else(|| {
+                panic!(
+                    "cannot determine the version of libtorch at {libtorch_lib:?}; \
+                     set {VERSION_OVERRIDE} to the version of torch being linked"
+                )
+            })
+    };
     println!(
         "cargo:rustc-env={VERSION_OVERRIDE}={}",
         public_version(&version)
     );
 
-    emit_rpath(libtorch_lib.as_deref());
+    if !doc_only {
+        emit_rpath(libtorch_lib.as_deref());
+    }
 }
 
 /// Read the libtorch version from the files that accompany the library.
