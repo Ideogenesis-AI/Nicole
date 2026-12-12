@@ -186,7 +186,13 @@ def _apply_output_permutation(
     if not output_sub:
         return tensor
 
-    order = [current_sub.index(c) for c in output_sub]
+    # The message is ours. list.index raises for a missing letter, and
+    # Python 3.14 changed that text. The engine raises this sentence.
+    order = []
+    for letter in output_sub:
+        if letter not in current_sub:
+            raise ValueError(f"'{letter}' is not in list")
+        order.append(current_sub.index(letter))
     if order == list(range(len(current_sub))):
         return tensor
     return tensor.permute(order)
