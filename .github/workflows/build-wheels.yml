@@ -141,10 +141,13 @@ jobs:
       - name: Keep torch-sys declarations out of MSVC module syntax
         shell: pwsh
         run: |
-          cargo fetch --locked
-          $home = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE '.cargo' }
-          $files = @(Get-ChildItem -Path (Join-Path $home 'registry\src') -Recurse -File |
-            Where-Object { $_.FullName -match 'torch-sys-0\.27\.0\\libtch\\torch_api\.(h|cpp)$' })
+          $ErrorActionPreference = 'Stop'
+          # Cargo.lock is not in the repository, so --locked refuses to resolve.
+          cargo fetch
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE '.cargo' }
+          $files = @(Get-ChildItem -Path (Join-Path $cargoHome 'registry\src') -Recurse -File |
+            Where-Object { $_.FullName -match 'torch-sys-0\.27\.\d+\\libtch\\torch_api\.(h|cpp)$' })
           if ($files.Count -ne 2) { throw "expected torch_api.h and torch_api.cpp, found $($files.Count)" }
           $utf8 = New-Object System.Text.UTF8Encoding $false
           foreach ($file in $files) {
