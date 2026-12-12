@@ -133,13 +133,30 @@ jobs:
       - name: Install build dependencies
         run: python -m pip install "maturin>=1.0,<2.0" "torch==$env:TORCH_VERSION"
 
-      # torch-sys compiles its C API as C++20. A line that begins with `module`
-      # is a module declaration on MSVC, and torch_api.h uses that word as a
-      # type name. Renaming the token for this compilation keeps those
-      # declarations valid. The libtorch headers do not use the identifier.
+      # MSVC, compiling as C++20, reads a line that begins with `module` as a
+      # module declaration. torch-sys uses that word as a type name, and the
+      # standard library rejects a macro of that name, so each such line gains
+      # an empty declaration in front of it. The edit is in the fetched
+      # sources, which the build then compiles.
+      - name: Keep torch-sys declarations out of MSVC module syntax
+        shell: pwsh
+        run: |
+          cargo fetch --locked
+          $home = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE '.cargo' }
+          $files = @(Get-ChildItem -Path (Join-Path $home 'registry\src') -Recurse -File |
+            Where-Object { $_.FullName -match 'torch-sys-0\.27\.0\\libtch\\torch_api\.(h|cpp)$' })
+          if ($files.Count -ne 2) { throw "expected torch_api.h and torch_api.cpp, found $($files.Count)" }
+          $utf8 = New-Object System.Text.UTF8Encoding $false
+          foreach ($file in $files) {
+            $text = [IO.File]::ReadAllText($file.FullName)
+            $count = ([regex]::Matches($text, '(?m)^module ')).Count
+            if ($count -lt 1) { throw "no leading module declarations in $($file.Name)" }
+            $patched = [regex]::Replace($text, '(?m)^module ', ';module ')
+            [IO.File]::WriteAllText($file.FullName, $patched, $utf8)
+            Write-Host "patched $($file.Name): $count declarations"
+          }
+
       - name: Build wheel
-        env:
-          CXXFLAGS: /Dmodule=tch_module
         run: maturin build --release --out dist --interpreter python
 
       - uses: actions/upload-artifact@v7
