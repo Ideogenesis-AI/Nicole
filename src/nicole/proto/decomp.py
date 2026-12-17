@@ -1006,10 +1006,12 @@ def _row_positions(T: Tensor, axes: Union[int, str, Sequence[Union[int, str]]]) 
                 f"multiple positions {matching_axes}. Please use integer axis instead."
             )
         rows = matching_axes
-    else:
+    elif isinstance(axes, int):
         if axes < 0 or axes >= len(T.indices):
             raise ValueError(f"Axis index {axes} out of range [0, {len(T.indices)})")
         rows = [axes]
+    else:
+        raise TypeError(f"Axis must be int or str, got {type(axes)}")
     if len(rows) == len(T.indices):
         raise ValueError(
             "Cannot decompose over every axis of a tensor: at least one axis must "
@@ -1270,6 +1272,8 @@ def decomp(
         if flow is not ">>", "<<", or "><",
         if the axes are invalid or cover every axis of `T`,
         or if mode="RSVD" is used without `trunc["nkeep"]`
+    TypeError
+        If an axis is neither an `int` nor a `str`.
     
     Examples
     --------
