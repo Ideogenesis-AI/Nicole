@@ -537,7 +537,7 @@ def test_svd_robust_reports_no_fallback_on_success():
     """A healthy matrix goes through the direct call and records nothing."""
     mat = torch.randn(8, 5, dtype=torch.float64)
 
-    U, s, Vh, fallbacks = _svd_robust(mat)
+    U, s, Vh, fallbacks = _svd_robust(mat, sector=(0,))
 
     assert fallbacks == []
     assert torch.allclose(U @ torch.diag(s) @ Vh, mat, atol=1e-12)

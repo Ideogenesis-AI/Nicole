@@ -109,10 +109,9 @@ def _check_trunc(trunc: Optional[Dict[str, Any]]) -> None:
         )
 
 
-def _describe_matrix(mat: torch.Tensor, sector: Optional[Any]) -> str:
+def _describe_matrix(mat: torch.Tensor, sector: Any) -> str:
     """Format a matrix's identity for a diagnostic log record."""
-    where = "weight matrix" if sector is None else f"sector {sector}"
-    return f"{where}, shape {tuple(mat.shape)}, dtype {mat.dtype}, device {mat.device}"
+    return f"sector {sector}, shape {tuple(mat.shape)}, dtype {mat.dtype}, device {mat.device}"
 
 
 def _rsvd_matrix(
@@ -163,7 +162,7 @@ def _rsvd_matrix(
 def _svd_robust(
     mat: torch.Tensor,
     *, # keyword-only arguments
-    sector: Optional[Any] = None,
+    sector: Any,
 ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, List[str]]:
     """SVD of a single matrix, retrying through a fallback ladder on non-convergence.
 
