@@ -24,9 +24,10 @@ of rows inside one sector of the fused index. `ReshapeMap` records that layout,
 and `merge_axes` and `split_axis` move blocks in and out of their row ranges by
 copying.
 
-The layout depends on the merged indices alone, so one `ReshapeMap` splits any
-tensor that carries the fused index, such as a factor of a decomposition of the
-merged tensor.
+The layout depends on the merged indices, and for a compact merge on the slots
+that the blocks of the tensor fill, so one `ReshapeMap` splits any tensor that
+carries the fused index, such as a factor of a decomposition of the merged
+tensor.
 
 Fusion order
 ------------
@@ -53,7 +54,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from itertools import pairwise, product
-from typing import Dict, List, NamedTuple, Optional, Sequence, Tuple, Union
+from typing import Collection, Dict, FrozenSet, List, NamedTuple, Optional, Sequence, Tuple, Union
 
 import torch
 
@@ -116,23 +117,27 @@ class ReshapeMap:
         The fused index.
     slots:
         All slots, ordered by fused charge and then by offset.
+    support:
+        Pairs of a combination of sectors and a fused charge that the layout is
+        restricted to, or `None` when it holds every pair the indices allow.
 
     Notes
     -----
-    The layout is a function of the merged indices and the direction of the
-    fused index. Flipping every merged index together with the fused index
-    leaves it unchanged, so merging a tensor and merging its conjugate give
-    fused indices that are flips of each other with the same row layout. For a
-    generic group, the isometry of a fused index pointing IN is the conjugate
-    of the one of the flipped indices fused OUT, so merging the conjugate gives
-    the conjugate of the merged tensor, and the two sides of a contraction can
-    be merged independently.
+    Without a support, the layout is a function of the merged indices and the
+    direction of the fused index. Flipping every merged index together with the
+    fused index leaves it unchanged, so merging a tensor and merging its
+    conjugate give fused indices that are flips of each other with the same row
+    layout. For a generic group, the isometry of a fused index pointing IN is
+    the conjugate of the one of the flipped indices fused OUT, so merging the
+    conjugate gives the conjugate of the merged tensor, and the two sides of a
+    contraction can be merged independently.
     """
 
     indices: Tuple[Index, ...]
     itags: Tuple[str, ...]
     fused: Index
     slots: Tuple[ReshapeSlot, ...]
+    support: Optional[FrozenSet[Tuple[Tuple[Charge, ...], Charge]]] = None
 
     @property
     def group(self):
@@ -145,6 +150,7 @@ class ReshapeMap:
         indices: Sequence[Index],
         itags: Sequence[str],
         direction: Direction = Direction.OUT,
+        support: Optional[Collection[Tuple[Tuple[Charge, ...], Charge]]] = None,
     ) -> ReshapeMap:
         """Lay out the fusion of `indices` into one index in `direction`.
 
@@ -156,6 +162,10 @@ class ReshapeMap:
             Tags of the merged indices, one per index.
         direction:
             Direction of the fused index.
+        support:
+            Pairs of a combination of sectors and a fused charge to lay out,
+            with every fusion path between them. Defaults to every pair the
+            indices allow.
 
         Returns
         -------
@@ -179,6 +189,7 @@ class ReshapeMap:
         group = indices[0].group
         if any(idx.group != group for idx in indices[1:]):
             raise ValueError("All merged indices must share the same symmetry group")
+        support = None if support is None else frozenset(support)
 
         # Direction-adjusted contributions, the convention of charge conservation:
         # an OUT charge counts as it is and an IN charge as its dual.
@@ -205,7 +216,8 @@ class ReshapeMap:
             for path in paths:
                 total = path[-1]
                 fused_charge = total if direction == Direction.OUT else group.dual(total)
-                unordered.append((charges, path[1:], dims, fused_charge))
+                if support is None or (charges, fused_charge) in support:
+                    unordered.append((charges, path[1:], dims, fused_charge))
 
         offsets: Dict[Charge, int] = {}
         components: Dict[Tuple[Tuple[Charge, ...], Charge], int] = {}
@@ -224,7 +236,9 @@ class ReshapeMap:
         fused = Index(direction=direction, group=group, sectors=fused_sectors)
         order = {q: i for i, q in enumerate(fused.charges())}
         slots.sort(key=lambda slot: (order[slot.fused_charge], slot.offset))
-        return cls(indices=indices, itags=itags, fused=fused, slots=tuple(slots))
+        return cls(
+            indices=indices, itags=itags, fused=fused, slots=tuple(slots), support=support
+        )
 
     def slots_of(self, charges: Tuple[Charge, ...]) -> Tuple[ReshapeSlot, ...]:
         """Return the slots of one combination of sectors, one per fusion path."""
@@ -394,7 +408,8 @@ class ReshapeMap:
         """
         if self._mirror is None:
             mirror = ReshapeMap.build(
-                tuple(idx.flip() for idx in self.indices), self.itags, Direction.OUT
+                tuple(idx.flip() for idx in self.indices), self.itags, Direction.OUT,
+                support=self.support,
             )
             object.__setattr__(self, "_mirror", mirror)
         dual = self.group.dual
@@ -430,6 +445,28 @@ class ReshapeMap:
 
 
 # --- Kernels ---
+
+
+def _filled_slots(
+    tensor: Tensor,
+    positions: Sequence[int],
+    rest: Sequence[int],
+    reshape_map: ReshapeMap,
+) -> FrozenSet[Tuple[Tuple[Charge, ...], Charge]]:
+    """Pairs of a combination of sectors and a fused charge that blocks of `tensor` fill.
+
+    A block fills a slot when the merged block it lands in conserves charge,
+    the criterion by which the merge kernels place it.
+    """
+    indices = (reshape_map.fused,) + tuple(tensor.indices[i] for i in rest)
+    filled = set()
+    for key in tensor.data:
+        charges = tuple(key[i] for i in positions)
+        rest_key = tuple(key[i] for i in rest)
+        for slot in reshape_map.slots_of(charges):
+            if BlockSchema.charges_conserved(indices, (slot.fused_charge,) + rest_key):
+                filled.add((charges, slot.fused_charge))
+    return frozenset(filled)
 
 
 def _merge_abelian(
@@ -679,6 +716,7 @@ def merge_axes(
     *,
     merged_tag: Optional[str] = None,
     direction: Direction = Direction.OUT,
+    compact: bool = False,
 ) -> Tuple[Tensor, ReshapeMap]:
     """Merge several axes of a tensor into one.
 
@@ -697,6 +735,12 @@ def merge_axes(
         Tag of the merged axis. Defaults to `"_merged_"`.
     direction:
         Direction of the merged axis. Defaults to `Direction.OUT`.
+    compact:
+        Whether to lay out only the slots that the blocks of `tensor` fill, so
+        the fused index holds no rows that are zero by symmetry alone. The
+        fused index then depends on the blocks of `tensor`, so merging another
+        tensor with the same indices may give a different one. Defaults to
+        `False`.
 
     Returns
     -------
@@ -736,6 +780,9 @@ def merge_axes(
     merged_indices = [tensor.indices[i] for i in positions]
     merged_itags = [tensor.itags[i] for i in positions]
     reshape_map = ReshapeMap.build(merged_indices, merged_itags, direction)
+    if compact:
+        support = _filled_slots(tensor, positions, rest, reshape_map)
+        reshape_map = ReshapeMap.build(merged_indices, merged_itags, direction, support)
     indices = (reshape_map.fused,) + tuple(tensor.indices[i] for i in rest)
     if tensor.intw is None:
         data, intw = _merge_abelian(tensor, positions, rest, reshape_map), None
