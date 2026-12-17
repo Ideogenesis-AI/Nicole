@@ -232,17 +232,15 @@ def test_decomp_accepts_one_tag_or_a_pair():
         engine.decomp(tensor, 0, itag=["x", "y"])
 
 
-def test_decomp_refuses_an_axis_as_python_indexes_a_tuple():
-    """A position past either end, or an axis of another type, fails as indexing would,
-    and a negative position within range is refused as the prototype refuses it."""
+def test_decomp_refuses_positions_out_of_range_and_axes_of_other_types():
+    """A position past either end is refused as out of range, and an axis neither an
+    `int` nor a `str` as of the wrong type."""
     tensor = u1_tensor()
-    for axis in [3, -4]:
-        with pytest.raises(IndexError, match="tuple index out of range"):
+    for axis in [3, -1, -4]:
+        with pytest.raises(ValueError, match=rf"Axis index {axis} out of range \[0, 3\)"):
             engine.decomp(tensor, axis)
-    with pytest.raises(TypeError, match="tuple indices must be integers or slices, not float"):
+    with pytest.raises(TypeError, match="Axis must be int or str, got <class 'float'>"):
         engine.decomp(tensor, 0.5)
-    with pytest.raises(ValueError, match=r"Axis index -1 out of range \[0, 3\)"):
-        engine.decomp(tensor, -1)
 
 
 # Generators
