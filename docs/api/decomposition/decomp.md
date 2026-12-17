@@ -11,6 +11,10 @@ High-level tensor decomposition with multiple output modes. This is the front do
 
 Each charge sector is decomposed on its own, so the bond carries one sector per charge that survives and both factors inherit the symmetry of the input with no further work.
 
+### Matrix View
+
+The decomposition runs on a matrix. `axes` names the rows, and every other axis goes to the columns; each side of more than one axis is merged into one index with [merge_axes](../manipulation/merge_axes.md), compactly, so the matrix holds no rows or columns that are zero by symmetry alone and the bond holds no singular value that is. The matrix goes to [svd](svd.md) or [qr](qr.md), and the factors are split back with [split_axis](../manipulation/split_axis.md): the first carries the row axes in their order in the tensor, followed by the bond, and the last carries the bond, followed by the column axes in their order in the tensor.
+
 ### Bond Arrows
 
 `flow` fixes the directions of the two bond indices, whichever way the separated axis points. In the SVD-based modes the choice is visible on the index pair of `S`:
@@ -62,5 +66,5 @@ U, R = decomp(T, axes=[0, 1, 2], mode="UR")
 - QR mode provides orthogonal factorization without truncation
 - Bond dimension after truncation may be smaller (SVD-based modes only)
 - Charge sectors with zero singular values are automatically removed (SVD-based modes)
-- When multiple axes specified, they are merged first using n-to-1 isometry
+- Naming every axis in `axes` leaves no columns, and raises `ValueError`
 - QR mode is useful for obtaining canonical forms without compression
