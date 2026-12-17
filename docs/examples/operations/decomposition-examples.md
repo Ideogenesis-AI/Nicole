@@ -113,7 +113,7 @@ print(f"U:\n{U4}\n\nVh:\n{Vh4}")
 
 ```python exec="1" session="decomposition" result="console" idprefix="" source="material-block"
 # Low-level SVD for singular value access
-U_sv, S_dict, Vh_sv = svd(T, axis=0)
+U_sv, S_dict, Vh_sv = svd(T)
 
 # S_dict maps block keys to 1D singular value arrays
 for key, s_values in S_dict.items():
@@ -127,7 +127,7 @@ for key, s_values in S_dict.items():
 To monitor truncation loss, pass `requires_info=True`. The reported discarded weight is relative and squared: it is the fraction of the squared norm lost by the truncation, so `1e-8` means the truncated tensor differs from the original by a relative 2-norm error of `1e-4`.
 
 ```python exec="1" session="decomposition" result="console" idprefix="" source="material-block"
-U_sv, S_dict, Vh_sv, info = svd(T, axis=0, trunc={"nkeep": 2}, requires_info=True)
+U_sv, S_dict, Vh_sv, info = svd(T, trunc={"nkeep": 2}, requires_info=True)
 print(f"Discarded weight: {info['discarded_weight']:.4e}")
 ```
 
@@ -151,11 +151,11 @@ QdagQ = contract(conj(Q), Q, excl=((1,),()))
 print(f"\nOrthogonality check (Q†Q should be identity-like):\n{QdagQ}")
 ```
 
-Alternatively, use the low-level `qr()` function directly:
+Alternatively, a matrix such as `T` can go to the low-level `qr()` function directly:
 
 ```python exec="1" session="decomposition" result="console" idprefix="" source="material-block"
 # Low-level QR function
-Q_low, R_low = qr(T, axis=0)
+Q_low, R_low = qr(T)
 
 print(f"Q (low-level):\n{Q_low}\n\nR (low-level):\n{R_low}")
 ```
