@@ -1,6 +1,6 @@
 # svd
 
-Low-level SVD returning singular values as dictionary. It is the layer [decomp](decomp.md) is built on, and it hands back the spectrum of each charge sector separately without folding the singular values into a diagonal tensor, so truncation decisions and error estimates can be made per sector. The solver run on each sector is selectable, exact or randomized, and auxiliary data about the truncation is available on request.
+Low-level SVD of a matrix, returning singular values as a dictionary. It is the layer [decomp](decomp.md) is built on, and it hands back the spectrum of each charge sector separately without folding the singular values into a diagonal tensor, so truncation decisions and error estimates can be made per sector. The solver run on each sector is selectable, exact or randomized, and auxiliary data about the truncation is available on request.
 
 ::: nicole.proto.decomp.svd
     options:
@@ -9,16 +9,16 @@ Low-level SVD returning singular values as dictionary. It is the layer [decomp](
 
 ## Description
 
-Performs block-wise SVD, returning:
-- **U**: Left unitary tensor
+Performs block-wise SVD of a matrix, a tensor of two indices whose first axis forms the rows, returning:
+- **U**: Left unitary tensor, with the row index and the bond
 - **S_dict**: Dictionary mapping block keys to 1D singular value arrays
-- **Vh**: Right unitary tensor
+- **Vh**: Right unitary tensor, with the flipped bond and the column index
 - **info** *(optional)*: Dict of auxiliary data, returned only when `requires_info=True`. Currently contains:
-  - `"discarded_weight"`: `float` in `[0, 1)`, the relative sum of squared singular values truncated away across all charge sectors, i.e. the fractional squared 2-norm loss `‖T − T_trunc‖²/‖T‖²`.
+  - `"discarded_weight"`: `float` in `[0, 1)`, the relative sum of squared singular values truncated away across all charge sectors, i.e. the fractional squared 2-norm loss `‖M − M_trunc‖²/‖M‖²`.
   - `"engine"`: the engine that ran, echoing the `engine` argument.
   - `"fallbacks"`: dict mapping each charge sector that needed the fallback ladder to the list of steps it took. Empty when nothing failed.
 
-This low-level function provides direct access to singular values for each block before they're combined into a tensor.
+A tensor of higher order raises `ValueError`. [decomp](decomp.md) decomposes it over any split of its axes: it merges each side into one index with [merge_axes](../manipulation/merge_axes.md), runs this function, and splits the factors back.
 
 ## Engines
 
@@ -26,10 +26,10 @@ The `engine` argument selects the solver used on each charge sector.
 
 ```python
 # Exact: torch.linalg.svd, the complete spectrum (default)
-U, S_blocks, Vh = svd(T, axis=0, trunc={"nkeep": 50})
+U, S_blocks, Vh = svd(M, trunc={"nkeep": 50})
 
 # Randomized: only the leading singular values are computed
-U, S_blocks, Vh = svd(T, axis=0, trunc={"nkeep": 50}, engine="random")
+U, S_blocks, Vh = svd(M, trunc={"nkeep": 50}, engine="random")
 ```
 
 `engine="random"` requires `trunc["nkeep"]` to set the target rank; a `"thresh"` criterion alone does not bound the rank, so omitting `"nkeep"` raises `ValueError`.
@@ -47,7 +47,7 @@ The tuning rides along in the same `trunc` dict, since `"nkeep"` already doubles
 The oversampled triplets are returned in full: they cost nothing once computed, and they widen the candidate pool for the global `"nkeep"` selection. Trimming them could not help anyway, since a projection only shrinks singular values, so a trailing estimate never displaces a larger one. Set `oversample=0` for exactly the target rank per sector.
 
 ```python
-U, S_blocks, Vh = svd(T, axis=0, trunc={"nkeep": 50, "seed": 42}, engine="random")
+U, S_blocks, Vh = svd(M, trunc={"nkeep": 50, "seed": 42}, engine="random")
 ```
 
 Seeding is necessary for reproducibility because `torch.svd_lowrank` draws its test matrix from the global generator and accepts no `generator` argument. Nicole forks the RNG around the decomposition, so a seeded call leaves the caller's random stream untouched.
@@ -122,5 +122,5 @@ from nicole.decomp import svd
 - Pass `requires_info=True` to obtain the `info` dict containing `"discarded_weight"`. This incurs a small extra computation and is intended for diagnostic use.
 - `"discarded_weight"` is a relative squared weight: squared singular values normalized by the full spectrum. For a generic symmetry group each reduced singular value carries a multiplicity factor `irrep_dim(q)`, the number of degenerate Schmidt values it stands for. The factor weights the reported value only, not the `"thresh"` or `"nkeep"` truncation criteria.
 - Under `engine="random"` the discarded tail is never computed, so the same quantity comes from the identity `Σ_i s_i² = ‖M‖_F²`: the denominator is the Frobenius norm of each sector's matrix, exact and nearly free, and the numerator is the difference against the retained singular values. The two engines agree to the accuracy of the retained values themselves.
-- For Abelian tensors, `Vh` satisfies `Vh @ Vh† = I` directly from the standard block-wise matrix SVD.
-- For SU(2) tensors, the intertwiner weight matrix is canonicalized to a scaled unitary form before the SVD, ensuring `Vh` is a physical isometry (`Vh @ Vh† = I`).
+- A row sector of a matrix holds a single block, so each sector is decomposed on its own and `Vh @ Vh† = I` holds block by block.
+- For a generic group, the weights of each block are absorbed into its data before the SVD, at the weight `sqrt(irrep_dim(q))` of [identity](../creation/identity.md), which `U`, `S` and `Vh` all carry. `Vh` is thus a physical isometry whatever the weights of the input.
