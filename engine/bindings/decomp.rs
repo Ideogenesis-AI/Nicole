@@ -29,16 +29,16 @@
 //! of the fallback ladder are records of the logger `"nicole.decomp"` at
 //! the debug level.
 
-use pyo3::exceptions::{PyIndexError, PyTypeError, PyValueError};
+use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyInt, PyList, PySet, PyString, PyTuple};
 use tch::Device;
 
-use super::maneuver::merged_axis_from_py;
+use super::reshape::merged_axis_from_py;
 use super::submodule;
 use super::tensor::PyTensor;
 use super::torch::tensor_to_py;
-use super::typing::{charge_to_py, charges_to_py, type_name};
+use super::typing::{charge_to_py, charges_to_py};
 use crate::decomp::{DecompAxes, DecompMode, Flow};
 use crate::factorize::{
     self, EigOrder, RSVD_NITER, RSVD_OVERSAMPLE, RsvdParams, Svd, SvdEngine, Truncation,
@@ -84,25 +84,24 @@ pub(super) fn module<'py>(engine: &Bound<'py, PyModule>) -> PyResult<Bound<'py, 
     Ok(module)
 }
 
-/// Perform a symmetry-preserving SVD separating one axis from all others.
+/// Perform a symmetry-preserving SVD of a matrix.
 ///
 /// Return `(U, S_blocks, Vh)`, and `info` after them when `requires_info`
 /// holds.
 #[pyfunction]
-#[pyo3(signature = (T, axis, trunc = None, *, requires_info = false, engine = None))]
+#[pyo3(signature = (M, trunc = None, *, requires_info = false, engine = None))]
 #[allow(
     non_snake_case,
     reason = "the parameters are named as in the prototype"
 )]
 fn svd<'py>(
-    T: &Bound<'py, PyTensor>,
-    axis: &Bound<'py, PyAny>,
+    M: &Bound<'py, PyTensor>,
     trunc: Option<&Bound<'py, PyAny>>,
     requires_info: bool,
     engine: Option<&Bound<'py, PyAny>>,
 ) -> PyResult<Bound<'py, PyTuple>> {
-    let py = T.py();
-    let core = T.get().core()?;
+    let py = M.py();
+    let core = M.get().core()?;
     let options = SvdOptions::from_py(trunc)?;
     let engine = match engine {
         None => SvdEngine::Exact,
@@ -117,7 +116,6 @@ fn svd<'py>(
             }
         },
     };
-    let axis = factor_axis_from_py(axis, core.indices().len())?;
     let seed = options
         .seed
         .as_ref()
@@ -127,7 +125,6 @@ fn svd<'py>(
     let outcome = seeded(py, core.device(), seed, || {
         Ok(factorize::svd(
             &core,
-            &axis,
             &options.trunc,
             engine,
             requires_info,
@@ -137,9 +134,9 @@ fn svd<'py>(
     let Svd { u, s, vh, info } = log.finish(outcome)?;
 
     let mut items = vec![
-        derived(T, u)?.into_any(),
+        derived(M, u)?.into_any(),
         blocks_to_py(py, s)?.into_any(),
-        derived(T, vh)?.into_any(),
+        derived(M, vh)?.into_any(),
     ];
     if let Some(info) = info {
         let report = PyDict::new(py);
@@ -156,8 +153,7 @@ fn svd<'py>(
     PyTuple::new(py, items)
 }
 
-/// Perform a symmetry-preserving QR decomposition separating one axis from
-/// all others.
+/// Perform a symmetry-preserving QR decomposition of a matrix.
 ///
 /// Return `(Q, R)`.
 #[pyfunction]
@@ -165,14 +161,9 @@ fn svd<'py>(
     non_snake_case,
     reason = "the parameters are named as in the prototype"
 )]
-fn qr<'py>(
-    T: &Bound<'py, PyTensor>,
-    axis: &Bound<'py, PyAny>,
-) -> PyResult<(Bound<'py, PyTensor>, Bound<'py, PyTensor>)> {
-    let core = T.get().core()?;
-    let axis = factor_axis_from_py(axis, core.indices().len())?;
-    let (q, r) = factorize::qr(&core, &axis)?;
-    Ok((derived(T, q)?, derived(T, r)?))
+fn qr<'py>(M: &Bound<'py, PyTensor>) -> PyResult<(Bound<'py, PyTensor>, Bound<'py, PyTensor>)> {
+    let (q, r) = factorize::qr(&M.get().core()?)?;
+    Ok((derived(M, q)?, derived(M, r)?))
 }
 
 /// Perform an eigenvalue decomposition of a square matrix tensor.
@@ -388,47 +379,27 @@ fn truncation_from_py(
     Ok(Truncation { nkeep, thresh })
 }
 
-/// The axis of an SVD or a QR decomposition of a tensor of `n` indices: a
-/// position or a tag.
-fn factor_axis_from_py(axis: &Bound<'_, PyAny>, n: usize) -> PyResult<Axis> {
-    if let Ok(tag) = axis.cast::<PyString>() {
-        return Ok(Axis::Tag(tag.to_str()?.to_owned()));
-    }
-    let Ok(position) = axis.cast::<PyInt>() else {
-        return Err(PyTypeError::new_err(format!(
-            "Axis must be int or str, got {}",
-            axis.get_type().repr()?
-        )));
-    };
-    let position: i64 = position.extract()?;
-    usize::try_from(position)
-        .map(Axis::Position)
-        .map_err(|_| axis_index_out_of_range(position, n).into())
-}
-
-/// The one axis of a decomposition of a tensor of `n` indices.
+/// The one axis of a decomposition of a tensor of `n` indices: a position
+/// or a tag.
 ///
-/// A negative position within the tensor is refused as [`svd`] refuses
-/// it, and one past its start as Python's indexing of a tuple does, as the
-/// prototype looks the index up before it decomposes.
+/// # Errors
+///
+/// `ValueError` for a negative position, and `TypeError` for anything but
+/// an `int` or a `str`.
 fn decomp_axis_from_py(axes: &Bound<'_, PyAny>, n: usize) -> PyResult<Axis> {
     if let Ok(tag) = axes.cast::<PyString>() {
         return Ok(Axis::Tag(tag.to_str()?.to_owned()));
     }
     let Ok(position) = axes.cast::<PyInt>() else {
         return Err(PyTypeError::new_err(format!(
-            "tuple indices must be integers or slices, not {}",
-            type_name(axes)?
+            "Axis must be int or str, got {}",
+            axes.get_type().repr()?
         )));
     };
     let position: i64 = position.extract()?;
-    if let Ok(position) = usize::try_from(position) {
-        return Ok(Axis::Position(position));
-    }
-    if usize::try_from(position.unsigned_abs()).is_ok_and(|distance| distance <= n) {
-        return Err(axis_index_out_of_range(position, n).into());
-    }
-    Err(PyIndexError::new_err("tuple index out of range"))
+    usize::try_from(position)
+        .map(Axis::Position)
+        .map_err(|_| axis_index_out_of_range(position, n).into())
 }
 
 /// The tags of the two bonds of a decomposition: one tag for both, or a

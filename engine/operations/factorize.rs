@@ -24,19 +24,18 @@
 //! converge. The decomposition of several axes at once, with the singular
 //! values as a tensor or absorbed into a factor, is [`crate::decomp`]'s.
 //!
-//! An SVD or a QR decomposition separates one axis, the *left* axis, from the
-//! others. The blocks are gathered by their charge on the left axis, a
-//! *sector*, and the blocks of a sector, each flattened to a matrix of the
-//! rows of the left axis, are factorized side by side as one matrix. The
-//! bond between the two factors carries one sector per charge that keeps a
-//! value, in the order of the text of the charges, as the prototype sorts
-//! them.
+//! An SVD or a QR decomposition takes a matrix, a tensor of two indices,
+//! whose first axis forms the rows and whose second the columns;
+//! [`crate::decomp`] views a tensor of higher order as one. A row charge of
+//! a matrix, a *sector*, holds a single block, which is factorized on its
+//! own. The bond between the two factors carries one sector per charge that
+//! keeps a value, in the order of the text of the charges, as the prototype
+//! sorts them.
 //!
 //! The randomized SVD draws its samples from the global generator of
 //! libtorch. Seed it with [`tch::manual_seed`] for a reproducible
 //! decomposition; nothing here restores the state it leaves.
 
-use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::fmt::Display;
 use std::iter;
@@ -47,11 +46,11 @@ use tch::{Device, Kind, Tensor as Dense};
 use super::identity::weighted_bridge;
 use super::maneuver::BOND_TAGS;
 use crate::blocks::{BlockKey, tuple_repr};
-use crate::bridge::{Bridge, compute_rsymbol};
+use crate::bridge::Bridge;
 use crate::index::Index;
 use crate::symmetry::SymmetryGroup;
 use crate::tensor::{Blocks, DEFAULT_CUTOFF, DEFAULT_LABEL, Intertwiners, Tensor, axis as dim};
-use crate::typing::{Axis, Charge, Sector, kind_name, promote_kinds, real_kind_for};
+use crate::typing::{Charge, Sector, kind_name, promote_kinds, real_kind_for};
 use crate::{Error, Result};
 
 /// The extra dimensions of the subspace of a randomized SVD beyond its
@@ -197,11 +196,13 @@ pub struct Eig {
     pub d: Blocks,
 }
 
-/// Perform a symmetry-preserving SVD separating one axis from all others.
+/// Perform a symmetry-preserving SVD of a matrix, a tensor of two indices.
 ///
-/// The axis is a position or a tag, which must name one axis. For a generic
-/// group, the weights of each bridge are first factorized, by
-/// `regularize_for_svd`, so that the right factor comes out isometric.
+/// The first axis forms the rows and the second the columns. A row sector
+/// of a matrix holds a single block, which is decomposed on its own as its
+/// normalized form: for a generic group, the block in units of the weight
+/// `sqrt(irrep_dim(q))` of [`crate::identity::identity`], its components
+/// collapsed onto its one outer multiplicity through the weights.
 ///
 /// `thresh` keeps the singular values of each sector at least `thresh`, and
 /// `nkeep` the largest across all sectors, a tie going to the value found
@@ -212,22 +213,22 @@ pub struct Eig {
 /// randomized SVD of full rank, each step reported to `log` as the
 /// prototype's debug records word it.
 ///
-/// The singular values have the real dtype of the precision of the tensor,
+/// The singular values have the real dtype of the precision of the matrix,
 /// widened to `float64` from any dtype but `float32` and `complex64`. The
-/// factors have the dtype of the tensor, the tags of the left axis and
-/// `_bond_L` for `u`, and `_bond_R` and those of the other axes for `vh`.
+/// factors have the dtype of the matrix. `u` has the tags of the row axis
+/// and `_bond_L`, and is block diagonal in the charges; `vh` has the tags
+/// `_bond_R` and that of the column axis, and keeps the blocks and the
+/// specifications of the intertwiners of the matrix.
 ///
 /// # Errors
 ///
-/// [`Error::Value`] for the randomized engine without `nkeep`, a tag that
-/// names no axis or several, and a position out of range;
-/// [`Error::LinAlg`] when every step of the fallback ladder fails; the
-/// errors of [`compute_rsymbol`] and [`Bridge::from_block`]; and
-/// [`Error::Runtime`] when libtorch cannot decompose a sector, as for an
-/// integer dtype.
+/// [`Error::Value`] for the randomized engine without `nkeep` and for a
+/// tensor of another order than two; [`Error::LinAlg`] when every step of
+/// the fallback ladder fails; the errors of [`Bridge::from_block`] and
+/// [`Bridge::new`]; and [`Error::Runtime`] when libtorch cannot decompose a
+/// sector, as for an integer dtype.
 pub fn svd(
-    tensor: &Tensor,
-    axis: &Axis,
+    matrix: &Tensor,
     trunc: &Truncation,
     engine: SvdEngine,
     requires_info: bool,
@@ -236,14 +237,21 @@ pub fn svd(
     if matches!(engine, SvdEngine::Random(_)) && trunc.nkeep.is_none() {
         return Err(Error::Value(RANDOM_WITHOUT_NKEEP.to_owned()));
     }
-    let left_axis = resolve_axis(tensor, axis)?;
-    let work = regularize_for_svd(tensor, left_axis, log)?;
-    let split = Split::new(&work, left_axis)?;
-    let group = split.left_index().group();
+    let (row, col) = matrix_indices(matrix, "svd")?;
+    let group = row.group();
+    let normalized = normalized_blocks(matrix)?;
 
     let mut ledger = requires_info.then(Ledger::default);
     let mut fallbacks = IndexMap::new();
-    let mut factors = factor_sectors(&split, trunc, engine, ledger.as_mut(), &mut fallbacks, log)?;
+    let mut factors = factor_blocks(
+        &normalized,
+        group,
+        trunc,
+        engine,
+        ledger.as_mut(),
+        &mut fallbacks,
+        log,
+    )?;
     if let Some(nkeep) = trunc.nkeep {
         let exact_ledger = ledger
             .as_mut()
@@ -254,8 +262,8 @@ pub fn svd(
         // The total is the exact squared norm of the sectors, so what was
         // lost is what did not survive, without the discarded values.
         let mut kept = 0.0;
-        for (charge, factor) in &factors {
-            kept += multiplicity(group, charge)? * squared_sum(&factor.s)?;
+        for (key, factor) in &factors {
+            kept += multiplicity(group, &key[0])? * squared_sum(&factor.s)?;
         }
         ledger.discarded = (ledger.total - kept).max(0.0);
     }
@@ -268,66 +276,87 @@ pub fn svd(
         fallbacks,
     });
 
-    let bond = bond_index(
-        split.left_index(),
-        factors.iter().map(|(charge, factor)| (charge, factor.rank)),
-    )?;
-    let s_kind = singular_kind(tensor.kind())?;
+    let ranks = factors
+        .iter()
+        .map(|(key, factor)| Ok((&key[0], rank_of(&factor.s, 0)?)))
+        .collect::<Result<Vec<_>>>()?;
+    let bond = bond_index(row, ranks)?;
+    let s_kind = singular_kind(matrix.kind())?;
     let mut u_blocks = Vec::with_capacity(factors.len());
     let mut s = Blocks::new();
-    let mut vh_blocks = Vec::new();
-    for (charge, factor) in factors {
-        s.insert(pair_key(&charge), factor.s.f_to_kind(s_kind)?);
-        u_blocks.push((charge, factor.u));
-        vh_blocks.extend(factor.vh);
+    let mut vh_blocks = Vec::with_capacity(factors.len());
+    for (key, factor) in factors {
+        let diagonal = pair_key(&key[0]);
+        s.insert(diagonal.clone(), factor.s.f_to_kind(s_kind)?);
+        u_blocks.push((diagonal, factor.u));
+        vh_blocks.push((key, factor.vh));
     }
-    let u = left_factor(
-        &work,
-        left_axis,
-        &bond,
+    let device = matrix.device().unwrap_or(Device::Cpu);
+    let u = build_matrix(
+        &[row.clone(), bond.clone()],
+        &[matrix.itags()[0].clone(), BOND_TAGS[0].to_owned()],
         u_blocks,
-        tensor.kind(),
-        BOND_TAGS[0],
+        matrix.kind(),
+        device,
+        None,
     )?;
-    let vh = right_factor(&split, &bond, vh_blocks, BOND_TAGS[1])?;
+    let vh = build_matrix(
+        &[bond.flip(), col.clone()],
+        &[BOND_TAGS[1].to_owned(), matrix.itags()[1].clone()],
+        vh_blocks,
+        matrix.kind(),
+        device,
+        matrix.intw(),
+    )?;
     Ok(Svd { u, s, vh, info })
 }
 
-/// Perform a symmetry-preserving QR decomposition separating one axis from
-/// all others.
+/// Perform a symmetry-preserving QR decomposition of a matrix, a tensor of
+/// two indices.
 ///
-/// As [`svd`] gathers the sectors, each factorized by
+/// As [`svd`], each normalized block is decomposed on its own, by
 /// `torch.linalg.qr` in reduced mode, without truncation. Both factors have
-/// the dtype of the tensor, and the bond is tagged [`QR_BOND_TAG`].
+/// the dtype of the matrix, and the bond is tagged [`QR_BOND_TAG`]. `q` is
+/// block diagonal in the charges, and `r` keeps the blocks and the
+/// specifications of the intertwiners of the matrix.
 ///
 /// # Errors
 ///
-/// [`Error::Value`] for a tag that names no axis or several and a position
-/// out of range; the errors of [`compute_rsymbol`] and
-/// [`Bridge::from_block`]; and [`Error::Runtime`] when libtorch cannot
-/// decompose a sector.
-pub fn qr(tensor: &Tensor, axis: &Axis) -> Result<(Tensor, Tensor)> {
-    let left_axis = resolve_axis(tensor, axis)?;
-    let split = Split::new(tensor, left_axis)?;
-    let mut q_blocks = Vec::with_capacity(split.sectors.len());
-    let mut r_blocks = Vec::new();
-    let mut ranks = Vec::with_capacity(split.sectors.len());
-    for (charge, pieces) in &split.sectors {
-        let (q, r) = Dense::f_linalg_qr(&sector_matrix(pieces)?, "reduced")?;
-        r_blocks.extend(split_columns(&r, pieces)?);
-        ranks.push((charge, rank_of(&q, 1)?));
-        q_blocks.push((charge.clone(), q));
+/// [`Error::Value`] for a tensor of another order than two; the errors of
+/// [`Bridge::from_block`] and [`Bridge::new`]; and [`Error::Runtime`] when
+/// libtorch cannot decompose a sector.
+pub fn qr(matrix: &Tensor) -> Result<(Tensor, Tensor)> {
+    let (row, col) = matrix_indices(matrix, "qr")?;
+    let mut q_blocks = Vec::with_capacity(matrix.data().len());
+    let mut r_blocks = Vec::with_capacity(matrix.data().len());
+    for (key, block) in normalized_blocks(matrix)? {
+        let (q, r) = Dense::f_linalg_qr(&block, "reduced")?;
+        q_blocks.push((pair_key(&key[0]), q));
+        r_blocks.push((key, r));
     }
-    let bond = bond_index(split.left_index(), ranks)?;
-    let q = left_factor(
-        tensor,
-        left_axis,
-        &bond,
+
+    let ranks = q_blocks
+        .iter()
+        .map(|(key, q)| Ok((&key[0], rank_of(q, 1)?)))
+        .collect::<Result<Vec<_>>>()?;
+    let bond = bond_index(row, ranks)?;
+    let device = matrix.device().unwrap_or(Device::Cpu);
+    let q = build_matrix(
+        &[row.clone(), bond.clone()],
+        &[matrix.itags()[0].clone(), QR_BOND_TAG.to_owned()],
         q_blocks,
-        tensor.kind(),
-        QR_BOND_TAG,
+        matrix.kind(),
+        device,
+        None,
     )?;
-    let r = right_factor(&split, &bond, r_blocks, QR_BOND_TAG)?;
+    let r = build_matrix(
+        &[bond.flip(), col.clone()],
+        &[QR_BOND_TAG.to_owned(), matrix.itags()[1].clone()],
+        r_blocks,
+        matrix.kind(),
+        device,
+        matrix.intw(),
+    )?;
     Ok((q, r))
 }
 
@@ -494,93 +523,113 @@ pub(crate) fn tagged_axis(tensor: &Tensor, tag: &str) -> Result<usize> {
     }
 }
 
-/// The position of the left axis of an SVD or a QR decomposition.
-fn resolve_axis(tensor: &Tensor, axis: &Axis) -> Result<usize> {
-    let n = tensor.indices().len();
-    match axis {
-        Axis::Tag(tag) => tagged_axis(tensor, tag),
-        Axis::Position(position) if *position < n => Ok(*position),
-        Axis::Position(position) => Err(axis_index_out_of_range(position, n)),
+/// The row and the column index of a matrix, refused by `name` otherwise.
+fn matrix_indices<'a>(matrix: &'a Tensor, name: &str) -> Result<(&'a Index, &'a Index)> {
+    match matrix.indices() {
+        [row, col] => Ok((row, col)),
+        indices => Err(Error::Value(format!(
+            "{name} decomposes a matrix, a tensor of 2 indices, got {}; use decomp to choose \
+             the axes that form the rows",
+            indices.len()
+        ))),
     }
 }
 
-/// A block of a tensor flattened to a matrix of the rows of its left
-/// charge.
-struct Piece {
-    /// The key of the block.
-    key: BlockKey,
-    /// The extents of the block past the left axis, in their order after it,
-    /// a trailing component axis included.
-    dims_right: Vec<i64>,
-    /// The block as a matrix.
-    matrix: Dense,
-}
-
-/// A tensor seen as one matrix per sector of its left axis.
-struct Split<'a> {
-    tensor: &'a Tensor,
-    left_axis: usize,
-    /// The order of the indices that puts the left axis first.
-    perm: Vec<usize>,
-    /// The blocks of each left charge, the charges and the blocks in the
-    /// order of the blocks of the tensor.
-    sectors: IndexMap<Charge, Vec<Piece>>,
-}
-
-impl<'a> Split<'a> {
-    /// The blocks of `tensor` gathered by their charges at `left_axis`.
-    fn new(tensor: &'a Tensor, left_axis: usize) -> Result<Self> {
-        let n = tensor.indices().len();
-        let perm: Vec<usize> = iter::once(left_axis)
-            .chain((0..n).filter(|&i| i != left_axis))
-            .collect();
-        // A generic block keeps its trailing component axis last.
-        let mut dims: Vec<i64> = perm.iter().map(|&i| dim(i)).collect::<Result<_>>()?;
-        if tensor.intw().is_some() {
-            dims.push(dim(n)?);
-        }
-        let mut sectors: IndexMap<Charge, Vec<Piece>> = IndexMap::new();
-        for (key, block) in tensor.data() {
-            let permuted = block.f_permute(&dims)?;
-            let size = permuted.size();
-            let dims_right = size[1..].to_vec();
-            let matrix = permuted.f_reshape([size[0], dims_right.iter().product()])?;
-            sectors
-                .entry(key[left_axis].clone())
-                .or_default()
-                .push(Piece {
-                    key: key.clone(),
-                    dims_right,
-                    matrix,
-                });
-        }
-        Ok(Self {
-            tensor,
-            left_axis,
-            perm,
-            sectors,
+/// The normalized blocks of a matrix, as plain matrices, by their keys.
+///
+/// For a generic group, a block of a matrix has a single outer multiplicity,
+/// so its components collapse onto it through the weights, and the block is
+/// taken in units of `sqrt(irrep_dim(q))`, the weight of
+/// [`crate::identity::identity`], which every factor of a decomposition
+/// carries.
+fn normalized_blocks(matrix: &Tensor) -> Result<Vec<(BlockKey, Dense)>> {
+    let Some(intw) = matrix.intw() else {
+        return Ok(matrix
+            .data()
+            .iter()
+            .map(|(key, block)| (key.clone(), block.shallow_clone()))
+            .collect());
+    };
+    let group = matrix.group()?;
+    matrix
+        .data()
+        .iter()
+        .map(|(key, block)| {
+            let bridge = intw.get(key).ok_or_else(|| Error::Key(tuple_repr(key)))?;
+            let weights = bridge.weights().f_select(1, 0)?.f_to_kind(block.kind())?;
+            #[allow(
+                clippy::cast_precision_loss,
+                reason = "irrep dimensions are far below 2^53, as Python's math.sqrt takes them"
+            )]
+            let scale = (group.irrep_dim(&key[0])? as f64).sqrt();
+            Ok((key.clone(), block.f_matmul(&weights)?.f_div_scalar(scale)?))
         })
-    }
-
-    fn left_index(&self) -> &Index {
-        &self.tensor.indices()[self.left_axis]
-    }
+        .collect()
 }
 
-/// The matrices of the blocks of a sector side by side.
-fn sector_matrix(pieces: &[Piece]) -> Result<Dense> {
-    let matrices: Vec<&Dense> = pieces.iter().map(|piece| &piece.matrix).collect();
-    Ok(Dense::f_cat(&matrices, 1)?)
+/// A matrix assembled from its normalized blocks, the inverse of
+/// [`normalized_blocks`].
+///
+/// For a generic group, each block gets a trailing component axis of size
+/// one and an intertwiner of the weight `sqrt(irrep_dim(q))`, of `kind`, on
+/// `device`. The intertwiner has the specification of the bridge of the same
+/// key in `cgspecs` when given, and the canonical one of the key otherwise.
+pub(crate) fn build_matrix(
+    indices: &[Index; 2],
+    itags: &[String; 2],
+    blocks: impl IntoIterator<Item = (BlockKey, Dense)>,
+    kind: Kind,
+    device: Device,
+    cgspecs: Option<&Intertwiners>,
+) -> Result<Tensor> {
+    let group = indices[0].group();
+    if group.is_abelian() {
+        return Ok(Tensor::assemble(
+            indices.to_vec(),
+            itags.to_vec(),
+            blocks.into_iter().collect(),
+            None,
+            kind,
+            DEFAULT_LABEL.to_owned(),
+        ));
+    }
+    let directions = [indices[0].direction(), indices[1].direction()];
+    let mut data = Blocks::new();
+    let mut intw = Intertwiners::new();
+    for (key, block) in blocks {
+        #[allow(
+            clippy::cast_precision_loss,
+            reason = "irrep dimensions are far below 2^53, as Python's math.sqrt takes them"
+        )]
+        let weight = (group.irrep_dim(&key[0])? as f64).sqrt();
+        let weights = Dense::f_full([1_i64, 1], weight, (kind, device))?;
+        let bridge = match cgspecs {
+            Some(cgspecs) => {
+                let source = cgspecs
+                    .get(&key)
+                    .ok_or_else(|| Error::Key(tuple_repr(&key)))?;
+                Bridge::new(source.cgspec().clone(), weights)?
+            }
+            None => Bridge::from_block(group, &key, &directions, Some(weights), kind, device)?,
+        };
+        data.insert(key.clone(), block.f_unsqueeze(-1)?);
+        intw.insert(key, bridge);
+    }
+    Ok(Tensor::assemble(
+        indices.to_vec(),
+        itags.to_vec(),
+        data,
+        Some(intw),
+        kind,
+        DEFAULT_LABEL.to_owned(),
+    ))
 }
 
-/// The SVD of one sector that keeps a value.
-struct SectorSvd {
+/// The SVD of one block that keeps a value.
+struct Triplet {
     u: Dense,
     s: Dense,
-    /// The rows of the right factor split back into the blocks of the
-    /// sector, by their keys in the tensor.
-    vh: Vec<(BlockKey, Dense)>,
-    rank: usize,
+    vh: Dense,
 }
 
 /// The sums behind the discarded weight of an SVD, each over the sectors,
@@ -591,42 +640,40 @@ struct Ledger {
     total: f64,
 }
 
-/// The SVD of each sector, sifted by `thresh`, without the sectors that
-/// keep nothing.
-fn factor_sectors(
-    split: &Split<'_>,
+/// The SVD of each normalized block, sifted by `thresh`, without the blocks
+/// that keep nothing.
+fn factor_blocks(
+    normalized: &[(BlockKey, Dense)],
+    group: &SymmetryGroup,
     trunc: &Truncation,
     engine: SvdEngine,
     mut ledger: Option<&mut Ledger>,
     fallbacks: &mut IndexMap<Charge, Vec<Fallback>>,
     log: &mut dyn FnMut(&str),
-) -> Result<IndexMap<Charge, SectorSvd>> {
-    let group = split.left_index().group();
+) -> Result<IndexMap<BlockKey, Triplet>> {
     // The target ranks are split up front, off the shapes alone.
     let budget = match (engine, trunc.nkeep) {
         (SvdEngine::Random(_), Some(nkeep)) => {
-            let mut ranks = IndexMap::new();
-            for (charge, pieces) in &split.sectors {
-                let rows = pieces[0].matrix.size()[0];
-                let mut cols = 0;
-                for piece in pieces {
-                    cols += piece.matrix.size()[1];
-                }
-                ranks.insert(charge, rows.min(cols));
-            }
+            let ranks: IndexMap<&Charge, i64> = normalized
+                .iter()
+                .map(|(key, matrix)| {
+                    let size = matrix.size();
+                    (&key[0], size[0].min(size[1]))
+                })
+                .collect();
             rsvd_budget(&ranks, nkeep)
         }
         _ => IndexMap::new(),
     };
 
     let mut factors = IndexMap::new();
-    for (charge, pieces) in &split.sectors {
-        let matrix = sector_matrix(pieces)?;
+    for (key, matrix) in normalized {
+        let charge = &key[0];
         let mult = multiplicity(group, charge)?;
         let (u, s, vh) = match engine {
             SvdEngine::Random(params) => {
                 let target = budget.get(charge).copied().unwrap_or(1);
-                let triplet = rsvd_matrix(&matrix, target, params.oversample, params.niter)?;
+                let triplet = rsvd_matrix(matrix, target, params.oversample, params.niter)?;
                 if let Some(ledger) = ledger.as_deref_mut() {
                     // Without the tail, the total comes from the identity
                     // that the squared singular values sum to the squared
@@ -637,7 +684,7 @@ fn factor_sectors(
                 triplet
             }
             SvdEngine::Exact => {
-                let (u, s, vh, steps) = svd_robust(&matrix, Some(charge), log)?;
+                let (u, s, vh, steps) = svd_robust(matrix, charge, log)?;
                 if !steps.is_empty() {
                     fallbacks.insert(charge.clone(), steps);
                 }
@@ -662,54 +709,44 @@ fn factor_sectors(
             }
             None => (u, s, vh),
         };
-        let rank = rank_of(&s, 0)?;
-        if rank == 0 {
-            continue;
+        if rank_of(&s, 0)? > 0 {
+            factors.insert(key.clone(), Triplet { u, s, vh });
         }
-        let vh = split_columns(&vh, pieces)?;
-        factors.insert(charge.clone(), SectorSvd { u, s, vh, rank });
     }
     Ok(factors)
 }
 
-/// The sectors cut down to the `nkeep` largest singular values across all
-/// of them, adding the squared values dropped to the ledger, if any.
+/// The blocks cut down to the `nkeep` largest singular values across all of
+/// them, adding the squared values dropped to the ledger, if any.
 fn keep_largest(
-    factors: IndexMap<Charge, SectorSvd>,
+    factors: IndexMap<BlockKey, Triplet>,
     nkeep: usize,
     group: &SymmetryGroup,
     ledger: Option<&mut Ledger>,
-) -> Result<IndexMap<Charge, SectorSvd>> {
-    let mut ranked = Vec::with_capacity(factors.len());
-    for factor in factors.values() {
-        ranked.push(entries(&factor.s)?);
-    }
+) -> Result<IndexMap<BlockKey, Triplet>> {
+    let ranked = factors
+        .values()
+        .map(|factor| entries(&factor.s))
+        .collect::<Result<Vec<_>>>()?;
     let (kept, dropped) = select(&ranked, nkeep, true);
     if let Some(ledger) = ledger {
-        let charges: Vec<&Charge> = factors.keys().collect();
+        let keys: Vec<&BlockKey> = factors.keys().collect();
         for (sector, value) in dropped {
-            ledger.discarded += multiplicity(group, charges[sector])? * value.powi(2);
+            ledger.discarded += multiplicity(group, &keys[sector][0])? * value.powi(2);
         }
     }
     let mut selected = IndexMap::new();
-    for ((charge, factor), kept) in factors.into_iter().zip(kept) {
+    for ((key, factor), kept) in factors.into_iter().zip(kept) {
         if kept.is_empty() {
             continue;
         }
-        let rank = kept.len();
         let kept = positions(&kept, factor.s.device())?;
-        let vh = factor
-            .vh
-            .into_iter()
-            .map(|(key, block)| Ok((key, block.f_index(&[Some(&kept)])?)))
-            .collect::<Result<_>>()?;
         selected.insert(
-            charge,
-            SectorSvd {
+            key,
+            Triplet {
                 u: factor.u.f_index(&[None, Some(&kept)])?,
                 s: factor.s.f_index(&[Some(&kept)])?,
-                vh,
-                rank,
+                vh: factor.vh.f_index(&[Some(&kept)])?,
             },
         );
     }
@@ -867,8 +904,7 @@ fn orthonormal(matrix: &Dense) -> Result<Dense> {
 /// argument the CPU refuses, and then with a randomized SVD of full rank,
 /// whose random rotation breaks up what stalled the iteration and whose
 /// spectrum is complete. Each step is reported to `log`. `sector` names the
-/// charge of the matrix in the reports, which call it the weight matrix
-/// without one.
+/// charge of the matrix in the reports.
 ///
 /// # Errors
 ///
@@ -876,7 +912,7 @@ fn orthonormal(matrix: &Dense) -> Result<Dense> {
 /// libtorch as they come.
 fn svd_robust(
     matrix: &Dense,
-    sector: Option<&Charge>,
+    sector: &Charge,
     log: &mut dyn FnMut(&str),
 ) -> Result<(Dense, Dense, Dense, Vec<Fallback>)> {
     let primary = match matrix.f_svd(true, true).map_err(Error::from) {
@@ -934,13 +970,9 @@ fn svd_robust(
 }
 
 /// A matrix as the reports of the fallback ladder name it.
-fn describe_matrix(matrix: &Dense, sector: Option<&Charge>) -> String {
-    let place = sector.map_or_else(
-        || "weight matrix".to_owned(),
-        |charge| format!("sector {charge}"),
-    );
+fn describe_matrix(matrix: &Dense, sector: &Charge) -> String {
     format!(
-        "{place}, shape {}, dtype torch.{}, device {}",
+        "sector {sector}, shape {}, dtype torch.{}, device {}",
         tuple_repr(&matrix.size()),
         kind_name(matrix.kind()),
         device_repr(matrix.device())
@@ -955,90 +987,6 @@ fn device_repr(device: Device) -> String {
         Device::Mps => "mps:0".to_owned(),
         Device::Vulkan => "vulkan".to_owned(),
     }
-}
-
-/// `tensor` with the weights of each bridge factorized, so that the right
-/// factor of an SVD comes out isometric; `tensor` itself without
-/// intertwiners.
-///
-/// The weights `W` of each bridge, of the left charge `q`, are decomposed
-/// as `U S Vh` by [`svd_robust`], keeping the `k` components of singular
-/// values at least [`DEFAULT_CUTOFF`], and at least one. The bridge takes
-/// the weights `sqrt(irrep_dim(q)) Vh[:k]`, and the block the matrix
-/// `U[:, :k] S[:k] / sqrt(irrep_dim(q))` on its component axis, which
-/// leaves the physical tensor as it was.
-fn regularize_for_svd<'a>(
-    tensor: &'a Tensor,
-    left_axis: usize,
-    log: &mut dyn FnMut(&str),
-) -> Result<Cow<'a, Tensor>> {
-    let Some(intw) = tensor.intw() else {
-        return Ok(Cow::Borrowed(tensor));
-    };
-    let group = tensor.group()?;
-    if group.is_abelian() {
-        return Ok(Cow::Borrowed(tensor));
-    }
-    let mut data = Blocks::new();
-    let mut bridges = Intertwiners::new();
-    for (key, bridge) in intw {
-        #[allow(
-            clippy::cast_precision_loss,
-            reason = "irrep dimensions are far below 2^53, as Python's float() takes them"
-        )]
-        let target = (group.irrep_dim(&key[left_axis])? as f64).sqrt();
-        let (u, s, vh, _) = svd_robust(bridge.weights(), None, log)?;
-        let k = s
-            .f_ge(DEFAULT_CUTOFF)?
-            .f_sum(None::<Kind>)?
-            .f_int64_value(&[])?
-            .max(1);
-        let block = tensor
-            .data()
-            .get(key)
-            .ok_or_else(|| Error::Key(tuple_repr(key)))?;
-        let mut shape = block.size();
-        if let Some(last) = shape.last_mut() {
-            *last = k;
-        }
-        let coefficients = u.f_narrow(1, 0, k)?.f_mul(&s.f_narrow(0, 0, k)?)?;
-        let reduced = block
-            .f_flatten(0, -2)?
-            .f_matmul(&coefficients)?
-            .f_div_scalar(target)?
-            .f_reshape(&shape)?;
-        let weights = vh
-            .f_narrow(0, 0, k)?
-            .f_mul_scalar(target)?
-            .f_to_kind(bridge.kind())?;
-        data.insert(key.clone(), reduced);
-        bridges.insert(key.clone(), Bridge::new(bridge.cgspec().clone(), weights)?);
-    }
-    Ok(Cow::Owned(Tensor::assemble(
-        tensor.indices().to_vec(),
-        tensor.itags().to_vec(),
-        data,
-        Some(bridges),
-        tensor.kind(),
-        tensor.label().to_owned(),
-    )))
-}
-
-/// The rows of a factorized sector split back into its blocks, each of the
-/// shape of the block past its left axis, by the keys of the blocks.
-fn split_columns(rows: &Dense, pieces: &[Piece]) -> Result<Vec<(BlockKey, Dense)>> {
-    let rank = rows.size()[0];
-    let mut offset = 0;
-    let mut blocks = Vec::with_capacity(pieces.len());
-    for piece in pieces {
-        let width = piece.matrix.size()[1];
-        let mut shape = vec![rank];
-        shape.extend_from_slice(&piece.dims_right);
-        let block = rows.f_narrow(1, offset, width)?.f_reshape(&shape)?;
-        blocks.push((piece.key.clone(), block));
-        offset += width;
-    }
-    Ok(blocks)
 }
 
 /// The bond of a decomposition, against the direction of `left`, of the
@@ -1096,57 +1044,6 @@ fn left_factor(
         data,
         intw,
         kind,
-        DEFAULT_LABEL.to_owned(),
-    ))
-}
-
-/// The right factor of a decomposition, of the flipped bond and the other
-/// indices, from its blocks by their keys in the tensor.
-///
-/// The bridges of the tensor whose left charges are on the bond are
-/// recoupled to the order of the factor by their R-symbols.
-fn right_factor(
-    split: &Split<'_>,
-    bond: &Index,
-    blocks: Vec<(BlockKey, Dense)>,
-    tag: &str,
-) -> Result<Tensor> {
-    let tensor = split.tensor;
-    let perm = &split.perm;
-    let permuted = |key: &[Charge]| -> BlockKey { perm.iter().map(|&i| key[i].clone()).collect() };
-    let data: Blocks = blocks
-        .into_iter()
-        .map(|(key, block)| (permuted(&key), block))
-        .collect();
-    let intw = match tensor.intw() {
-        Some(source) if !split.left_index().group().is_abelian() => {
-            let mut intw = Intertwiners::new();
-            for (key, bridge) in source {
-                if bond.sector_dim(&key[split.left_axis]).is_none() {
-                    continue;
-                }
-                let (rsymbol, cgspec) = compute_rsymbol(bridge, perm)?;
-                let weights = bridge
-                    .weights()
-                    .f_matmul(&rsymbol.f_to_kind(bridge.kind())?)?;
-                intw.insert(permuted(key), Bridge::new(cgspec, weights)?);
-            }
-            Some(intw)
-        }
-        _ => None,
-    };
-    let mut indices = vec![bond.flip()];
-    let mut itags = vec![tag.to_owned()];
-    for &i in &perm[1..] {
-        indices.push(tensor.indices()[i].clone());
-        itags.push(tensor.itags()[i].clone());
-    }
-    Ok(Tensor::assemble(
-        indices,
-        itags,
-        data,
-        intw,
-        tensor.kind(),
         DEFAULT_LABEL.to_owned(),
     ))
 }
