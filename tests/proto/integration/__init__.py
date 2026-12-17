@@ -58,7 +58,8 @@ test_spectrum.py
 test_propagation.py
     Tests for device argument propagation (accelerator required):
     - Explicit device= argument correctly forwarded in identity,
-      isometry, oplus, diag, merge_axes, decomp, contract, load_space
+      isometry, isometry_n, oplus, diag, merge_axes, split_axis, decomp,
+      contract, load_space
     - CPU default vs. accelerator (MPS/CUDA) disambiguation strategy
     - Skipped when no accelerator device is available
 
