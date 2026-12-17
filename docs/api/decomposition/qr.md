@@ -1,6 +1,6 @@
 # qr
 
-QR decomposition returning orthogonal and upper triangular tensors. One axis is separated from all the others and the tensor is factored as `T = Q @ R`, with the isometric factor `Q` carrying the designated axis and `R` carrying the rest. No truncation is involved, so the factorization is exact and the bond it opens is as small as the tensor allows: this is the cheap way to put a tensor into canonical form when no compression is required.
+QR decomposition of a matrix returning orthogonal and upper triangular tensors. The matrix is factored as `M = Q @ R`, with the isometric factor `Q` carrying the row index and `R` carrying the column index. No truncation is involved, so the factorization is exact and the bond it opens is as small as the matrix allows: this is the cheap way to put a tensor into canonical form when no compression is required.
 
 ::: nicole.proto.decomp.qr
     options:
@@ -9,9 +9,9 @@ QR decomposition returning orthogonal and upper triangular tensors. One axis is 
 
 ## Description
 
-The bond index between the two factors carries exactly the charges of the separated axis, with its direction reversed, so `Q` comes out with `(left_index, bond_index)` and `R` with the flipped bond followed by the remaining indices. Each bond sector holds the rank of its charge block, meaning the smaller of the separated dimension and the combined dimension of everything else — a sector wide on the left but narrow on the right shrinks accordingly, and the bond never grows beyond what the factorization supports.
+The input is a matrix, a tensor of two indices whose first axis forms the rows; a tensor of higher order raises `ValueError`. The bond index between the two factors carries exactly the charges of the row index, with its direction reversed, so `Q` comes out with `(row_index, bond_index)` and `R` with the flipped bond followed by the column index. Each bond sector holds the rank of its charge block, meaning the smaller of its row and column dimensions, so the bond never grows beyond what the factorization supports.
 
-Both bond indices are tagged `"_bond"`, and the other itags are carried over from `T`. `qr` takes one axis, as an integer position or an itag, and raises `ValueError` if the itag is missing, if it occurs on more than one axis, or if an integer position is out of range. To separate several axes at once, or to choose the bond itag, go through [decomp](decomp.md) with `mode="QR"`, which merges the axes first before calling this function.
+Both bond indices are tagged `"_bond"`, and the other itags are carried over from the matrix. To decompose a tensor of higher order over any split of its axes, or to choose the bond itag and arrows, go through [decomp](decomp.md) with `mode="QR"`, which merges each side into one index first and splits the factors back after calling this function.
 
 ## Import
 
@@ -26,11 +26,11 @@ from nicole.decomp import qr
 ```python
 from nicole.decomp import qr
 
-# Basic QR decomposition
-Q, R = qr(T, axis=0)
+# QR decomposition of a matrix
+Q, R = qr(M)
 
-# Using itag
-Q, R = qr(T, axis="physical")
+# The columns of a transposed matrix, as rows
+Q, R = qr(M.permute([1, 0]))
 
 # Verify orthogonality: Q†Q = I
 from nicole import contract
@@ -47,7 +47,8 @@ QdagQ = contract(Q.conj(), Q)
 ## Notes
 
 - Use `decomp(..., mode="QR")` for most cases with additional options (flow, itag customization)
-- Use `qr()` directly when you need simple, low-level QR decomposition
+- Use `qr()` directly when you need simple, low-level QR decomposition of a matrix
 - No truncation is applied in QR decomposition
 - QR is useful for obtaining canonical forms without compression
-- Contracting `Q` with its conjugate over the separated axis gives the identity on the bond, one identity block per bond charge
+- Contracting `Q` with its conjugate over the row axis gives the identity on the bond, one identity block per bond charge
+- For a generic group, `R` carries the intertwiners of the matrix at the weight `sqrt(irrep_dim(q))` of [identity](../creation/identity.md), the weights of the input being absorbed into its data
