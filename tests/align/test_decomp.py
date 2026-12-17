@@ -18,11 +18,12 @@
 
 """Alignment of the decompositions: `svd`, `qr`, `eig`, and `decomp`.
 
-Tensors are the random tensors of the alignment of `Tensor`. Both implementations call
-the same LAPACK kernels on the same matrices in the same order, and the randomized SVD
-draws from the same generator, so the factors agree bit for bit, keys in order
-included. The one exception is a Hermitian matrix built by a sum, whose keys come in an
-order of their own on each side; its eigenpairs are compared as sets of keys.
+Tensors are the random tensors of the alignment of `Tensor`, and a matrix of three
+indices merges the last two first. Both implementations call the same LAPACK kernels on
+the same matrices in the same order, and the randomized SVD draws from the same
+generator, so the factors agree bit for bit, keys in order included. The one exception
+is a Hermitian matrix built by a sum, whose keys come in an order of their own on each
+side; its eigenpairs are compared as sets of keys.
 """
 
 from __future__ import annotations
@@ -105,6 +106,18 @@ truncations = st.one_of(
 )
 
 
+def matrix(
+    nicole: ModuleType, family: List[IndexSpec], seed: int, dtype: torch.dtype, compact: bool
+) -> Any:
+    """The random tensor of a family as a matrix: its first axis against the others,
+    merged into one when there are two."""
+    tensor = random_tensor(nicole, family, seed, dtype)
+    if len(family) == 2:
+        return tensor
+    merged, _ = nicole.merge_axes(tensor, ["t1", "t2"], merged_tag="m", compact=compact)
+    return merged.permute([1, 0])
+
+
 @st.composite
 def axes_of(draw: Callable, family: List[IndexSpec]) -> Any:
     """One axis of a family, by position or by tag."""
@@ -116,14 +129,13 @@ def axes_of(draw: Callable, family: List[IndexSpec]) -> Any:
 
 
 @few
-@given(families(), seeds, st.sampled_from(DTYPES), truncations, st.data())
-def test_svd(family, seed, dtype, trunc, data):
+@given(families(), seeds, st.sampled_from(DTYPES), truncations, st.booleans())
+def test_svd(family, seed, dtype, trunc, compact):
     """The exact SVD agrees, with its information, for every truncation."""
-    axis = data.draw(axes_of(family))
 
     def recipe(nicole):
-        tensor = random_tensor(nicole, family, seed, dtype)
-        return factorize(nicole).svd(tensor, axis, trunc, requires_info=True)
+        M = matrix(nicole, family, seed, dtype, compact)
+        return factorize(nicole).svd(M, trunc, requires_info=True)
 
     assert_same_factors(recipe)
 
@@ -132,7 +144,7 @@ def test_svd(family, seed, dtype, trunc, data):
 @given(families(), seeds, st.sampled_from(DTYPES), nkeeps, seeds, st.data())
 def test_randomized_svd(family, seed, dtype, nkeep, seed_rsvd, data):
     """The randomized SVD of a given seed draws alike, of every budget and parameters."""
-    axis = data.draw(axes_of(family))
+    compact = data.draw(st.booleans())
     trunc = {
         "nkeep": nkeep,
         "seed": seed_rsvd,
@@ -141,8 +153,8 @@ def test_randomized_svd(family, seed, dtype, nkeep, seed_rsvd, data):
     }
 
     def recipe(nicole):
-        tensor = random_tensor(nicole, family, seed, dtype)
-        return factorize(nicole).svd(tensor, axis, trunc, requires_info=True, engine="random")
+        M = matrix(nicole, family, seed, dtype, compact)
+        return factorize(nicole).svd(M, trunc, requires_info=True, engine="random")
 
     assert_same_factors(recipe)
 
@@ -151,12 +163,11 @@ def test_randomized_svd(family, seed, dtype, nkeep, seed_rsvd, data):
 
 
 @few
-@given(families(), seeds, st.sampled_from(DTYPES), st.data())
-def test_qr(family, seed, dtype, data):
+@given(families(), seeds, st.sampled_from(DTYPES), st.booleans())
+def test_qr(family, seed, dtype, compact):
     """The QR decomposition agrees."""
-    axis = data.draw(axes_of(family))
     assert_same_factors(
-        lambda nicole: factorize(nicole).qr(random_tensor(nicole, family, seed, dtype), axis)
+        lambda nicole: factorize(nicole).qr(matrix(nicole, family, seed, dtype, compact))
     )
 
 
@@ -243,19 +254,22 @@ def test_decomp_of_several_axes(family, seed, mode, flow, itag, nkeep, data):
 # Refusals
 
 
+def three(nicole: ModuleType) -> Any:
+    """A random U(1) tensor of three indices, which no matrix factorization takes."""
+    sectors = (nicole.Sector(0, 1), nicole.Sector(1, 2))
+    indices = [nicole.Index(nicole.Direction(d), nicole.U1Group(), sectors) for d in (1, 1, -1)]
+    return nicole.Tensor.random(indices, seed=0, itags=["a", "b", "c"])
+
+
 @pytest.mark.parametrize(
     "call",
     [
-        pytest.param(lambda n, f, a, b: f.svd(a, 0, [1]), id="svd trunc type"),
-        pytest.param(lambda n, f, a, b: f.svd(a, 0, {"rank": 1}), id="svd trunc key"),
-        pytest.param(lambda n, f, a, b: f.svd(a, 0, engine="fast"), id="svd engine"),
-        pytest.param(lambda n, f, a, b: f.svd(a, 0, engine="random"), id="svd random no nkeep"),
-        pytest.param(lambda n, f, a, b: f.svd(a, "x"), id="svd tag"),
-        pytest.param(lambda n, f, a, b: f.svd(a, 5), id="svd axis"),
-        pytest.param(lambda n, f, a, b: f.svd(a, -3), id="svd negative axis"),
-        pytest.param(lambda n, f, a, b: f.svd(b, "i"), id="svd ambiguous tag"),
-        pytest.param(lambda n, f, a, b: f.qr(a, "x"), id="qr tag"),
-        pytest.param(lambda n, f, a, b: f.qr(a, 2), id="qr axis"),
+        pytest.param(lambda n, f, a, b: f.svd(a, [1]), id="svd trunc type"),
+        pytest.param(lambda n, f, a, b: f.svd(a, {"rank": 1}), id="svd trunc key"),
+        pytest.param(lambda n, f, a, b: f.svd(a, engine="fast"), id="svd engine"),
+        pytest.param(lambda n, f, a, b: f.svd(a, engine="random"), id="svd random no nkeep"),
+        pytest.param(lambda n, f, a, b: f.svd(three(n)), id="svd tensor"),
+        pytest.param(lambda n, f, a, b: f.qr(three(n)), id="qr tensor"),
         pytest.param(lambda n, f, a, b: f.eig(a, trunc={"rank": 1}), id="eig trunc key"),
         pytest.param(lambda n, f, a, b: n.decomp(a, 0, "LU"), id="decomp mode"),
         pytest.param(lambda n, f, a, b: n.decomp(a, 0, flow="->"), id="decomp flow"),
@@ -302,7 +316,7 @@ def test_refusals_of_the_engine_alone():
     tensor = u1_pair(ENGINE, ["i", "j"])
     module = factorize(ENGINE)
     with pytest.raises(ValueError, match="nkeep must be a non-negative integer, got -1"):
-        module.svd(tensor, 0, {"nkeep": -1})
+        module.svd(tensor, {"nkeep": -1})
     with pytest.raises(ValueError, match="Invalid order 'up'. Must be 'ascend' or 'descend'"):
         module.eig(u1_pair(ENGINE, ["i", "i"]), order="up")
     assert_same_outcome(lambda nicole: nicole.decomp(u1_pair(nicole, ["i", "j"]), 0.5))
