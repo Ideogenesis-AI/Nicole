@@ -88,12 +88,20 @@ test_maneuver.py
     Tests for structural tensor maneuvers:
     - allclose(), conj(), permute(), transpose()
     - retag(), invert(), insert_index(), squeeze()
-    - merge_axes(), trim_zero_blocks()
+    - trim_zero_blocks()
 
 test_oplus.py
     Tests for direct sum operations:
     - oplus(): direct sum expanding bond dimensions and charge spaces
     - Compatibility with contractions and other operations
+
+test_reshape.py
+    Tests for merging axes and splitting them back:
+    - merge_axes() and split_axis() round trips for Abelian and generic groups,
+      from leading to terminal axes and up to 7th order
+    - ReshapeMap layout, agreement with isometry_n and with chained isometries
+    - Conjugate layout, and merging both sides of a contraction
+    - Splitting decomposition factors at any position, storage isolation, and autograd
 
 Key Operations Tested
 ---------------------
