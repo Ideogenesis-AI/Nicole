@@ -287,9 +287,11 @@ def isometry_n(
 ) -> Tensor:
     """Return an (n+1)th order tensor that fuses n indices into a single fused index.
 
-    This function constructs an n-to-1 isometry by sequentially applying 2-to-1
-    isometries. Indices are fused in order of increasing dimension to minimize
-    intermediate tensor sizes and computational complexity.
+    The isometry is the dense form of the `ReshapeMap` of the indices: they are
+    fused left-associatively in their given order, and each combination of
+    sectors, with each fusion path for a generic group, embeds an identity at
+    its row range of the fused index. Contracting it with a tensor thus gives
+    what `merge_axes` returns, which avoids building this tensor.
 
     The resulting isometry has n indices with directions opposite to the input
     indices (to enable natural contraction), plus one fused index whose direction
@@ -323,15 +325,12 @@ def isometry_n(
         If fewer than 2 indices are provided, if indices don't share the same
         symmetry group, or if `itags` length doesn't match `len(indices) + 1`.
     """
-    # Avoid circular import by importing contract here
-    from .contract import contract
+    from .reshape import ReshapeMap
 
-    # Step 1: Input Validation
     n = len(indices)
     if n < 2:
         raise ValueError(f"Need at least 2 indices to fuse, got {n}")
 
-    # Check all indices share the same symmetry group
     group = indices[0].group
     for i, idx in enumerate(indices[1:], start=1):
         if idx.group != group:
@@ -340,93 +339,17 @@ def isometry_n(
                 f"Index 0 has group {group}, but index {i} has group {idx.group}"
             )
 
-    # Validate itags length if provided
-    if itags is not None:
-        if len(itags) != n + 1:
-            raise ValueError(
-                f"itags must have length {n + 1} (n indices + 1 fused), got {len(itags)}"
-            )
-
-    # Step 2: Flip All Input Indices
-    # Flip directions to get opposite directions (for natural contraction)
-    flipped_indices = [idx.flip() for idx in indices]
-    
-    # Step 3: Sort Indices by Dimension
-    # Create list of (index, original_position) and sort by dimension
-    indexed_indices = [(idx, i) for i, idx in enumerate(flipped_indices)]
-    sorted_indices = sorted(indexed_indices, key=lambda x: x[0].dim)
-    
-    # Extract sorted indices and track their original positions
-    sorted_idx_list = [idx for idx, _ in sorted_indices]
-    original_positions = [orig_pos for _, orig_pos in sorted_indices]
-    
-    # Create inverse permutation to restore original order later
-    inverse_perm = [0] * n
-    for sorted_pos, orig_pos in enumerate(original_positions):
-        inverse_perm[orig_pos] = sorted_pos
-
-    # Step 4: Sequential Fusion
-    # Start with the two smallest indices (positions 0 and 1 in sorted order)
-    first_idx = sorted_idx_list[0]
-    second_idx = sorted_idx_list[1]
-    
-    # Create first 2-to-1 isometry
-    # For n=2 (base case), use the specified direction; otherwise use OUT for intermediate
-    first_fused_dir = direction if n == 2 else Direction.OUT
-    accu_iso = isometry(
-        first_idx,
-        second_idx,
-        dtype=dtype,
-        device=device,
-        itags=(f"_iso_n_0", f"_iso_n_1", f"_iso_n_fused_0"),
-        fused_direction=first_fused_dir,
-    )
-    
-    # Sequentially fuse remaining indices
-    for i in range(2, n):
-        # Get the fused index from the accumulated isometry (last index)
-        fused_idx = accu_iso.indices[-1]
-        fused_tag = accu_iso.itags[-1]
-        
-        # Get next index to fuse
-        next_idx = sorted_idx_list[i]
-        
-        # Flip the fused index to get opposite direction for contraction
-        fused_idx_flipped = fused_idx.flip()
-        
-        # Determine if this is the last fusion
-        is_last = (i == n - 1)
-        # Use OUT for intermediate, use specified direction for final
-        fused_dir = direction if is_last else Direction.OUT
-        
-        # Create new 2-to-1 isometry; reuse fused_tag so the contracted indices match
-        new_iso = isometry(
-            fused_idx_flipped,
-            next_idx,
-            dtype=dtype,
-            device=device,
-            itags=(fused_tag, f"_iso_n_{i}", f"_iso_n_fused_{i}"),
-            fused_direction=fused_dir,
+    if itags is None:
+        itags = ["_init_"] * (n + 1)
+    elif len(itags) != n + 1:
+        raise ValueError(
+            f"itags must have length {n + 1} (n indices + 1 fused), got {len(itags)}"
         )
-        
-        # Contract: last index of accu_iso with first index of new_iso
-        accu_iso_last_idx = len(accu_iso.indices) - 1
-        accu_iso = contract(accu_iso, new_iso, axes=(accu_iso_last_idx, 0))
-    
-    # After all fusions, accu_iso has n indices (in sorted order) + 1 fused index
-    # The original indices are at positions 0..n-1; the fused index is at position n
-    
-    # Step 5: Restore Original Index Order
-    # Create permutation that moves indices back to their original positions
-    # The fused index (currently at position n) stays at position n
-    perm = inverse_perm + [n]
-    accu_iso.permute(perm, in_place=True)
-    
-    # Step 6: Apply Tags
-    if itags is not None:
-        accu_iso.retag(itags)
-    else:
-        accu_iso.retag(["_init_"] * (n + 1))
-    
-    return accu_iso
 
+    if device is None:
+        device = torch.get_default_device()
+    device = torch.device(device)
+    dtype = normalize_dtype_for_device(dtype, device)
+
+    reshape_map = ReshapeMap.build(indices, itags[:n], direction)
+    return reshape_map.isometry(dtype=dtype, device=device, fused_tag=itags[n])
