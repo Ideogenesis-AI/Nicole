@@ -1478,7 +1478,7 @@ def test_intertwiner_weights_stay_real_through_operations():
     assert _max_abs_imag_weight(complex_a + complex_a) == 0.0
     assert _max_abs_imag_weight(contract(complex_a, B * (1 + 0.5j))) == 0.0
 
-    U, _, Vh = svd(complex_a, 1)
+    U, _, Vh = svd(complex_a.permute([1, 0]))
     assert _max_abs_imag_weight(U) == 0.0
     assert _max_abs_imag_weight(Vh) == 0.0
 
@@ -1504,7 +1504,7 @@ def test_real_dtype_survives_every_operation():
     assert contract(A, B).dtype is torch.float64
 
     # svd hands back S as a mapping of singular-value blocks, not a Tensor
-    U, S_blocks, Vh = svd(A, 1)
+    U, S_blocks, Vh = svd(A.permute([1, 0]))
     assert U.dtype is torch.float64
     assert Vh.dtype is torch.float64
     for block in S_blocks.values():
