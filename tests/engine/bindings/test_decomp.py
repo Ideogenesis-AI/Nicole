@@ -52,6 +52,14 @@ def u1_tensor(seed=0, itags=("i", "j", "k")):
     return Tensor.random(indices, seed=seed, itags=list(itags))
 
 
+def u1_matrix(seed=0):
+    """A random U(1) matrix of an index and the fusion of two more, tagged `i` and `jk`."""
+    merged, _ = engine.merge_axes(
+        u1_tensor(seed), ["j", "k"], merged_tag="jk", direction=Direction.IN
+    )
+    return merged.permute([1, 0])
+
+
 def su2_matrix(seed=0):
     """A random SU(2) matrix, whose unit weights are not the canonical ones."""
     sectors = (Sector(0, 2), Sector(1, 1), Sector(2, 2))
@@ -59,12 +67,12 @@ def su2_matrix(seed=0):
     return Tensor.random([index, index.flip()], seed=seed, itags=["a", "a"])
 
 
-def nan_tensor():
-    """A U(1) tensor whose every block is NaN, on which no SVD converges."""
-    tensor = u1_tensor()
-    for block in tensor.data.values():
+def nan_matrix():
+    """A U(1) matrix whose every block is NaN, on which no SVD converges."""
+    matrix = u1_matrix()
+    for block in matrix.data.values():
         block.fill_(math.nan)
-    return tensor
+    return matrix
 
 
 # Module layout
@@ -101,26 +109,26 @@ def test_module_has_the_names_the_prototype_imports():
 
 def test_svd_returns_factors_and_plain_blocks():
     """The singular values are plain tensors keyed by pairs of charges."""
-    tensor = u1_tensor()
-    U, S, Vh = decomp_module.svd(tensor, 0)
-    assert U.group is tensor.group and Vh.group is tensor.group
-    assert U.itags == ("i", "_bond_L") and Vh.itags[0] == "_bond_R"
+    matrix = u1_matrix()
+    U, S, Vh = decomp_module.svd(matrix)
+    assert U.group is matrix.group and Vh.group is matrix.group
+    assert U.itags == ("i", "_bond_L") and Vh.itags == ("_bond_R", "jk")
     assert all(isinstance(key, tuple) and len(key) == 2 for key in S)
     assert all(type(block) is torch.Tensor and block.dim() == 1 for block in S.values())
 
 
 def test_svd_reports_its_information_on_request():
     """The information names the engine, and lists no fallback when none ran."""
-    tensor = u1_tensor()
-    *_, info = decomp_module.svd(tensor, 0, {"nkeep": 3}, requires_info=True)
+    matrix = u1_matrix()
+    *_, info = decomp_module.svd(matrix, {"nkeep": 3}, requires_info=True)
     assert set(info) == {"discarded_weight", "engine", "fallbacks"}
     assert isinstance(info["discarded_weight"], float) and 0 < info["discarded_weight"] < 1
     assert info["engine"] == "exact" and info["fallbacks"] == {}
     *_, info = decomp_module.svd(
-        tensor, 0, {"nkeep": 3, "seed": 0}, requires_info=True, engine="random"
+        matrix, {"nkeep": 3, "seed": 0}, requires_info=True, engine="random"
     )
     assert info["engine"] == "random"
-    assert len(decomp_module.svd(tensor, 0, engine="exact")) == 3
+    assert len(decomp_module.svd(matrix, engine="exact")) == 3
 
 
 def test_eig_returns_a_tensor_and_plain_blocks():
@@ -164,38 +172,38 @@ def test_decomp_returns_two_or_three_factors():
 def test_svd_takes_keywords_only_after_the_truncation():
     """`requires_info` and `engine` are keyword-only, as in the prototype."""
     with pytest.raises(TypeError):
-        decomp_module.svd(u1_tensor(), 0, None, True)
+        decomp_module.svd(u1_matrix(), None, True)
 
 
 def test_svd_refuses_an_unknown_engine():
     """The engine is `"exact"` or `"random"`."""
     with pytest.raises(ValueError, match="Invalid engine 'fast'. Must be 'exact' or 'random'"):
-        decomp_module.svd(u1_tensor(), 0, engine="fast")
+        decomp_module.svd(u1_matrix(), engine="fast")
 
 
 def test_truncations_of_the_wrong_form_are_refused():
     """A truncation is a dictionary of known keys and a non-negative `nkeep`."""
-    tensor = u1_tensor()
+    matrix = u1_matrix()
     with pytest.raises(ValueError, match="trunc must be a dict"):
-        decomp_module.svd(tensor, 0, [("nkeep", 1)])
+        decomp_module.svd(matrix, [("nkeep", 1)])
     with pytest.raises(ValueError, match=r"Invalid truncation mode\(s\): \{'rank'\}"):
-        decomp_module.svd(tensor, 0, {"rank": 1})
+        decomp_module.svd(matrix, {"rank": 1})
     with pytest.raises(ValueError, match="nkeep must be a non-negative integer, got -2"):
-        engine.decomp(tensor, 0, trunc={"nkeep": -2})
+        engine.decomp(u1_tensor(), 0, trunc={"nkeep": -2})
     with pytest.raises(ValueError, match="Must be 'nkeep' or 'thresh'"):
         decomp_module.eig(su2_matrix(), trunc={"seed": 0})
 
 
 def test_randomized_parameters_are_clamped_and_a_seed_may_be_none():
     """A negative oversampling or number of iterations counts as none, as in torch."""
-    tensor = u1_tensor()
+    matrix = u1_matrix()
     trunc = {"nkeep": 4, "seed": 0}
     clamped = {**trunc, "oversample": -3, "niter": -1}
     zero = {**trunc, "oversample": 0, "niter": 0}
-    _, S, _ = decomp_module.svd(tensor, 0, clamped, engine="random")
-    _, expected, _ = decomp_module.svd(tensor, 0, zero, engine="random")
+    _, S, _ = decomp_module.svd(matrix, clamped, engine="random")
+    _, expected, _ = decomp_module.svd(matrix, zero, engine="random")
     assert all(torch.equal(S[key], expected[key]) for key in expected)
-    decomp_module.svd(tensor, 0, {"nkeep": 4, "seed": None}, engine="random")
+    decomp_module.svd(matrix, {"nkeep": 4, "seed": None}, engine="random")
 
 
 def test_eig_refuses_an_unknown_order():
@@ -242,26 +250,26 @@ def test_decomp_refuses_an_axis_as_python_indexes_a_tuple():
 
 def test_a_seed_reproduces_the_randomized_svd_and_spares_the_global_generator():
     """Two runs of one seed agree, and the generator of the caller is left as it was."""
-    tensor = u1_tensor()
+    matrix = u1_matrix()
     trunc = {"nkeep": 3, "seed": 5}
     state = torch.get_rng_state()
-    _, first, _ = decomp_module.svd(tensor, 0, trunc, engine="random")
-    _, second, _ = decomp_module.svd(tensor, 0, trunc, engine="random")
+    _, first, _ = decomp_module.svd(matrix, trunc, engine="random")
+    _, second, _ = decomp_module.svd(matrix, trunc, engine="random")
     assert torch.equal(torch.get_rng_state(), state)
     assert all(torch.equal(first[key], second[key]) for key in first)
 
 
 def test_without_a_seed_the_randomized_svd_draws_from_the_global_generator():
     """The global generator advances, and a manual seed reproduces the draw."""
-    tensor = u1_tensor()
+    matrix = u1_matrix()
     trunc = {"nkeep": 3, "oversample": 0, "niter": 0}
     torch.manual_seed(11)
-    U, _, _ = decomp_module.svd(tensor, 0, trunc, engine="random")
+    U, _, _ = decomp_module.svd(matrix, trunc, engine="random")
     torch.manual_seed(11)
-    again, _, _ = decomp_module.svd(tensor, 0, trunc, engine="random")
+    again, _, _ = decomp_module.svd(matrix, trunc, engine="random")
     assert U == again
     state = torch.get_rng_state()
-    decomp_module.svd(tensor, 0, trunc, engine="random")
+    decomp_module.svd(matrix, trunc, engine="random")
     assert not torch.equal(torch.get_rng_state(), state)
 
 
@@ -273,7 +281,7 @@ def test_a_failed_svd_raises_the_error_of_torch_and_logs_the_ladder(caplog):
     `torch.linalg.LinAlgError`."""
     with caplog.at_level(logging.DEBUG, logger="nicole.decomp"):
         with pytest.raises(torch.linalg.LinAlgError, match="no fallback succeeded"):
-            decomp_module.svd(nan_tensor(), 0)
+            decomp_module.svd(nan_matrix())
     messages = [record.getMessage() for record in caplog.records]
     assert all(record.name == "nicole.decomp" for record in caplog.records)
     assert messages[0].startswith("torch.linalg.svd did not converge (sector ")
@@ -284,7 +292,7 @@ def test_nothing_is_logged_above_the_debug_level(caplog):
     """The records are at the DEBUG level, and silent by default."""
     with caplog.at_level(logging.INFO, logger="nicole.decomp"):
         with pytest.raises(torch.linalg.LinAlgError):
-            engine.decomp(nan_tensor(), 0)
+            engine.decomp(nan_matrix(), 0)
     assert caplog.records == []
 
 
