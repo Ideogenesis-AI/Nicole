@@ -23,16 +23,16 @@ value decomposition (SVD) components, QR decomposition, and eigen-decomposition.
 
 Functions
 ---------
-svd(T, axis, trunc=None, requires_info=False, engine="exact")
-    Low-level SVD returning U tensor, singular values dict, and Vh tensor.
-    Returns singular values as 1D arrays for memory efficiency. The "random"
-    engine substitutes a randomized SVD, tuned through the same trunc dict, and
-    either engine falls back through a ladder of alternative routes when the
-    direct call fails to converge.
+svd(M, trunc=None, requires_info=False, engine="exact")
+    Low-level SVD of a matrix returning U tensor, singular values dict, and Vh
+    tensor. Returns singular values as 1D arrays for memory efficiency. The
+    "random" engine substitutes a randomized SVD, tuned through the same trunc
+    dict, and either engine falls back through a ladder of alternative routes
+    when the direct call fails to converge.
 
-qr(T, axis)
-    QR decomposition returning Q (orthogonal) and R (upper triangular) tensors.
-    Separates specified axis into Q, all other axes go to R. No truncation applied.
+qr(M)
+    QR decomposition of a matrix returning Q (orthogonal) and R (upper
+    triangular) tensors. No truncation applied.
 
 eig(T, itag=None, order="ascend", trunc=None, is_hermitian=False)
     Eigenvalue decomposition of square matrix returning U tensor and eigenvalues dict.
@@ -47,13 +47,16 @@ decomp(T, axes, mode="SVD", flow="><", itag=None, trunc=None)
     - "UR": Returns (U, R) where R = S*Vh
     - "LV": Returns (L, V) where L = U*S
     - "QR": Returns (Q, R) where Q is orthogonal and R is upper triangular
-    The flow parameter controls arrow directions. The itag parameter customizes bond tags.
+    The flow parameter controls arrow directions. The itag parameter customizes
+    bond tags. Any split of the axes into rows and columns is accepted: each
+    side is merged into one index, the matrix is decomposed, and the factors
+    are split back.
 """
 
 from __future__ import annotations
 
 from typing import Dict, List, Literal, Sequence, Tuple, MutableMapping
-from typing import Any, Iterator, Optional, Union
+from typing import TYPE_CHECKING, Any, Iterator, Optional, Union
 import contextlib
 import logging
 import math
@@ -66,6 +69,9 @@ from .tensor import Tensor
 from .typing import Direction, Sector
 from .typing import real_dtype_for
 from .symmetry import delegate as dg
+
+if TYPE_CHECKING:
+    from .reshape import ReshapeMap
 
 # Library logger: deliberately left without a handler or a level, so its records
 # stay inert until the application configures logging.getLogger("nicole").
@@ -260,7 +266,7 @@ def _rsvd_budget(ranks: Dict[tuple, int], nkeep: int) -> Dict[tuple, int]:
     Parameters
     ----------
     ranks:
-        Full rank `min(rows, cols)` of each sector's matrix, keyed by left charge.
+        Full rank `min(rows, cols)` of each sector's matrix, keyed by sector.
     nkeep:
         Global number of singular values the caller intends to retain.
 
@@ -298,86 +304,73 @@ def _rsvd_rng(device: torch.device, seed: Optional[int]) -> Iterator[None]:
         yield
 
 
-def _regularize_for_svd(T: Tensor, left_axis: int) -> Tensor:
-    """Return a working copy of T with canonicalized intertwiner weights.
+def _normalized_blocks(M: Tensor) -> Dict[BlockKey, torch.Tensor]:
+    """Return the normalized blocks of a matrix, as plain matrices.
 
-    The isometry condition Vh @ Vh† = I requires W W† = irrep_dim(q_left) · I,
-    i.e. the weight matrix must be a scaled unitary with scale = sqrt(irrep_dim).
-    For each block, the weight matrix W is SVD-decomposed as W = U S Vh.
-    The working copy carries:
-
-        W_new  = sqrt(irrep_dim) · Vh[:k, :]   (orthonormal rows at canonical scale)
-        R_new  = R @ (U[:, :k] · S[:k]) / sqrt(irrep_dim)
-
-    so that R_new @ W_new = R @ W (physical tensor unchanged).
-
-    The coefficient matrix M = (U[:, :k] · S[:k]) / sqrt(irrep_dim) is treated as a
-    constant (derived from bridge.weights, not from T.data), so the operation
-    R_new = R @ M is a differentiable linear map.  Gradients therefore flow from
-    the returned working tensor back to the original T.data leaves unchanged.
-
-    The original T is never modified.
-    Returns T itself (no copy) for Abelian tensors or tensors without intw.
+    For a generic group, a block of a matrix has a single outer multiplicity, so
+    its components collapse onto it through the weights. The normalized block
+    is the block in units of `sqrt(irrep_dim(q))`, the weight of `identity`,
+    which every factor of the decomposition carries. The map is linear in the
+    data, so gradients flow through it.
     """
-    if T.intw is None or T.group.is_abelian:
-        return T
+    if M.intw is None:
+        return dict(M.data)
+    normalized: Dict[BlockKey, torch.Tensor] = {}
+    for key, arr in M.data.items():
+        weights = M.intw[key].weights[:, 0].to(dtype=arr.dtype)
+        normalized[key] = (arr @ weights) / math.sqrt(M.group.irrep_dim(key[0]))
+    return normalized
 
-    group = T.group
-    cutoff = 1e-14
 
-    new_data: Dict[BlockKey, torch.Tensor] = {}
-    new_intw: Dict[BlockKey, dg.Bridge] = {}
+def _build_matrix(
+    indices: Tuple[Index, Index],
+    itags: Tuple[str, str],
+    blocks: Dict[BlockKey, torch.Tensor],
+    dtype: torch.dtype,
+    device: torch.device,
+    cgspecs: Optional[Dict[BlockKey, Any]] = None,
+) -> Tensor:
+    """Assemble a matrix from its normalized blocks, inverting `_normalized_blocks`.
 
-    for key, bridge in T.intw.items():
-        q_left = key[left_axis]
-        target = math.sqrt(group.irrep_dim(q_left))
-
-        # SVD of the weight matrix W = U S Vh. Components whose singular
-        # values fall below cutoff are linearly dependent and are dropped.
-        # Routed through the fallback ladder: a non-convergence here would take
-        # down the whole decomposition of a generic-symmetry tensor.
-        U, S, Vh, _ = _svd_robust(bridge.weights)
-        k = max(1, int((S >= cutoff).sum().item()))
-
-        # New data: R_new = R_flat @ (U[:,:k] · S[:k]) / target.
-        # bridge.weights has no requires_grad, so U/S/Vh are plain constants;
-        # the matmul is a differentiable linear map w.r.t. T.data[key].
-        data = T.data[key]
-        r_flat = data.flatten(0, -2)
-        new_data[key] = (r_flat @ (U[:, :k] * S[:k]) / target).reshape(data.shape[:-1] + (k,))
-
-        # New weights: W_new = target · Vh[:k, :].  Rows are orthonormal and
-        # scaled by target, so W_new @ W_new† = target² · I, satisfying the
-        # isometry condition (see docstring).
-        new_intw[key] = dg.Bridge(
-            cgspec=bridge.cgspec,
-            weights=(target * Vh[:k, :]).to(dtype=bridge.weights.dtype),
+    For a generic group, each block gets a trailing component axis of size 1 and
+    an intertwiner at the weight `sqrt(irrep_dim(q))` of `identity`. The
+    intertwiner is the one of the same key in `cgspecs` when given, and the
+    canonical one of the key otherwise.
+    """
+    group = indices[0].group
+    if group.is_abelian:
+        return Tensor(indices=indices, itags=itags, data=dict(blocks), dtype=dtype)
+    directions = [index.direction for index in indices]
+    data: Dict[BlockKey, torch.Tensor] = {}
+    intw: Dict[BlockKey, dg.Bridge] = {}
+    for key, mat in blocks.items():
+        weights = torch.full(
+            (1, 1), math.sqrt(group.irrep_dim(key[0])), dtype=dtype, device=device
         )
-
-    return Tensor(
-        indices=T.indices, itags=T.itags, data=new_data, intw=new_intw,
-        dtype=T.dtype, label=T.label,
-    )
+        data[key] = mat.unsqueeze(-1)
+        if cgspecs is None:
+            intw[key] = dg.Bridge.from_block(group, key, directions, weights=weights)
+        else:
+            intw[key] = dg.Bridge(cgspec=cgspecs[key], weights=weights)
+    return Tensor(indices=indices, itags=itags, data=data, intw=intw, dtype=dtype)
 
 
 def svd(
-    T: Tensor, 
-    axis: int | str,
+    M: Tensor,
     trunc: Optional[Dict[str, Union[int, float]]] = None,
     *, # keyword-only arguments
     requires_info: bool = False,
     engine: Literal["exact", "random"] = "exact",
 ) -> Tuple[Tensor, MutableMapping[BlockKey, torch.Tensor], Tensor] \
    | Tuple[Tensor, MutableMapping[BlockKey, torch.Tensor], Tensor, Dict[str, Any]]:
-    """Perform a symmetry-preserving SVD separating one axis from all others.
+    """Perform a symmetry-preserving SVD of a matrix.
 
     Parameters
     ----------
-    T:
-        Tensor to be decomposed.
-    axis:
-        Axis to separate from all others. Can be an integer axis or itag.
-        This axis forms the left partition, all others form the right partition.
+    M:
+        Matrix to decompose, a tensor of 2 indices. Its first axis forms the rows
+        and its second the columns. Use `decomp` to decompose a tensor of higher
+        order.
     trunc:
         Truncation specification as a dict. If None, no truncation. Supported keys:
         - "nkeep": Keep at most n singular values globally (largest across all blocks)
@@ -409,15 +402,15 @@ def svd(
     -------
     tuple[Tensor, MutableMapping[BlockKey, torch.Tensor], Tensor]
         When `requires_info=False` (default): 3-tuple `(U, S_blocks, Vh)` where:
-        - U has indices (left_index, bond_index)
+        - U has indices (row_index, bond_index)
         - S_blocks is a Dict mapping block keys to 1D arrays of singular values
-        - Vh has indices (bond_index.flip(), *right_indices)
+        - Vh has indices (bond_index.flip(), col_index)
     tuple[Tensor, MutableMapping[BlockKey, torch.Tensor], Tensor, dict[str, Any]]
         When `requires_info=True`: 4-tuple `(U, S_blocks, Vh, info)` where `info`
         currently contains:
         - "discarded_weight": float in [0, 1), the relative sum of squared singular
           values truncated away across all charge sectors, i.e. the fractional squared
-          2-norm loss ‖T − T_trunc‖²/‖T‖². Zero when `trunc` is None or nothing was cut.
+          2-norm loss ‖M − M_trunc‖²/‖M‖². Zero when `trunc` is None or nothing was cut.
         - "engine": the engine that ran, echoing the argument of the same name.
         - "fallbacks": dict mapping each charge sector that needed the fallback
           ladder to the list of steps it took. Empty when nothing failed.
@@ -425,8 +418,9 @@ def svd(
     Raises
     ------
     ValueError
-        If trunc format is invalid or contains unsupported modes, if engine is not
-        "exact" or "random", or if engine="random" is used without `trunc["nkeep"]`.
+        If M is not a matrix, if trunc format is invalid or contains unsupported
+        modes, if engine is not "exact" or "random", or if engine="random" is used
+        without `trunc["nkeep"]`.
     torch.linalg.LinAlgError
         If a sector fails to converge and no step of the fallback ladder succeeds.
     
@@ -447,12 +441,12 @@ def svd(
         discarded_weight = (Σ_q d_q Σ_dropped s²) / (Σ_q d_q Σ_all s²)
     
     where `d_q = irrep_dim(q)` is the number of degenerate Schmidt values each reduced
-    singular value stands for, so the denominator equals `T.norm()**2`. For Abelian
+    singular value stands for, so the denominator equals `M.norm()**2`. For Abelian
     groups `d_q = 1`. The factor weights the reported value only, not the truncation
     criteria: all `d_q` Schmidt vectors of a multiplet share the same singular value.
     
     Under `engine="random"` the discarded tail is never computed, so the same quantity
-    is obtained from the identity `Σ_i s_i² = ‖M‖_F²`: the denominator comes from the
+    is obtained from the identity `Σ_i s_i² = ‖A‖_F²`: the denominator comes from the
     Frobenius norm of each sector's matrix, exactly and at negligible cost, and the
     numerator is the difference against the retained singular values.
     
@@ -472,28 +466,26 @@ def svd(
     Examples
     --------
     >>> # No truncation
-    >>> U, S_blocks, Vh = svd(T, axis=0)
+    >>> U, S_blocks, Vh = svd(M)
     >>> 
     >>> # Keep top 10 singular values
-    >>> U, S_blocks, Vh = svd(T, axis=0, trunc={"nkeep": 10})
+    >>> U, S_blocks, Vh = svd(M, trunc={"nkeep": 10})
     >>> 
     >>> # Keep singular values >= 0.01
-    >>> U, S_blocks, Vh = svd(T, axis=0, trunc={"thresh": 0.01})
+    >>> U, S_blocks, Vh = svd(M, trunc={"thresh": 0.01})
     >>> 
     >>> # Apply both: first thresh, then nkeep
-    >>> U, S_blocks, Vh = svd(T, axis=0, trunc={"thresh": 0.01, "nkeep": 10})
+    >>> U, S_blocks, Vh = svd(M, trunc={"thresh": 0.01, "nkeep": 10})
     >>> 
     >>> # Special case: inspect discarded weight
-    >>> U, S_blocks, Vh, info = svd(T, axis=0, trunc={"nkeep": 10}, requires_info=True)
+    >>> U, S_blocks, Vh, info = svd(M, trunc={"nkeep": 10}, requires_info=True)
     >>> dw = info["discarded_weight"]
     >>> 
     >>> # Randomized engine: only the leading 10 singular values are computed
-    >>> U, S_blocks, Vh = svd(T, axis=0, trunc={"nkeep": 10}, engine="random")
+    >>> U, S_blocks, Vh = svd(M, trunc={"nkeep": 10}, engine="random")
     >>> 
     >>> # Reproducible randomized decomposition: the tuning rides along in trunc
-    >>> U, S_blocks, Vh = svd(
-    ...     T, axis=0, trunc={"nkeep": 10, "seed": 42}, engine="random"
-    ... )
+    >>> U, S_blocks, Vh = svd(M, trunc={"nkeep": 10, "seed": 42}, engine="random")
     """
     _check_trunc(trunc)
     
@@ -514,77 +506,26 @@ def svd(
             "A 'thresh' criterion alone does not bound the rank."
         )
     
-    # Parse itags to integer axes
-    if isinstance(axis, str):
-        # Check for ambiguity: ensure the itag appears exactly once
-        matching_axes = [i for i, tag in enumerate(T.itags) if tag == axis]
-        if len(matching_axes) == 0:
-            raise ValueError(f"itag '{axis}' not found in tensor")
-        elif len(matching_axes) > 1:
-            raise ValueError(
-                f"Ambiguous axis specification: itag '{axis}' appears at "
-                f"multiple positions {matching_axes}. Please use integer axis instead."
-            )
-        axis_idx = matching_axes[0]
-    else:
-        axis_idx = axis
-        if axis_idx < 0 or axis_idx >= len(T.indices):
-            raise ValueError(f"Axis index {axis_idx} out of range [0, {len(T.indices)})")
-    
-    # Define partitions: single axis vs all others
-    left_axis = axis_idx
-    right_axes = [i for i in range(len(T.indices)) if i != left_axis]
-    
-    # Index-level permutation: moves left_axis to position 0.
-    # Used both for block-key reordering and as the R-symbol argument for intw.
-    perm = [left_axis] + right_axes
-    # For non-Abelian tensors each data block has a trailing OM axis that must
-    # be kept last. The array-level permutation appends that axis index.
-    perm_with_om = perm + [len(T.indices)]  # only used when intw is not None
+    if len(M.indices) != 2:
+        raise ValueError(
+            f"svd decomposes a matrix, a tensor of 2 indices, got {len(M.indices)}; "
+            "use decomp to choose the axes that form the rows"
+        )
+    group = M.group
+    # A row sector of a matrix holds a single block, so blocks and sectors are
+    # one and the same, keyed here by the block key.
+    normalized = _normalized_blocks(M)
 
-    # Canonicalize intertwiner weights so that the resulting Vh is physically
-    # isometric (Vh @ Vh† = identity).  No-op for Abelian tensors.
-    # T_work is a new tensor whose data blocks are derived from T.data via a
-    # differentiable linear map, so gradients flow back to the original T.data leaves.
-    T_work = _regularize_for_svd(T, left_axis)
+    # Multiplicity of a sector in the full state space: each reduced singular
+    # value stands for d_q degenerate full-space Schmidt values.
+    def multiplicity(key: BlockKey) -> float:
+        return 1.0 if group.is_abelian else float(group.irrep_dim(key[0]))
 
-    # Get indices
-    left_index = T.indices[left_axis]
-    right_indices = tuple(T.indices[i] for i in right_axes)
-    right_itags = tuple(T.itags[i] for i in right_axes)
-    
-    # Group blocks by left charge for proper general-purpose SVD
-    # Structure: q_left -> list of (key, arr_perm, dims_right, mat)
-    blocks_by_left_charge: Dict[tuple, List[Tuple[BlockKey, torch.Tensor, Tuple[int, ...], torch.Tensor]]] = {}
-    
-    for key, arr in T_work.data.items():
-        # Permute array to [left_axis] + right_axes (+ trailing OM axis for SU(2))
-        arr_perm = torch.permute(arr, perm) if T_work.intw is None \
-            else torch.permute(arr, perm_with_om)
-        
-        # Get left charge and right charges
-        q_left = key[left_axis]
-        
-        # Reshape to matrix: (dim_left, prod(dims_right))
-        dim_left = arr_perm.shape[0]
-        dims_right = arr_perm.shape[1:]
-        dim_right_prod = math.prod(dims_right)
-        mat = arr_perm.reshape(dim_left, dim_right_prod)
-        
-        # Group by left charge
-        if q_left not in blocks_by_left_charge:
-            blocks_by_left_charge[q_left] = []
-        blocks_by_left_charge[q_left].append((key, arr_perm, dims_right, mat))
-    
-    # Perform SVD for each left charge sector by concatenating all blocks with same q_left
-    svd_results: Dict[tuple, Tuple[torch.Tensor, torch.Tensor, Dict[BlockKey, torch.Tensor]]] = {}
-    bond_charge_dims: Dict[tuple, int] = {}
     # Discarded weight bookkeeping (accumulated as Python floats). Both sums carry
     # the irrep-dimension factor d_q, so their ratio is the physical squared 2-norm
-    # loss ‖T − T_trunc‖²/‖T‖²; see the Notes section of the docstring.
+    # loss ‖M − M_trunc‖²/‖M‖²; see the Notes section of the docstring.
     _discarded_sq = 0.0  # Σ_q d_q Σ_dropped s²
     _total_sq = 0.0      # Σ_q d_q Σ_all s²
-    abelian = T.group.is_abelian
     # Sectors that needed the fallback ladder, mapped to the steps they took.
     fallbacks: Dict[tuple, List[str]] = {}
     
@@ -592,213 +533,110 @@ def svd(
     # global "nkeep" budget is split up front, off the block shapes alone.
     rsvd_budget: Dict[tuple, int] = {}
     if engine == "random":
-        # Rows are shared across a sector; columns accumulate over its blocks.
-        sector_ranks = {
-            q_left: min(blocks[0][3].shape[0], sum(m.shape[1] for *_, m in blocks))
-            for q_left, blocks in blocks_by_left_charge.items()
-        }
-        rsvd_budget = _rsvd_budget(sector_ranks, int(trunc["nkeep"]))
+        rsvd_budget = _rsvd_budget(
+            {key: min(mat.shape) for key, mat in normalized.items()}, int(trunc["nkeep"])
+        )
     
+    triplets: Dict[BlockKey, Tuple[torch.Tensor, torch.Tensor, torch.Tensor]] = {}
     # Seeding is a property of the whole decomposition, not of one sector, so the
     # fork wraps the entire loop. It is a no-op unless a seed was supplied.
-    with _rsvd_rng(T.device, rsvd_seed if engine == "random" else None):
-        for q_left, block_list in blocks_by_left_charge.items():
-            # Concatenate all matrices with the same left charge horizontally
-            mats = [mat for _, _, _, mat in block_list]
-            concatenated_mat = torch.cat(mats, dim=1)
-            
-            # Multiplicity of this sector in the full state space: each reduced singular
-            # value stands for d_q degenerate full-space Schmidt values.
-            mult = 1.0 if abelian else float(T.group.irrep_dim(q_left))
-            
+    with _rsvd_rng(M.device, rsvd_seed if engine == "random" else None):
+        for key, mat in normalized.items():
             if engine == "random":
                 U, s, Vh = _rsvd_matrix(
-                    concatenated_mat, rsvd_budget[q_left],
-                    oversample=rsvd_oversample, niter=rsvd_niter,
+                    mat, rsvd_budget[key], oversample=rsvd_oversample, niter=rsvd_niter,
                 )
                 if requires_info:
                     # No tail to sum here, so the normalization comes from the
-                    # equivalent Σ_i s_i² = ‖M‖_F², one pass over the block.
-                    _total_sq += mult * float(concatenated_mat.norm() ** 2)
+                    # equivalent Σ_i s_i² = ‖A‖_F², one pass over the block.
+                    _total_sq += multiplicity(key) * float(mat.norm() ** 2)
             else:
-                # Perform single SVD on concatenated matrix
-                U, s, Vh, sector_fallbacks = _svd_robust(concatenated_mat, sector=q_left)
+                U, s, Vh, sector_fallbacks = _svd_robust(mat, sector=key[0])
                 if sector_fallbacks:
-                    fallbacks[q_left] = sector_fallbacks
-                
+                    fallbacks[key[0]] = sector_fallbacks
                 if requires_info:
                     # The normalization denominator needs the untruncated spectrum, so
                     # accumulate it here, before any truncation mask is applied below.
-                    _total_sq += mult * float((s ** 2).sum())
+                    _total_sq += multiplicity(key) * float((s ** 2).sum())
             
             # Apply per-block truncation for thresh mode
             if trunc is not None and "thresh" in trunc:
                 keep_mask = s >= trunc["thresh"]
-                # Accumulate discarded weight if info is requested. The randomized
-                # engine is accounted for after the last truncation stage instead.
+                # The randomized engine is accounted for after the last
+                # truncation stage instead.
                 if requires_info and engine == "exact":
-                    _discarded_sq += mult * float((s[~keep_mask] ** 2).sum())
-                # Apply truncation to U, s, and Vh
-                U = U[:, keep_mask]
-                s = s[keep_mask]
-                Vh = Vh[keep_mask, :]
+                    _discarded_sq += multiplicity(key) * float((s[~keep_mask] ** 2).sum())
+                U, s, Vh = U[:, keep_mask], s[keep_mask], Vh[keep_mask]
             
-            # Skip this block if completely truncated
-            if len(s) == 0:
-                continue
-            
-            # Split Vh back to individual blocks
-            Vh_dict: Dict[BlockKey, torch.Tensor] = {}
-            col_offset = 0
-            for key, arr_perm, dims_right, mat in block_list:
-                n_cols = mat.shape[1]
-                Vh_block = Vh[:, col_offset:col_offset+n_cols]
-                # Reshape back to original right dimensions
-                rank = Vh_block.shape[0]
-                Vh_reshaped = Vh_block.reshape((rank,) + dims_right)
-                Vh_dict[key] = Vh_reshaped
-                col_offset += n_cols
-            
-            # Store results grouped by left charge
-            svd_results[q_left] = (U, s, Vh_dict)
-            bond_charge_dims[q_left] = len(s)
+            # A sector truncated away entirely leaves the bond
+            if len(s) > 0:
+                triplets[key] = (U, s, Vh)
     
     # Apply global truncation for nkeep mode
     if trunc is not None and "nkeep" in trunc:
-        # Collect all singular values with their charges
-        all_singular_values = []
-        for q_left, (U, s, Vh_dict) in svd_results.items():
-            for i, val in enumerate(s):
-                all_singular_values.append((val, q_left, i))
-        
-        # Keep top nkeep singular values
-        all_singular_values.sort(key=lambda x: x[0], reverse=True)
-        keep_set = set((q, idx) for _, q, idx in all_singular_values[:trunc["nkeep"]])
-        
-        # Accumulate discarded weight if info is requested. The per-sector multiplicity
-        # is recovered from the charge stored alongside each singular value. The
-        # randomized engine is accounted for after the last truncation stage instead.
+        nkeep = trunc["nkeep"]
+        ranked = sorted(
+            (
+                (val, key, i)
+                for key, (_, s, _) in triplets.items()
+                for i, val in enumerate(s.tolist())
+            ),
+            key=lambda entry: entry[0],
+            reverse=True,
+        )
         if requires_info and engine == "exact":
-            for val, q, _ in all_singular_values[trunc["nkeep"]:]:
-                mult = 1.0 if abelian else float(T.group.irrep_dim(q))
-                _discarded_sq += mult * float(val) ** 2
+            for val, key, _ in ranked[nkeep:]:
+                _discarded_sq += multiplicity(key) * val ** 2
         
-        # Apply truncation to each block
-        new_svd_results = {}
-        new_bond_charge_dims = {}
-        for q_left, (U, s, Vh_dict) in svd_results.items():
-            # Find which indices to keep for this charge
-            keep_indices = [i for i in range(len(s)) if (q_left, i) in keep_set]
-            
-            if len(keep_indices) > 0:
-                # Truncate U, s, and Vh
-                U_truncated = U[:, keep_indices]
-                s_truncated = s[keep_indices]
-                
-                # Truncate all Vh blocks
-                Vh_dict_truncated = {}
-                for key, vh_block in Vh_dict.items():
-                    Vh_dict_truncated[key] = vh_block[keep_indices, ...]
-                
-                new_svd_results[q_left] = (U_truncated, s_truncated, Vh_dict_truncated)
-                new_bond_charge_dims[q_left] = len(s_truncated)
-            # If no singular values kept for this charge, omit the block entirely
-        
-        svd_results = new_svd_results
-        bond_charge_dims = new_bond_charge_dims
+        kept: Dict[BlockKey, List[int]] = {}
+        for _, key, i in ranked[:nkeep]:
+            kept.setdefault(key, []).append(i)
+        triplets = {
+            key: (U[:, rows], s[rows], Vh[rows])
+            for key, (U, s, Vh) in triplets.items()
+            if (rows := sorted(kept.get(key, ())))
+        }
     
     # Discarded weight for the randomized engine, now that every truncation stage
-    # has run. The total is the exact ‖T‖² gathered from the sector Frobenius
+    # has run. The total is the exact ‖M‖² gathered from the sector Frobenius
     # norms, so subtracting what survived gives what was lost, without ever having
     # computed the discarded singular values themselves.
     if requires_info and engine == "random":
-        _kept_sq = 0.0
-        for q_left, (U, s, Vh_dict) in svd_results.items():
-            mult = 1.0 if abelian else float(T.group.irrep_dim(q_left))
-            _kept_sq += mult * float((s ** 2).sum())
+        _kept_sq = sum(
+            multiplicity(key) * float((s ** 2).sum()) for key, (_, s, _) in triplets.items()
+        )
         _discarded_sq = max(0.0, _total_sq - _kept_sq)
-    
-    # Build bond index with sectors from left charges
-    bond_sectors = tuple(Sector(q, d) for q, d in sorted(bond_charge_dims.items(), key=lambda x: str(x[0])))
-    bond_direction = left_index.direction.reverse()
-    bond_index = Index(direction=bond_direction, group=left_index.group, sectors=bond_sectors)
-    
-    # Construct output blocks from grouped SVD results
-    U_blocks: Dict[BlockKey, torch.Tensor] = {}
-    S_blocks: Dict[BlockKey, torch.Tensor] = {}
-    Vh_blocks: Dict[BlockKey, torch.Tensor] = {}
     
     # Singular values are real even for a complex tensor, so they are stored at
     # the real dtype of matching precision. An integer dtype still has to widen.
-    real_dtype = real_dtype_for(T.dtype)
+    real_dtype = real_dtype_for(M.dtype)
     target_dtype = torch.promote_types(real_dtype, torch.float32) \
         if real_dtype is torch.float32 else torch.promote_types(real_dtype, torch.float64)
-    
-    for q_left, (U, s, Vh_dict) in svd_results.items():
-        # For U tensor: indices (left_index, bond_index)
-        # Block key: (q_left, q_left) since bond charge equals left charge
-        U_key = (q_left, q_left)
-        # Add trailing component dimension of 1 for non-Abelian groups
-        U_blocks[U_key] = U if T.group.is_abelian else U.unsqueeze(-1)
-        
-        # For S: store singular values as 1D array (memory efficient)
-        # Block key: (q_left, q_left)
-        S_key = (q_left, q_left)
-        S_blocks[S_key] = s.to(dtype=target_dtype)
-        
-        # For Vh tensor: indices (bond_index.flip(), *right_indices)
-        # Each block gets its corresponding Vh from the dictionary
-        for key, Vh_reshaped in Vh_dict.items():
-            q_right = tuple(key[i] for i in right_axes)
-            Vh_key = (q_left,) + q_right
-            Vh_blocks[Vh_key] = Vh_reshaped
-    
-    # Build intertwiners for non-Abelian (SU(2)) tensors
-    U_intw: Optional[Dict[BlockKey, dg.Bridge]] = None
-    Vh_intw: Optional[Dict[BlockKey, dg.Bridge]] = None
-    
-    if not T.group.is_abelian:
-        # U intertwiner: identity-like Bridge for each (q_left, q_left) block.
-        # Same convention as identity() in identity.py: weights[0, 0] = sqrt(irrep_dim).
-        U_intw: Dict[BlockKey, dg.Bridge] = {}
-        for q_left in bond_charge_dims:
-            # Create intertwiner with correct directions and dtype
-            directions = [left_index.direction, bond_index.direction]
-            U_intw[(q_left, q_left)] = dg.Bridge.from_block(
-                T.group, (q_left, q_left), directions, dtype=T.dtype, device=T.device
-            ) # Device control for Bridge.weights
-            # Set intertwiner weights to sqrt(irrep_dim(q))
-            U_intw[(q_left, q_left)].weights[0, 0] = \
-                torch.sqrt(torch.tensor(T.group.irrep_dim(q_left), dtype=T.dtype))
-        
-        # Vh intertwiner: T's intertwiner permuted by perm = [left_axis] + right_axes.
-        # Vh's index order is [bond, right_indices_in_original_order], which equals T's
-        # index order permuted by perm. Applying compute_rsymbol(bridge, perm) gives the
-        # correctly recoupled Bridge for Vh's edge ordering.
-        # For left_axis = 0, perm is the identity and the R-symbol is the identity matrix,
-        # so the weights are copied unchanged.
-        # Note: skip entries whose left charge was eliminated by truncation.
-        Vh_intw: Dict[BlockKey, dg.Bridge] = {}
-        for key, bridge in T_work.intw.items():
-            q_left = key[left_axis]
-            if q_left not in bond_charge_dims:
-                continue
-            r_symbol, spec_permuted = dg.compute_rsymbol(bridge, perm)
-            new_weights = bridge.weights @ r_symbol.to(dtype=bridge.weights.dtype)
-            new_key = tuple(key[i] for i in perm)
-            Vh_intw[new_key] = dg.Bridge(cgspec=spec_permuted, weights=new_weights)
-    
-    # Construct output tensors
-    U_tensor = Tensor(
-        indices=(left_index, bond_index),
-        itags=(T.itags[left_axis], "_bond_L"),
-        data=U_blocks, intw=U_intw, dtype=T.dtype
+    S_blocks: Dict[BlockKey, torch.Tensor] = {
+        (key[0], key[0]): s.to(dtype=target_dtype) for key, (_, s, _) in triplets.items()
+    }
+    # The bond points against the row index, its sector of charge q holding the
+    # singular values kept in row sector q.
+    row_index, col_index = M.indices
+    bond = Index(
+        direction=row_index.direction.reverse(), group=group,
+        sectors=tuple(sorted(
+            (Sector(key[0], len(s)) for key, (_, s, _) in triplets.items()),
+            key=lambda sector: str(sector.charge),
+        )),
     )
-    
-    Vh_tensor = Tensor(
-        indices=(bond_index.flip(),) + right_indices,
-        itags=("_bond_R",) + right_itags,
-        data=Vh_blocks, intw=Vh_intw, dtype=T.dtype
+    # U is block diagonal in the charges, while Vh keeps the blocks and the
+    # intertwiners of M.
+    U_tensor = _build_matrix(
+        (row_index, bond), (M.itags[0], "_bond_L"),
+        {(key[0], key[0]): U for key, (U, _, _) in triplets.items()},
+        M.dtype, M.device,
+    )
+    Vh_tensor = _build_matrix(
+        (bond.flip(), col_index), ("_bond_R", M.itags[1]),
+        {key: Vh for key, (_, _, Vh) in triplets.items()},
+        M.dtype, M.device,
+        cgspecs=None if M.intw is None else {key: M.intw[key].cgspec for key in triplets},
     )
     
     # Special pass: return U, S, and Vh tensors with info
@@ -817,191 +655,72 @@ def svd(
     return U_tensor, S_blocks, Vh_tensor
 
 
-def qr(
-    T: Tensor,
-    axis: int | str
-) -> Tuple[Tensor, Tensor]:
-    """Perform a symmetry-preserving QR decomposition separating one axis from all others.
+def qr(M: Tensor) -> Tuple[Tensor, Tensor]:
+    """Perform a symmetry-preserving QR decomposition of a matrix.
 
     Parameters
     ----------
-    T:
-        Tensor to be decomposed.
-    axis:
-        Axis to separate from all others. Can be an integer axis or itag.
-        This axis forms the left partition (Q), all others form the right partition (R).
+    M:
+        Matrix to decompose, a tensor of 2 indices. Its first axis forms the rows
+        and its second the columns. Use `decomp` to decompose a tensor of higher
+        order.
 
     Returns
     -------
     tuple[Tensor, Tensor]
         Pair `(Q, R)` where:
-        - Q has indices (left_index, bond_index) and is orthogonal
-        - R has indices (bond_index.flip(), *right_indices) and is upper triangular
+        - Q has indices (row_index, bond_index) and is orthogonal
+        - R has indices (bond_index.flip(), col_index) and is upper triangular
     
     Raises
     ------
     ValueError
-        If axis specification is invalid or ambiguous.
+        If M is not a matrix.
     
     Notes
     -----
-    QR decomposition factors a tensor into an orthogonal matrix Q and an upper triangular
-    matrix R such that T = Q @ R. Unlike SVD, no truncation is applied.
+    QR decomposition factors a matrix into an orthogonal matrix Q and an upper
+    triangular matrix R such that M = Q @ R. Unlike SVD, no truncation is applied.
     
-    The decomposition is performed block-wise, preserving symmetry structure. For each
-    charge sector, blocks with the same left charge are concatenated horizontally,
-    QR decomposed together, and then R is split back into individual blocks.
+    The decomposition is performed block-wise, preserving symmetry structure: each
+    charge sector of the rows holds a single block, which is decomposed on its own.
     
     Examples
     --------
-    >>> # Basic QR decomposition
-    >>> Q, R = qr(T, axis=0)
-    >>> 
-    >>> # Using itag
-    >>> Q, R = qr(T, axis="physical")
+    >>> Q, R = qr(M)
     """
-    # Parse itags to integer axes
-    if isinstance(axis, str):
-        # Check for ambiguity: ensure the itag appears exactly once
-        matching_axes = [i for i, tag in enumerate(T.itags) if tag == axis]
-        if len(matching_axes) == 0:
-            raise ValueError(f"itag '{axis}' not found in tensor")
-        elif len(matching_axes) > 1:
-            raise ValueError(
-                f"Ambiguous axis specification: itag '{axis}' appears at "
-                f"multiple positions {matching_axes}. Please use integer axis instead."
-            )
-        axis_idx = matching_axes[0]
-    else:
-        axis_idx = axis
-        if axis_idx < 0 or axis_idx >= len(T.indices):
-            raise ValueError(f"Axis index {axis_idx} out of range [0, {len(T.indices)})")
-    
-    # Define partitions: single axis vs all others
-    left_axis = axis_idx
-    right_axes = [i for i in range(len(T.indices)) if i != left_axis]
-    
-    # Build permutation to place left axis first
-    perm = [left_axis] + right_axes
-    # For non-Abelian tensors each data block has a trailing OM axis that must
-    # be kept last. The array-level permutation appends that axis index.
-    perm_with_om = perm + [len(T.indices)]  # only used when intw is not None
-    
-    # Get indices
-    left_index = T.indices[left_axis]
-    right_indices = tuple(T.indices[i] for i in right_axes)
-    right_itags = tuple(T.itags[i] for i in right_axes)
-    
-    # Group blocks by left charge for proper QR decomposition
-    # Structure: q_left -> list of (key, arr_perm, dims_right, mat)
-    blocks_by_left_charge: Dict[tuple, List[Tuple[BlockKey, torch.Tensor, Tuple[int, ...], torch.Tensor]]] = {}
-    
-    for key, arr in T.data.items():
-        # Permute array to [left_axis] + right_axes (+ trailing OM axis for SU(2))
-        arr_perm = torch.permute(arr, perm) if T.intw is None \
-            else torch.permute(arr, perm_with_om)
-        
-        # Get left charge
-        q_left = key[left_axis]
-        
-        # Reshape to matrix: (dim_left, prod(dims_right))
-        dim_left = arr_perm.shape[0]
-        dims_right = arr_perm.shape[1:]
-        dim_right_prod = math.prod(dims_right)
-        mat = arr_perm.reshape(dim_left, dim_right_prod)
-        
-        # Group by left charge
-        if q_left not in blocks_by_left_charge:
-            blocks_by_left_charge[q_left] = []
-        blocks_by_left_charge[q_left].append((key, arr_perm, dims_right, mat))
-    
-    # Perform QR for each left charge sector by concatenating all blocks with same q_left
-    qr_results: Dict[tuple, Tuple[torch.Tensor, Dict[BlockKey, torch.Tensor]]] = {}
-    bond_charge_dims: Dict[tuple, int] = {}
-    
-    for q_left, block_list in blocks_by_left_charge.items():
-        # Concatenate all matrices with the same left charge horizontally
-        mats = [mat for _, _, _, mat in block_list]
-        concatenated_mat = torch.cat(mats, dim=1)
-        
-        # Perform QR decomposition on concatenated matrix
-        Q, R = torch.linalg.qr(concatenated_mat, mode='reduced')
-        
-        # Split R back to individual blocks
-        R_dict: Dict[BlockKey, torch.Tensor] = {}
-        col_offset = 0
-        for key, arr_perm, dims_right, mat in block_list:
-            n_cols = mat.shape[1]
-            R_block = R[:, col_offset:col_offset+n_cols]
-            # Reshape back to original right dimensions
-            rank = R_block.shape[0]
-            R_reshaped = R_block.reshape((rank,) + dims_right)
-            R_dict[key] = R_reshaped
-            col_offset += n_cols
-        
-        # Store results grouped by left charge
-        qr_results[q_left] = (Q, R_dict)
-        bond_charge_dims[q_left] = Q.shape[1]
-    
-    # Build bond index with sectors from left charges
-    bond_sectors = tuple(Sector(q, d) for q, d in sorted(bond_charge_dims.items(), key=lambda x: str(x[0])))
-    bond_direction = left_index.direction.reverse()
-    bond_index = Index(direction=bond_direction, group=left_index.group, sectors=bond_sectors)
-    
-    # Construct output blocks from grouped QR results
-    Q_blocks: Dict[BlockKey, torch.Tensor] = {}
-    R_blocks: Dict[BlockKey, torch.Tensor] = {}
-    
-    for q_left, (Q, R_dict) in qr_results.items():
-        # For Q tensor: indices (left_index, bond_index)
-        # Block key: (q_left, q_left) since bond charge equals left charge
-        Q_key = (q_left, q_left)
-        # Add trailing component dimension of 1 for non-Abelian groups
-        Q_blocks[Q_key] = Q if T.group.is_abelian else Q.unsqueeze(-1)
-        
-        # For R tensor: indices (bond_index.flip(), *right_indices)
-        # Each block gets its corresponding R from the dictionary
-        for key, R_reshaped in R_dict.items():
-            q_right = tuple(key[i] for i in right_axes)
-            R_key = (q_left,) + q_right
-            R_blocks[R_key] = R_reshaped
-    
-    # Build intertwiners for non-Abelian groups
-    Q_intw: Optional[Dict[BlockKey, dg.Bridge]] = None
-    R_intw: Optional[Dict[BlockKey, dg.Bridge]] = None
+    if len(M.indices) != 2:
+        raise ValueError(
+            f"qr decomposes a matrix, a tensor of 2 indices, got {len(M.indices)}; "
+            "use decomp to choose the axes that form the rows"
+        )
+    pairs = {
+        key: torch.linalg.qr(mat, mode="reduced") for key, mat in _normalized_blocks(M).items()
+    }
 
-    if not T.group.is_abelian:
-        # Q intertwiner: identity-like, one entry per bond charge
-        Q_intw: Dict[BlockKey, dg.Bridge] = {}
-        for q_left in bond_charge_dims:
-            directions = [left_index.direction, bond_index.direction]
-            Q_intw[(q_left, q_left)] = dg.Bridge.from_block(
-                T.group, (q_left, q_left), directions, dtype=T.dtype, device=T.device
-            ) # Device control for Bridge.weights
-            Q_intw[(q_left, q_left)].weights[0, 0] = \
-                torch.sqrt(torch.tensor(T.group.irrep_dim(q_left), dtype=T.dtype))
-
-        # R intertwiner: permuted from T.intw via R-symbol (mirrors Vh_intw in svd)
-        R_intw: Dict[BlockKey, dg.Bridge] = {}
-        for key, bridge in T.intw.items():
-            r_symbol, spec_permuted = dg.compute_rsymbol(bridge, perm)
-            new_weights = bridge.weights @ r_symbol.to(dtype=bridge.weights.dtype)
-            new_key = tuple(key[i] for i in perm)
-            R_intw[new_key] = dg.Bridge(cgspec=spec_permuted, weights=new_weights)
-
-    # Construct output tensors
-    Q_tensor = Tensor(
-        indices=(left_index, bond_index),
-        itags=(T.itags[left_axis], "_bond"),
-        data=Q_blocks, intw=Q_intw, dtype=T.dtype
+    # The bond points against the row index, its sector of charge q as wide as
+    # the rank of the block in row sector q.
+    row_index, col_index = M.indices
+    bond = Index(
+        direction=row_index.direction.reverse(), group=M.group,
+        sectors=tuple(sorted(
+            (Sector(key[0], Q.shape[1]) for key, (Q, _) in pairs.items()),
+            key=lambda sector: str(sector.charge),
+        )),
     )
-
-    R_tensor = Tensor(
-        indices=(bond_index.flip(),) + right_indices,
-        itags=("_bond",) + right_itags,
-        data=R_blocks, intw=R_intw, dtype=T.dtype
+    # Q is block diagonal in the charges, while R keeps the blocks and the
+    # intertwiners of M.
+    Q_tensor = _build_matrix(
+        (row_index, bond), (M.itags[0], "_bond"),
+        {(key[0], key[0]): Q for key, (Q, _) in pairs.items()},
+        M.dtype, M.device,
     )
-
+    R_tensor = _build_matrix(
+        (bond.flip(), col_index), ("_bond", M.itags[1]),
+        {key: R for key, (_, R) in pairs.items()},
+        M.dtype, M.device,
+        cgspecs=None if M.intw is None else {key: M.intw[key].cgspec for key in pairs},
+    )
     return Q_tensor, R_tensor
 
 
@@ -1269,6 +988,222 @@ def eig(
     return U_tensor, D_blocks
 
 
+def _row_positions(T: Tensor, axes: Union[int, str, Sequence[Union[int, str]]]) -> List[int]:
+    """Resolve the axes that `decomp` puts on the rows to sorted positions."""
+    from .reshape import _resolve_axes
+
+    if isinstance(axes, (list, tuple)):
+        if len(axes) < 2:
+            raise ValueError("When providing a sequence of axes, must specify at least 2 axes")
+        rows = _resolve_axes(T, axes)
+    elif isinstance(axes, str):
+        matching_axes = [i for i, tag in enumerate(T.itags) if tag == axes]
+        if len(matching_axes) == 0:
+            raise ValueError(f"itag '{axes}' not found in tensor")
+        elif len(matching_axes) > 1:
+            raise ValueError(
+                f"Ambiguous axis specification: itag '{axes}' appears at "
+                f"multiple positions {matching_axes}. Please use integer axis instead."
+            )
+        rows = matching_axes
+    else:
+        if axes < 0 or axes >= len(T.indices):
+            raise ValueError(f"Axis index {axes} out of range [0, {len(T.indices)})")
+        rows = [axes]
+    if len(rows) == len(T.indices):
+        raise ValueError(
+            "Cannot decompose over every axis of a tensor: at least one axis must "
+            "form the columns"
+        )
+    return rows
+
+
+def _as_matrix(
+    T: Tensor, rows: List[int]
+) -> Tuple[Tensor, Optional[ReshapeMap], Optional[ReshapeMap]]:
+    """View a tensor as a matrix, with the axes `rows` on the rows and the rest on the columns.
+
+    Each side of more than one axis is merged with `merge_axes`, compactly, so
+    the matrix has no rows or columns that are zero by symmetry alone. Its row
+    index is the one at `rows` or, when merged, points OUT; its column index
+    points against the row index when merged.
+
+    Returns
+    -------
+    M:
+        The matrix.
+    row_map, col_map:
+        Layouts of the merged rows and columns, `None` for a side of one axis.
+    """
+    from .reshape import merge_axes
+
+    cols = [i for i in range(len(T.indices)) if i not in rows]
+    row_direction = T.indices[rows[0]].direction if len(rows) == 1 else Direction.OUT
+
+    M, col_map = T, None
+    if len(cols) > 1:
+        # The merged columns come first, followed by the rows in tensor order.
+        M, col_map = merge_axes(
+            T, cols, merged_tag="_decomp_cols_", direction=row_direction.reverse(), compact=True
+        )
+        rows = list(range(1, len(rows) + 1))
+
+    row_map = None
+    if len(rows) > 1:
+        M, row_map = merge_axes(
+            M, rows, merged_tag="_decomp_rows_", direction=row_direction, compact=True
+        )
+    elif rows[0] != 0:
+        M = M.permute([1, 0])
+    return M, row_map, col_map
+
+
+def _decomp_matrix(
+    M: Tensor,
+    mode: str,
+    flow: str,
+    bond_tags: Tuple[str, str],
+    trunc: Optional[Dict[str, Union[int, float]]],
+) -> Union[Tuple[Tensor, Tensor], Tuple[Tensor, Tensor, Tensor]]:
+    """Run `decomp` on a matrix, with a validated upper-case mode and flow."""
+    # Import here to avoid circular dependency
+    from .maneuver import capcup
+
+    bond_tag_left, bond_tag_right = bond_tags
+    # Natural flow is "<<" if the row index is OUT, ">>" if it is IN
+    natural_flow = "<<" if M.indices[0].direction == Direction.OUT else ">>"
+
+    if mode == "QR":
+        # QR mode runs no SVD, so it neither pays for one nor fails where one
+        # does not converge. Its `trunc` is ignored, but still checked.
+        _check_trunc(trunc)
+        Q, R = qr(M)
+
+        # One tag for both ends of the bond, so Q and R contract automatically.
+        Q.retag({Q.itags[1]: bond_tag_left})
+        R.retag({R.itags[0]: bond_tag_left})
+
+        # As for UR mode, both ">>" and "><" mean ">>". QR's natural flow is
+        # that of the SVD, as both point the bond away from an incoming row index.
+        normalized_flow = ">>" if flow in (">>", "><") else "<<"
+        if normalized_flow != natural_flow:
+            capcup(Q, 1, R, 0)
+
+        return Q, R
+
+    # "RSVD" differs from "SVD" only in which solver runs underneath.
+    engine = "random" if mode == "RSVD" else "exact"
+    U, S_blocks, Vh = svd(M, trunc=trunc, engine=engine)
+    
+    # Update U and Vh bond tags to use custom tags
+    U.retag({U.itags[1]: bond_tag_left})
+    Vh.retag({Vh.itags[0]: bond_tag_right})
+    
+    if mode in ("SVD", "RSVD"):
+        # Construct full diagonal S tensor
+        bond_index = U.indices[1]  # Extract bond index from U
+        
+        target_dtype = torch.promote_types(M.dtype, torch.float32) \
+            if M.dtype in [torch.float32, torch.complex64] \
+            else torch.promote_types(M.dtype, torch.float64)
+        
+        # Natural S has indices matching the natural flow from svd. Singular
+        # values are real even when M is complex, so the cast keeps the blocks
+        # in step with the declared dtype.
+        S_tensor = _build_matrix(
+            (bond_index.flip(), bond_index), (bond_tag_left, bond_tag_right),
+            {key: torch.diag(s_array).to(dtype=target_dtype) for key, s_array in S_blocks.items()},
+            target_dtype, M.device,
+        )
+        S_tensor.label = "Diagonal"
+        
+        # Convert from natural_flow to desired flow by inverting contraction bonds.
+        # capcup preserves U⊗S⊗Vh = M across the flow change.
+        if natural_flow == ">>":
+            # Natural for S: (IN, OUT)
+            if flow == "><":
+                # Desired: (IN, IN) - invert S-Vh bond
+                capcup(S_tensor, 1, Vh, 0)
+            elif flow == "<<":
+                # Desired: (OUT, IN) - invert U-S bond then S-Vh bond
+                capcup(S_tensor, 0, U, 1)
+                capcup(S_tensor, 1, Vh, 0)
+            # else flow == ">>": natural, no change needed
+        else:  # natural_flow == "<<"
+            # Natural for S: (OUT, IN)
+            if flow == "><":
+                # Desired: (IN, IN) - invert U-S bond
+                capcup(S_tensor, 0, U, 1)
+            elif flow == ">>":
+                # Desired: (IN, OUT) - invert U-S bond then S-Vh bond
+                capcup(S_tensor, 0, U, 1)
+                capcup(S_tensor, 1, Vh, 0)
+            # else flow == "<<": natural, no change needed
+        
+        return U, S_tensor, Vh
+    
+    elif mode == "UR":
+        # Multiply singular values into Vh to get R = S*Vh
+        R_blocks: Dict[BlockKey, torch.Tensor] = {}
+        
+        for key, vh_block in Vh.data.items():
+            # key = (q_bond, q_col)
+            # S_blocks key = (q_bond, q_bond)
+            s_array = S_blocks[(key[0], key[0])]
+            # Multiply: R = diag(s) @ Vh = s[:, None, ...] * Vh. A trailing
+            # component axis broadcasts the same way.
+            s_broadcasted = s_array.reshape((len(s_array),) + (1,) * (vh_block.ndim - 1))
+            R_blocks[key] = (s_broadcasted * vh_block).to(dtype=M.dtype)
+        
+        # Change bond tag to match U's bond tag for easier contraction
+        R_itags = (bond_tag_left,) + Vh.itags[1:]
+        
+        # R inherits Vh's bond index structure and intertwiner
+        R_tensor = Tensor(
+            indices=Vh.indices, itags=R_itags, data=R_blocks,
+            intw=Vh.intw, dtype=M.dtype
+        )
+        
+        # For UR mode: normalize flow (both ">>" and "><" mean ">>")
+        normalized_flow = ">>" if flow in (">>", "><") else "<<"
+        
+        # Invert U-R contraction bond if normalized flow differs from natural flow
+        if normalized_flow != natural_flow:
+            capcup(U, 1, R_tensor, 0)
+        
+        return U, R_tensor
+    
+    # mode == "LV": multiply singular values into U to get L = U*S
+    L_blocks: Dict[BlockKey, torch.Tensor] = {}
+    
+    for key, u_block in U.data.items():
+        # key = (q_row, q_bond)
+        # S_blocks key = (q_bond, q_bond)
+        s_array = S_blocks[(key[1], key[1])]
+        # Multiply: L = U @ diag(s) = U * s[None, :]. A trailing component axis
+        # takes a trailing 1 in the broadcast shape.
+        s_broadcasted = s_array.reshape((1, len(s_array)) + (1,) * (u_block.ndim - 2))
+        L_blocks[key] = (u_block * s_broadcasted).to(dtype=M.dtype)
+    
+    # Change bond tag to match Vh's bond tag for easier contraction
+    L_itags = (U.itags[0], bond_tag_right)
+    
+    # L inherits U's bond index structure and intertwiner
+    L_tensor = Tensor(
+        indices=U.indices, itags=L_itags, data=L_blocks,
+        intw=U.intw, dtype=M.dtype
+    )
+    
+    # For LV mode: normalize flow (both "<<" and "><" mean "<<")
+    normalized_flow = "<<" if flow in ("<<", "><") else ">>"
+    
+    # Invert L-Vh contraction bond if normalized flow differs from natural flow
+    if normalized_flow != natural_flow:
+        capcup(L_tensor, 1, Vh, 0)
+    
+    return L_tensor, Vh
+
+
 def decomp(
     T: Tensor,
     axes: Union[int, str, Sequence[Union[int, str]]],
@@ -1284,9 +1219,9 @@ def decomp(
     T:
         Tensor to be decomposed.
     axes:
-        Index or indices to separate from all others. Can be:
+        Axis or axes that form the rows; all others form the columns. Can be:
         - Single integer position or string tag
-        - Sequence of integer positions or string tags (merges multiple axes first)
+        - Sequence of at least 2 integer positions or string tags
     mode:
         Decomposition mode:
         - "SVD": Returns (U, S, Vh) where S is diagonal matrix tensor (full SVD)
@@ -1301,8 +1236,9 @@ def decomp(
         - For UR mode: Both ">>" and "><" normalize to ">>" (outward bonds); "<<" is also accepted
         - For LV mode: Both "<<" and "><" normalize to "<<" (inward bonds); ">>" is also accepted
         - For QR mode: Controls bond arrow directions
-        Note: The underlying svd naturally produces ">>" or "<<" depending on left_index.direction.
-        This parameter uses capcup() to adjust from the natural flow to the desired flow.
+        Note: The underlying svd naturally produces ">>" or "<<" depending on the
+        direction of the row index. This parameter uses capcup() to adjust from the
+        natural flow to the desired flow.
     itag:
         Index tag(s) for the bond dimension(s). Can be:
         - None: Use default tags "_bond_L" and "_bond_R"
@@ -1323,12 +1259,16 @@ def decomp(
         - "UR" mode: (U, R) where R incorporates singular values
         - "LV" mode: (L, V) where L incorporates singular values
         - "QR" mode: (Q, R) where Q is orthogonal and R is upper triangular
+        The first factor carries the row axes, in their order in `T`, followed by
+        the bond; the last factor carries the bond followed by the column axes,
+        in their order in `T`.
     
     Raises
     ------
     ValueError
         If mode is not one of "SVD", "RSVD", "UR", "LV", or "QR",
         if flow is not ">>", "<<", or "><",
+        if the axes are invalid or cover every axis of `T`,
         or if mode="RSVD" is used without `trunc["nkeep"]`
     
     Examples
@@ -1360,266 +1300,30 @@ def decomp(
     - RSVD mode pays off only when the kept rank is well below the full rank of a
       sector, and when the spectrum decays; otherwise the exact engine wins
     - All modes produce mathematically equivalent decompositions
-    - When multiple axes are specified, they are first merged using an n-to-1 isometry,
-      decomposed, and then the U tensor is unmerged back to the original axes
+    - The decomposition runs on a matrix: each side of more than one axis is
+      merged with `merge_axes`, and the factors are split back with `split_axis`
     """
-    # Import here to avoid circular dependency
-    from .maneuver import capcup, merge_axes
-    from .contract import contract
-    
-    # Validated before either path branches on it, so a multi-axis call fails
-    # before any of its axes are merged.
+    from .reshape import split_axis
+
     if mode.upper() not in ("SVD", "RSVD", "UR", "LV", "QR"):
         raise ValueError(f"Invalid mode '{mode}'. Must be 'SVD', 'RSVD', 'UR', 'LV', or 'QR'")
-    
-    # Check if axes is a sequence (multiple axes)
-    is_multi_axis = isinstance(axes, (list, tuple))
-    
-    if is_multi_axis:
-        # Multiple axes: merge, decompose, unmerge
-        axes_list = axes
-        if len(axes_list) < 2:
-            raise ValueError("When providing a sequence of axes, must specify at least 2 axes")
-        
-        # Merge the specified axes
-        merged_T, iso_conj = merge_axes(T, axes_list, merged_tag="_decomp_merged_")
-        
-        # The merged index is now at position 0 (merge_axes places it first)
-        # Decompose on the merged axis
-        decomp_result = decomp(
-            merged_T,
-            axes=0,  # Merged index is at position 0
-            mode=mode,
-            flow=flow,
-            itag=itag,
-            trunc=trunc
-        )
-        
-        # Unmerge the U tensor (first element of decomp_result)
-        if mode.upper() in ("SVD", "RSVD"):
-            U, S, Vh = decomp_result
-            # Unmerge U by contracting with conjugate isometry
-            # The merged index is at position 0 of U, and at last position of iso_conj
-            iso_conj_last_idx = len(iso_conj.indices) - 1
-            U_unmerged = contract(iso_conj, U, axes=(iso_conj_last_idx, 0))
-            U_unmerged.trim_zero_blocks()
-            return U_unmerged, S, Vh
-        else:  # mode is "UR", "LV", or "QR"
-            first, second = decomp_result
-            # For UR mode, first is U; for LV mode, first is L; for QR mode, first is Q
-            # All have the merged index at position 0
-            # The merged index is at position 0 of first, and at last position of iso_conj
-            iso_conj_last_idx = len(iso_conj.indices) - 1
-            first_unmerged = contract(iso_conj, first, axes=(iso_conj_last_idx, 0))
-            first_unmerged.trim_zero_blocks()
-            return first_unmerged, second
-    
-    # Single axis: original behavior
-    # Validate flow parameter
     if flow not in (">>", "<<", "><"):
         raise ValueError(f"Invalid flow '{flow}'. Must be '>>', '<<', or '><'")
     
     # Parse itag parameter
     if itag is None:
-        bond_tag_left = "_bond_L"
-        bond_tag_right = "_bond_R"
+        bond_tags = ("_bond_L", "_bond_R")
     elif isinstance(itag, str):
-        bond_tag_left = itag
-        bond_tag_right = itag
+        bond_tags = (itag, itag)
     elif isinstance(itag, tuple) and len(itag) == 2:
-        bond_tag_left, bond_tag_right = itag
+        bond_tags = itag
     else:
         raise ValueError("itag must be None, a string, or a tuple of two strings")
     
-    # Parse axes to get left_index (do this once to avoid duplication in svd)
-    if isinstance(axes, str):
-        matching_axes = [i for i, tag in enumerate(T.itags) if tag == axes]
-        if len(matching_axes) == 0:
-            raise ValueError(f"itag '{axes}' not found in tensor")
-        elif len(matching_axes) > 1:
-            raise ValueError(
-                f"Ambiguous axis specification: itag '{axes}' appears at "
-                f"multiple positions {matching_axes}. Please use integer axis instead."
-            )
-        axis_idx = matching_axes[0]
-    else:
-        axis_idx = axes
-    
-    # Determine natural flow from svd based on left_index direction
-    left_index = T.indices[axis_idx]
-    # Natural flow is "<<" if left_index is OUT, ">>" if left_index is IN
-    natural_flow = "<<" if left_index.direction == Direction.OUT else ">>"
-
-    if mode.upper() == "QR":
-        # QR mode runs no SVD, so it neither pays for one nor fails where one
-        # does not converge. Its `trunc` is ignored, but still checked.
-        _check_trunc(trunc)
-        Q, R = qr(T, axis_idx)
-
-        # One tag for both ends of the bond, so Q and R contract automatically.
-        Q.retag({Q.itags[1]: bond_tag_left})
-        R.retag({R.itags[0]: bond_tag_left})
-
-        # As for UR mode, both ">>" and "><" mean ">>". QR's natural flow is
-        # that of the SVD, as both point the bond away from an incoming left index.
-        normalized_flow = ">>" if flow in (">>", "><") else "<<"
-        if normalized_flow != natural_flow:
-            capcup(Q, 1, R, 0)
-
-        return Q, R
-
-    # Determine decomposition engine based on mode
-    engine = "random" if mode.upper() == "RSVD" else "exact"
-    
-    # Perform SVD to get U, singular values dict, and Vh (pass integer axis_idx)
-    # "RSVD" differs from "SVD" only in which solver runs underneath.
-    U, S_blocks, Vh = svd(T, axis_idx, trunc=trunc, engine=engine)
-    
-    # Update U and Vh bond tags to use custom tags
-    U.retag({U.itags[1]: bond_tag_left})
-    Vh.retag({Vh.itags[0]: bond_tag_right})
-    
-    if mode.upper() in ("SVD", "RSVD"):
-        # Construct full diagonal S tensor
-        bond_index = U.indices[1]  # Extract bond index from U
-        
-        target_dtype = torch.promote_types(T.dtype, torch.float32) if T.dtype in [torch.float32, torch.complex64] else torch.promote_types(T.dtype, torch.float64)
-        
-        S_diag_blocks: Dict[BlockKey, torch.Tensor] = {}
-        S_intw: Optional[Dict[BlockKey, dg.Bridge]] = None
-        
-        if T.group.is_abelian:
-            for key, s_array in S_blocks.items():
-                # Singular values are real even when T is complex, so the cast
-                # keeps the blocks in step with the declared dtype.
-                S_diag_blocks[key] = torch.diag(s_array).to(dtype=target_dtype)
-        else:
-            # Non-Abelian: diagonal matrix with trailing component dimension of 1.
-            # Intertwiner is identity-like: weights[0, 0] = sqrt(irrep_dim(q)).
-            S_intw: Dict[BlockKey, dg.Bridge] = {}
-            bond_flip_index = bond_index.flip()
-            for key, s_array in S_blocks.items():
-                # Create diagonal matrix with trailing component dimension of 1
-                S_diag_blocks[key] = torch.diag(s_array).unsqueeze(-1).to(dtype=target_dtype)
-                # Create intertwiner with correct directions and dtype
-                directions = [bond_flip_index.direction, bond_index.direction]
-                S_intw[key] = dg.Bridge.from_block(
-                    T.group, key, directions, dtype=target_dtype, device=T.device
-                ) # Device control for Bridge.weights
-                # Set intertwiner weights to sqrt(irrep_dim(q))
-                S_intw[key].weights[0, 0] = \
-                    torch.sqrt(torch.tensor(T.group.irrep_dim(key[0]), dtype=target_dtype))
-        
-        # Natural S has indices matching the natural flow from svd
-        S_tensor = Tensor(
-            indices=(bond_index.flip(), bond_index),
-            itags=(bond_tag_left, bond_tag_right),
-            data=S_diag_blocks, intw=S_intw, dtype=target_dtype, label="Diagonal"
-        )
-        
-        # Convert from natural_flow to desired flow by inverting contraction bonds.
-        # capcup preserves U⊗S⊗Vh = T across the flow change.
-        if natural_flow == ">>":
-            # Natural for S: (IN, OUT)
-            if flow == "><":
-                # Desired: (IN, IN) - invert S-Vh bond
-                capcup(S_tensor, 1, Vh, 0)
-            elif flow == "<<":
-                # Desired: (OUT, IN) - invert U-S bond then S-Vh bond
-                capcup(S_tensor, 0, U, 1)
-                capcup(S_tensor, 1, Vh, 0)
-            # else flow == ">>": natural, no change needed
-        else:  # natural_flow == "<<"
-            # Natural for S: (OUT, IN)
-            if flow == "><":
-                # Desired: (IN, IN) - invert U-S bond
-                capcup(S_tensor, 0, U, 1)
-            elif flow == ">>":
-                # Desired: (IN, OUT) - invert U-S bond then S-Vh bond
-                capcup(S_tensor, 0, U, 1)
-                capcup(S_tensor, 1, Vh, 0)
-            # else flow == "<<": natural, no change needed
-        
-        return U, S_tensor, Vh
-    
-    elif mode.upper() == "UR":
-        # Multiply singular values into Vh to get R = S*Vh
-        R_blocks: Dict[BlockKey, torch.Tensor] = {}
-        
-        for key, vh_block in Vh.data.items():
-            # key = (q_bond, *q_right)
-            # S_blocks key = (q_bond, q_bond)
-            q_bond = key[0]
-            s_key = (q_bond, q_bond)
-            
-            if s_key in S_blocks:
-                s_array = S_blocks[s_key]
-                # Multiply: R = diag(s) @ Vh = s[:, None, ...] * Vh
-                # Abelian vh_block shape: (rank, *right_dims)
-                # SU(2) vh_block shape:  (rank, *right_dims, k)  — trailing k is treated
-                # the same way: reshape s to (rank, 1, ..., 1) and broadcast.
-                rank = len(s_array)
-                s_broadcasted = s_array.reshape((rank,) + (1,) * (vh_block.ndim - 1))
-                R_blocks[key] = (s_broadcasted * vh_block).to(dtype=T.dtype)
-            else:
-                # No singular values for this block (shouldn't happen normally)
-                R_blocks[key] = vh_block
-        
-        # Change bond tag to match U's bond tag for easier contraction
-        R_itags = (bond_tag_left,) + Vh.itags[1:]
-        
-        # R inherits Vh's bond index structure and intertwiner
-        R_tensor = Tensor(
-            indices=Vh.indices, itags=R_itags, data=R_blocks,
-            intw=Vh.intw, dtype=T.dtype
-        )
-        
-        # For UR mode: normalize flow (both ">>" and "><" mean ">>")
-        normalized_flow = ">>" if flow in (">>", "><") else "<<"
-        
-        # Invert U-R contraction bond if normalized flow differs from natural flow
-        if normalized_flow != natural_flow:
-            capcup(U, 1, R_tensor, 0)
-        
-        return U, R_tensor
-    
-    elif mode.upper() == "LV":
-        # Multiply singular values into U to get L = U*S
-        L_blocks: Dict[BlockKey, torch.Tensor] = {}
-        
-        for key, u_block in U.data.items():
-            # key = (q_left, q_bond)
-            # S_blocks key = (q_bond, q_bond)
-            q_bond = key[1]
-            s_key = (q_bond, q_bond)
-            
-            if s_key in S_blocks:
-                s_array = S_blocks[s_key]
-                # Multiply: L = U @ diag(s) = U * s[None, :]
-                # Abelian u_block shape: (dim_left, rank)       — s_array[None, :] broadcasts
-                # SU(2) u_block shape:   (dim_left, rank, 1)    — need (1, rank, 1) to match
-                # General: reshape s to (1, rank, 1, ..., 1) with u_block.ndim - 2 trailing ones.
-                rank = len(s_array)
-                s_broadcasted = s_array.reshape((1, rank) + (1,) * (u_block.ndim - 2))
-                L_blocks[key] = (u_block * s_broadcasted).to(dtype=T.dtype)
-            else:
-                # No singular values for this block (shouldn't happen normally)
-                L_blocks[key] = u_block
-        
-        # Change bond tag to match Vh's bond tag for easier contraction
-        L_itags = (U.itags[0], bond_tag_right)
-        
-        # L inherits U's bond index structure and intertwiner
-        L_tensor = Tensor(
-            indices=U.indices, itags=L_itags, data=L_blocks,
-            intw=U.intw, dtype=T.dtype
-        )
-        
-        # For LV mode: normalize flow (both "<<" and "><" mean "<<")
-        normalized_flow = "<<" if flow in ("<<", "><") else ">>"
-        
-        # Invert L-Vh contraction bond if normalized flow differs from natural flow
-        if normalized_flow != natural_flow:
-            capcup(L_tensor, 1, Vh, 0)
-        
-        return L_tensor, Vh
+    M, row_map, col_map = _as_matrix(T, _row_positions(T, axes))
+    first, *middle, last = _decomp_matrix(M, mode.upper(), flow, bond_tags, trunc)
+    if row_map is not None:
+        first = split_axis(first, 0, row_map)
+    if col_map is not None:
+        last = split_axis(last, 1, col_map)
+    return (first, *middle, last)
