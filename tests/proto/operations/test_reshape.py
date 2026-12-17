@@ -444,6 +444,48 @@ def test_decomp_over_merged_axes_has_no_zero_blocks(mode):
     assert allclose(rebuilt, T, rtol=1e-10, atol=1e-12)
 
 
+def test_decomp_has_no_spurious_zero_singular_values():
+    """Rows of a combination of sectors that the tensor lacks do not count towards the
+    rank of a sector, so the bond holds no singular value that is zero by symmetry."""
+    group = U1Group()
+    a = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 2)))
+    c = Index(Direction.IN, group, sectors=(Sector(0, 6), Sector(1, 6), Sector(2, 6)))
+    T = Tensor.random([a, a, c], seed=0, itags=['a', 'b', 'c'])
+    for key in [key for key in T.data if key[:2] == (1, 0)]:
+        del T.data[key]
+
+    U, S, Vh = decomp(T, ['a', 'b'], mode="SVD", flow="<<")
+
+    # Each fused sector keeps the 4 rows of the one combination present in it,
+    # where the full layout would give the sector of charge 1 a rank of 6.
+    assert U.indices[-1].sector_dim_map() == {0: 4, 1: 4, 2: 4}
+    singular_values = torch.cat([torch.diagonal(block) for block in S.data.values()])
+    assert singular_values.min() > 1e-8 * singular_values.max()
+    assert allclose(contract(U, contract(S, Vh)), T, rtol=1e-10, atol=1e-12)
+
+
+def test_decomp_has_no_spurious_zero_singular_values_generic():
+    """The columns of an SU(2) decomposition hold only the fusion channels that the
+    tensor fills, so the bond holds no singular value that is zero by symmetry."""
+    group = SU2Group()
+    a = Index(Direction.OUT, group, sectors=(Sector(0, 4), Sector(2, 4)))
+    b = Index(Direction.IN, group, sectors=(Sector(1, 1),))
+    c = Index(Direction.IN, group, sectors=(Sector(1, 1), Sector(3, 1)))
+    T = Tensor.random([a, b, c], seed=0, itags=['a', 'b', 'c'])
+    for key in [key for key in T.data if key[1:] == (1, 3)]:
+        del T.data[key]
+        del T.intw[key]
+
+    U, S, Vh = decomp(T, 'a', mode="SVD", flow="<<")
+
+    # Spin 1 pairs with the single column of the channel 1/2 x 1/2, where the full
+    # layout would add the column of the channel 1/2 x 3/2 that the tensor lacks.
+    assert U.indices[-1].sector_dim_map() == {0: 1, 2: 1}
+    singular_values = torch.cat([torch.diagonal(block[..., 0]) for block in S.data.values()])
+    assert singular_values.min() > 1e-8 * singular_values.max()
+    assert_physical_tensors_equal(T, contract(U, contract(S, Vh)))
+
+
 def test_split_axis_middle_position():
     """The restored axes take the place of the split axis when it is not first."""
     T = _abelian_tensor("U1", seed=17)
@@ -729,6 +771,37 @@ def _generic_tensor(group_name, seed=0, dtype=torch.float64):
 
 
 GENERIC_GROUPS = ["SU2", "U1xSU2", "Z2xSU2"]
+
+
+@pytest.mark.parametrize("group_name", ABELIAN_GROUPS + GENERIC_GROUPS)
+@pytest.mark.parametrize("axes", [['a', 'b'], ['e', 'b'], ['b', 'c', 'd', 'e']])
+def test_merge_axes_compact_lays_out_filled_slots_only(group_name, axes):
+    """A compact merge leaves out the slots of a combination of sectors that the
+    tensor lacks, and still splits back to the tensor."""
+    if group_name in ABELIAN_GROUPS:
+        T = _abelian_tensor(group_name, seed=19)
+    else:
+        T = _generic_tensor(group_name, seed=19)
+    positions = sorted(T.itags.index(tag) for tag in axes)
+    missing = tuple(next(iter(T.data))[i] for i in positions)
+    for key in [key for key in T.data if tuple(key[i] for i in positions) == missing]:
+        del T.data[key]
+        if T.intw is not None:
+            del T.intw[key]
+    assert T.data, "the tensor must keep some blocks"
+
+    _, full_map = merge_axes(T, axes)
+    merged, reshape_map = merge_axes(T, axes, compact=True)
+    assert full_map.slots_of(missing) and not reshape_map.slots_of(missing)
+    assert reshape_map.fused.dim < full_map.fused.dim
+
+    unmerged = split_axis(merged, 0, reshape_map)
+    rest = [i for i in range(len(T.indices)) if i not in positions]
+    unmerged.permute(_inverse(positions + rest), in_place=True)
+    if T.intw is None:
+        assert allclose(unmerged, T, rtol=0, atol=0)
+    else:
+        assert_physical_tensors_equal(T, unmerged)
 
 
 @pytest.mark.parametrize("group_name", GENERIC_GROUPS)
