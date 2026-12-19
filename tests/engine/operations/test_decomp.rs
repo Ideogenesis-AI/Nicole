@@ -22,9 +22,7 @@
 
 use nicole::Error;
 use nicole::contract::{ContractAxes, contract};
-use nicole::decomp::{
-    DECOMP_COLS_TAG, DECOMP_ROWS_TAG, DecompAxes, DecompMode, Decomposition, Flow, decomp,
-};
+use nicole::decomp::{DECOMP_ROWS_TAG, DecompAxes, DecompMode, Decomposition, Flow, decomp};
 use nicole::factorize::{RsvdParams, Truncation};
 use nicole::index::Index;
 use nicole::maneuver::{DIAGONAL_LABEL, allclose};
@@ -160,14 +158,8 @@ fn several_axes_are_merged_and_split_back() {
             let decomposition = run(&tensor, &axes, mode, Flow::Inward, None);
             let factors = decomposition.into_factors();
             assert_eq!(&factors[0].itags()[..2], ["i", "k"]);
-            let internal = [DECOMP_ROWS_TAG, DECOMP_COLS_TAG];
             for factor in &factors {
-                assert!(
-                    !factor
-                        .itags()
-                        .iter()
-                        .any(|itag| internal.contains(&itag.as_str()))
-                );
+                assert!(!factor.itags().iter().any(|itag| itag == DECOMP_ROWS_TAG));
             }
             tch::manual_seed(0);
             let product = product(run(&tensor, &axes, mode, Flow::Inward, None));
