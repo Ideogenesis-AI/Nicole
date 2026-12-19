@@ -23,16 +23,16 @@ value decomposition (SVD) components, QR decomposition, and eigen-decomposition.
 
 Functions
 ---------
-svd(M, trunc=None, requires_info=False, engine="exact")
-    Low-level SVD of a matrix returning U tensor, singular values dict, and Vh
-    tensor. Returns singular values as 1D arrays for memory efficiency. The
-    "random" engine substitutes a randomized SVD, tuned through the same trunc
-    dict, and either engine falls back through a ladder of alternative routes
-    when the direct call fails to converge.
+svd(T, axis, trunc=None, requires_info=False, engine="exact")
+    Low-level SVD returning U tensor, singular values dict, and Vh tensor.
+    Returns singular values as 1D arrays for memory efficiency. The "random"
+    engine substitutes a randomized SVD, tuned through the same trunc dict, and
+    either engine falls back through a ladder of alternative routes when the
+    direct call fails to converge.
 
-qr(M)
-    QR decomposition of a matrix returning Q (orthogonal) and R (upper
-    triangular) tensors. No truncation applied.
+qr(T, axis)
+    QR decomposition returning Q (orthogonal) and R (upper triangular) tensors.
+    Separates specified axis into Q, all other axes go to R. No truncation applied.
 
 eig(T, itag=None, order="ascend", trunc=None, is_hermitian=False)
     Eigenvalue decomposition of square matrix returning U tensor and eigenvalues dict.
@@ -48,15 +48,15 @@ decomp(T, axes, mode="SVD", flow="><", itag=None, trunc=None)
     - "LV": Returns (L, V) where L = U*S
     - "QR": Returns (Q, R) where Q is orthogonal and R is upper triangular
     The flow parameter controls arrow directions. The itag parameter customizes
-    bond tags. Any split of the axes into rows and columns is accepted: each
-    side is merged into one index, the matrix is decomposed, and the factors
-    are split back.
+    bond tags. Any split of the axes into rows and columns is accepted: rows of
+    more than one axis are merged into one index and split back afterwards,
+    while the columns are decomposed as they are.
 """
 
 from __future__ import annotations
 
-from typing import Dict, List, Literal, Sequence, Tuple, MutableMapping
-from typing import TYPE_CHECKING, Any, Iterator, Optional, Union
+from typing import Dict, List, Literal, NamedTuple, Sequence, Tuple, MutableMapping
+from typing import Any, Iterator, Optional, Union
 import contextlib
 import logging
 import math
@@ -70,9 +70,6 @@ from .typing import Direction, Sector
 from .typing import real_dtype_for
 from .symmetry import delegate as dg
 
-if TYPE_CHECKING:
-    from .reshape import ReshapeMap
-
 # Library logger: deliberately left without a handler or a level, so its records
 # stay inert until the application configures logging.getLogger("nicole").
 # The name is spelled out instead of taken from `__name__`: it is part of the
@@ -85,6 +82,10 @@ logger = logging.getLogger("nicole.decomp")
 # the target rank is not enough.
 RSVD_OVERSAMPLE = 10
 RSVD_NITER = 2
+
+# Singular values of the weights of a block below which its components are
+# linearly dependent, the cutoff of `Tensor.regularize`.
+_WEIGHT_CUTOFF = 1e-14
 
 # Keys accepted in a `trunc` dict. The first two state what to keep; the rest
 # tune the randomized engine.
@@ -109,9 +110,10 @@ def _check_trunc(trunc: Optional[Dict[str, Any]]) -> None:
         )
 
 
-def _describe_matrix(mat: torch.Tensor, sector: Any) -> str:
+def _describe_matrix(mat: torch.Tensor, sector: Optional[Any]) -> str:
     """Format a matrix's identity for a diagnostic log record."""
-    return f"sector {sector}, shape {tuple(mat.shape)}, dtype {mat.dtype}, device {mat.device}"
+    where = "weight matrix" if sector is None else f"sector {sector}"
+    return f"{where}, shape {tuple(mat.shape)}, dtype {mat.dtype}, device {mat.device}"
 
 
 def _rsvd_matrix(
@@ -162,7 +164,7 @@ def _rsvd_matrix(
 def _svd_robust(
     mat: torch.Tensor,
     *, # keyword-only arguments
-    sector: Any,
+    sector: Optional[Any] = None,
 ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, List[str]]:
     """SVD of a single matrix, retrying through a fallback ladder on non-convergence.
 
@@ -303,22 +305,118 @@ def _rsvd_rng(device: torch.device, seed: Optional[int]) -> Iterator[None]:
         yield
 
 
-def _normalized_blocks(M: Tensor) -> Dict[BlockKey, torch.Tensor]:
-    """Return the normalized blocks of a matrix, as plain matrices.
+def _axis_position(T: Tensor, axis: Union[int, str]) -> int:
+    """Resolve an axis of a tensor, an integer position or an itag, to its position."""
+    if isinstance(axis, str):
+        # Check for ambiguity: ensure the itag appears exactly once
+        matching_axes = [i for i, tag in enumerate(T.itags) if tag == axis]
+        if len(matching_axes) == 0:
+            raise ValueError(f"itag '{axis}' not found in tensor")
+        elif len(matching_axes) > 1:
+            raise ValueError(
+                f"Ambiguous axis specification: itag '{axis}' appears at "
+                f"multiple positions {matching_axes}. Please use integer axis instead."
+            )
+        return matching_axes[0]
+    if isinstance(axis, int):
+        if axis < 0 or axis >= len(T.indices):
+            raise ValueError(f"Axis index {axis} out of range [0, {len(T.indices)})")
+        return axis
+    raise TypeError(f"Axis must be int or str, got {type(axis)}")
 
-    For a generic group, a block of a matrix has a single outer multiplicity, so
-    its components collapse onto it through the weights. The normalized block
-    is the block in units of `sqrt(irrep_dim(q))`, the weight of `identity`,
-    which every factor of the decomposition carries. The map is linear in the
-    data, so gradients flow through it.
+
+def _axis_first(T: Tensor, axis: int) -> Tensor:
+    """Return a tensor with the axis at `axis` moved to the front, the others following in order."""
+    if axis == 0:
+        return T
+    return T.permute([axis] + [i for i in range(len(T.indices)) if i != axis])
+
+
+class _Piece(NamedTuple):
+    """A block of a tensor as columns of the matrix of its row sector.
+
+    `shape` is that of the block past its row axis, a generic block ending in
+    its components, and `weights` are the intertwiner weights of those
+    components, `None` for an Abelian group.
     """
-    if M.intw is None:
-        return dict(M.data)
-    normalized: Dict[BlockKey, torch.Tensor] = {}
-    for key, arr in M.data.items():
-        weights = M.intw[key].weights[:, 0].to(dtype=arr.dtype)
-        normalized[key] = (arr @ weights) / math.sqrt(M.group.irrep_dim(key[0]))
-    return normalized
+
+    key: BlockKey
+    shape: Tuple[int, ...]
+    weights: Optional[torch.Tensor]
+
+
+def _row_sectors(
+    T: Tensor,
+    canonical: bool = True,
+) -> Dict[Any, Tuple[torch.Tensor, List[_Piece]]]:
+    """Return the matrix of each row sector of a tensor, with the blocks it stacks.
+
+    The first axis of `T` forms the rows and all others the columns. The blocks
+    of a row charge are flattened past their row axis and concatenated along the
+    columns, in the order of `T.data`, so a matrix holds a single block.
+
+    For a generic group with `canonical` false, a block keeps its components and
+    their weights. Otherwise a block is taken in units of `sqrt(irrep_dim(q))`,
+    the weight of `identity`, which every factor of the decomposition carries. A
+    block of one outer multiplicity collapses its components onto it through the
+    weights. Otherwise the weights are factorized as `W = U S Vh`, the data takes
+    `U S` and the weights become `sqrt(irrep_dim(q)) Vh`, orthonormal rows at that
+    scale, so that the components are orthogonal columns. The maps are linear in
+    the data, so gradients flow through them.
+    """
+    sectors: Dict[Any, Tuple[List[torch.Tensor], List[_Piece]]] = {}
+    for key, arr in T.data.items():
+        if T.intw is None or not canonical:
+            weights = None if T.intw is None else T.intw[key].weights
+            columns, piece = arr, _Piece(key, tuple(arr.shape[1:]), weights)
+        else:
+            weights = T.intw[key].weights
+            scale = math.sqrt(T.group.irrep_dim(key[0]))
+            if weights.shape[1] == 1:
+                columns = (arr @ weights[:, 0].to(dtype=arr.dtype)) / scale
+                unit = torch.full((1, 1), scale, dtype=T.dtype, device=T.device)
+                piece = _Piece(key, tuple(arr.shape[1:-1]) + (1,), unit)
+            else:
+                U, S, Vh, _ = _svd_robust(weights)
+                k = max(1, int((S >= _WEIGHT_CUTOFF).sum().item()))
+                columns = arr @ (U[:, :k] * S[:k]).to(dtype=arr.dtype) / scale
+                piece = _Piece(key, tuple(arr.shape[1:-1]) + (k,), scale * Vh[:k])
+        blocks, pieces = sectors.setdefault(key[0], ([], []))
+        blocks.append(columns.reshape(arr.shape[0], -1))
+        pieces.append(piece)
+    return {
+        charge: (blocks[0] if len(blocks) == 1 else torch.cat(blocks, dim=1), pieces)
+        for charge, (blocks, pieces) in sectors.items()
+    }
+
+
+def _right_factor(
+    T: Tensor,
+    bond: Index,
+    itag: str,
+    sectors: Dict[Any, Tuple[torch.Tensor, List[_Piece]]],
+) -> Tensor:
+    """Assemble the right factor of a decomposition, inverting `_row_sectors`.
+
+    `sectors` maps each row charge kept to the rows of the factor in its sector,
+    with the pieces the matrix of the sector stacks. The factor has the bond in
+    place of the row index of `T`, and keeps its blocks and, for a generic group,
+    the specifications of their intertwiners, with the weights of the pieces.
+    """
+    data: Dict[BlockKey, torch.Tensor] = {}
+    intw: Optional[Dict[BlockKey, dg.Bridge]] = None if T.intw is None else {}
+    for rows, pieces in sectors.values():
+        start = 0
+        for piece in pieces:
+            width = math.prod(piece.shape)
+            data[piece.key] = rows[:, start:start + width].reshape((rows.shape[0],) + piece.shape)
+            start += width
+            if intw is not None:
+                intw[piece.key] = dg.Bridge(cgspec=T.intw[piece.key].cgspec, weights=piece.weights)
+    return Tensor(
+        indices=(bond.flip(),) + tuple(T.indices[1:]), itags=(itag,) + tuple(T.itags[1:]),
+        data=data, intw=intw, dtype=T.dtype,
+    )
 
 
 def _build_matrix(
@@ -327,14 +425,12 @@ def _build_matrix(
     blocks: Dict[BlockKey, torch.Tensor],
     dtype: torch.dtype,
     device: torch.device,
-    cgspecs: Optional[Dict[BlockKey, Any]] = None,
 ) -> Tensor:
-    """Assemble a matrix from its normalized blocks, inverting `_normalized_blocks`.
+    """Assemble a matrix from its blocks, block diagonal in the charges.
 
     For a generic group, each block gets a trailing component axis of size 1 and
-    an intertwiner at the weight `sqrt(irrep_dim(q))` of `identity`. The
-    intertwiner is the one of the same key in `cgspecs` when given, and the
-    canonical one of the key otherwise.
+    the canonical intertwiner of its key, at the weight `sqrt(irrep_dim(q))` of
+    `identity`.
     """
     group = indices[0].group
     if group.is_abelian:
@@ -347,29 +443,28 @@ def _build_matrix(
             (1, 1), math.sqrt(group.irrep_dim(key[0])), dtype=dtype, device=device
         )
         data[key] = mat.unsqueeze(-1)
-        if cgspecs is None:
-            intw[key] = dg.Bridge.from_block(group, key, directions, weights=weights)
-        else:
-            intw[key] = dg.Bridge(cgspec=cgspecs[key], weights=weights)
+        intw[key] = dg.Bridge.from_block(group, key, directions, weights=weights)
     return Tensor(indices=indices, itags=itags, data=data, intw=intw, dtype=dtype)
 
 
 def svd(
-    M: Tensor,
+    T: Tensor,
+    axis: Union[int, str],
     trunc: Optional[Dict[str, Union[int, float]]] = None,
     *, # keyword-only arguments
     requires_info: bool = False,
     engine: Literal["exact", "random"] = "exact",
 ) -> Tuple[Tensor, MutableMapping[BlockKey, torch.Tensor], Tensor] \
    | Tuple[Tensor, MutableMapping[BlockKey, torch.Tensor], Tensor, Dict[str, Any]]:
-    """Perform a symmetry-preserving SVD of a matrix.
+    """Perform a symmetry-preserving SVD separating one axis from all others.
 
     Parameters
     ----------
-    M:
-        Matrix to decompose, a tensor of 2 indices. Its first axis forms the rows
-        and its second the columns. Use `decomp` to decompose a tensor of higher
-        order.
+    T:
+        Tensor to be decomposed.
+    axis:
+        Axis to separate from all others. Can be an integer axis or itag.
+        This axis forms the left partition, all others form the right partition.
     trunc:
         Truncation specification as a dict. If None, no truncation. Supported keys:
         - "nkeep": Keep at most n singular values globally (largest across all blocks)
@@ -401,15 +496,15 @@ def svd(
     -------
     tuple[Tensor, MutableMapping[BlockKey, torch.Tensor], Tensor]
         When `requires_info=False` (default): 3-tuple `(U, S_blocks, Vh)` where:
-        - U has indices (row_index, bond_index)
+        - U has indices (left_index, bond_index)
         - S_blocks is a Dict mapping block keys to 1D arrays of singular values
-        - Vh has indices (bond_index.flip(), col_index)
+        - Vh has indices (bond_index.flip(), *right_indices)
     tuple[Tensor, MutableMapping[BlockKey, torch.Tensor], Tensor, dict[str, Any]]
         When `requires_info=True`: 4-tuple `(U, S_blocks, Vh, info)` where `info`
         currently contains:
         - "discarded_weight": float in [0, 1), the relative sum of squared singular
           values truncated away across all charge sectors, i.e. the fractional squared
-          2-norm loss ‖M − M_trunc‖²/‖M‖². Zero when `trunc` is None or nothing was cut.
+          2-norm loss ‖T − T_trunc‖²/‖T‖². Zero when `trunc` is None or nothing was cut.
         - "engine": the engine that ran, echoing the argument of the same name.
         - "fallbacks": dict mapping each charge sector that needed the fallback
           ladder to the list of steps it took. Empty when nothing failed.
@@ -417,9 +512,11 @@ def svd(
     Raises
     ------
     ValueError
-        If M is not a matrix, if trunc format is invalid or contains unsupported
-        modes, if engine is not "exact" or "random", or if engine="random" is used
-        without `trunc["nkeep"]`.
+        If trunc format is invalid or contains unsupported modes, if engine is not
+        "exact" or "random", if engine="random" is used without `trunc["nkeep"]`, or
+        if the axis is invalid or ambiguous.
+    TypeError
+        If the axis is neither an `int` nor a `str`.
     torch.linalg.LinAlgError
         If a sector fails to converge and no step of the fallback ladder succeeds.
     
@@ -440,7 +537,7 @@ def svd(
         discarded_weight = (Σ_q d_q Σ_dropped s²) / (Σ_q d_q Σ_all s²)
     
     where `d_q = irrep_dim(q)` is the number of degenerate Schmidt values each reduced
-    singular value stands for, so the denominator equals `M.norm()**2`. For Abelian
+    singular value stands for, so the denominator equals `T.norm()**2`. For Abelian
     groups `d_q = 1`. The factor weights the reported value only, not the truncation
     criteria: all `d_q` Schmidt vectors of a multiplet share the same singular value.
     
@@ -465,26 +562,28 @@ def svd(
     Examples
     --------
     >>> # No truncation
-    >>> U, S_blocks, Vh = svd(M)
+    >>> U, S_blocks, Vh = svd(T, axis=0)
     >>> 
     >>> # Keep top 10 singular values
-    >>> U, S_blocks, Vh = svd(M, trunc={"nkeep": 10})
+    >>> U, S_blocks, Vh = svd(T, axis=0, trunc={"nkeep": 10})
     >>> 
     >>> # Keep singular values >= 0.01
-    >>> U, S_blocks, Vh = svd(M, trunc={"thresh": 0.01})
+    >>> U, S_blocks, Vh = svd(T, axis=0, trunc={"thresh": 0.01})
     >>> 
     >>> # Apply both: first thresh, then nkeep
-    >>> U, S_blocks, Vh = svd(M, trunc={"thresh": 0.01, "nkeep": 10})
+    >>> U, S_blocks, Vh = svd(T, axis=0, trunc={"thresh": 0.01, "nkeep": 10})
     >>> 
     >>> # Special case: inspect discarded weight
-    >>> U, S_blocks, Vh, info = svd(M, trunc={"nkeep": 10}, requires_info=True)
+    >>> U, S_blocks, Vh, info = svd(T, axis=0, trunc={"nkeep": 10}, requires_info=True)
     >>> dw = info["discarded_weight"]
     >>> 
     >>> # Randomized engine: only the leading 10 singular values are computed
-    >>> U, S_blocks, Vh = svd(M, trunc={"nkeep": 10}, engine="random")
+    >>> U, S_blocks, Vh = svd(T, axis=0, trunc={"nkeep": 10}, engine="random")
     >>> 
     >>> # Reproducible randomized decomposition: the tuning rides along in trunc
-    >>> U, S_blocks, Vh = svd(M, trunc={"nkeep": 10, "seed": 42}, engine="random")
+    >>> U, S_blocks, Vh = svd(
+    ...     T, axis=0, trunc={"nkeep": 10, "seed": 42}, engine="random"
+    ... )
     """
     _check_trunc(trunc)
     
@@ -504,16 +603,13 @@ def svd(
             "engine='random' requires trunc={'nkeep': ...} to set the target rank. "
             "A 'thresh' criterion alone does not bound the rank."
         )
+
+    M = _axis_first(T, _axis_position(T, axis))
     
-    if len(M.indices) != 2:
-        raise ValueError(
-            f"svd decomposes a matrix, a tensor of 2 indices, got {len(M.indices)}; "
-            "use decomp to choose the axes that form the rows"
-        )
     group = M.group
-    # A row sector of a matrix holds a single block, so blocks and sectors are
-    # one and the same, keyed here by the block key.
-    normalized = _normalized_blocks(M)
+    # The matrix of each row sector, keyed here by the diagonal key of its charge.
+    sectors = _row_sectors(M)
+    normalized = {(charge, charge): mat for charge, (mat, _) in sectors.items()}
 
     # Multiplicity of a sector in the full state space: each reduced singular
     # value stands for d_q degenerate full-space Schmidt values.
@@ -616,7 +712,7 @@ def svd(
     }
     # The bond points against the row index, its sector of charge q holding the
     # singular values kept in row sector q.
-    row_index, col_index = M.indices
+    row_index = M.indices[0]
     bond = Index(
         direction=row_index.direction.reverse(), group=group,
         sectors=tuple(sorted(
@@ -631,11 +727,9 @@ def svd(
         {(key[0], key[0]): U for key, (U, _, _) in triplets.items()},
         M.dtype, M.device,
     )
-    Vh_tensor = _build_matrix(
-        (bond.flip(), col_index), ("_bond_R", M.itags[1]),
-        {key: Vh for key, (_, _, Vh) in triplets.items()},
-        M.dtype, M.device,
-        cgspecs=None if M.intw is None else {key: M.intw[key].cgspec for key in triplets},
+    Vh_tensor = _right_factor(
+        M, bond, "_bond_R",
+        {key[0]: (Vh, sectors[key[0]][1]) for key, (_, _, Vh) in triplets.items()},
     )
     
     # Special pass: return U, S, and Vh tensors with info
@@ -654,56 +748,61 @@ def svd(
     return U_tensor, S_blocks, Vh_tensor
 
 
-def qr(M: Tensor) -> Tuple[Tensor, Tensor]:
-    """Perform a symmetry-preserving QR decomposition of a matrix.
+def qr(T: Tensor, axis: Union[int, str]) -> Tuple[Tensor, Tensor]:
+    """Perform a symmetry-preserving QR decomposition separating one axis from all others.
 
     Parameters
     ----------
-    M:
-        Matrix to decompose, a tensor of 2 indices. Its first axis forms the rows
-        and its second the columns. Use `decomp` to decompose a tensor of higher
-        order.
+    T:
+        Tensor to be decomposed.
+    axis:
+        Axis to separate from all others. Can be an integer axis or itag.
+        This axis forms the left partition (Q), all others form the right partition (R).
 
     Returns
     -------
     tuple[Tensor, Tensor]
         Pair `(Q, R)` where:
-        - Q has indices (row_index, bond_index) and is orthogonal
-        - R has indices (bond_index.flip(), col_index) and is upper triangular
+        - Q has indices (left_index, bond_index) and is orthogonal
+        - R has indices (bond_index.flip(), *right_indices) and is upper triangular
     
     Raises
     ------
     ValueError
-        If M is not a matrix.
+        If axis specification is invalid or ambiguous.
+    TypeError
+        If the axis is neither an `int` nor a `str`.
     
     Notes
     -----
-    QR decomposition factors a matrix into an orthogonal matrix Q and an upper
-    triangular matrix R such that M = Q @ R. Unlike SVD, no truncation is applied.
+    QR decomposition factors a tensor into an orthogonal matrix Q and an upper triangular
+    matrix R such that T = Q @ R. Unlike SVD, no truncation is applied.
     
-    The decomposition is performed block-wise, preserving symmetry structure: each
-    charge sector of the rows holds a single block, which is decomposed on its own.
+    The decomposition is performed block-wise, preserving symmetry structure. For each
+    charge sector, blocks with the same left charge are concatenated horizontally,
+    QR decomposed together, and then R is split back into individual blocks.
     
     Examples
     --------
-    >>> Q, R = qr(M)
+    >>> # Basic QR decomposition
+    >>> Q, R = qr(T, axis=0)
+    >>> 
+    >>> # Using itag
+    >>> Q, R = qr(T, axis="physical")
     """
-    if len(M.indices) != 2:
-        raise ValueError(
-            f"qr decomposes a matrix, a tensor of 2 indices, got {len(M.indices)}; "
-            "use decomp to choose the axes that form the rows"
-        )
+    M = _axis_first(T, _axis_position(T, axis))
+    sectors = _row_sectors(M, canonical=False)
     pairs = {
-        key: torch.linalg.qr(mat, mode="reduced") for key, mat in _normalized_blocks(M).items()
+        charge: torch.linalg.qr(mat, mode="reduced") for charge, (mat, _) in sectors.items()
     }
 
     # The bond points against the row index, its sector of charge q as wide as
-    # the rank of the block in row sector q.
-    row_index, col_index = M.indices
+    # the rank of the matrix of row sector q.
+    row_index = M.indices[0]
     bond = Index(
         direction=row_index.direction.reverse(), group=M.group,
         sectors=tuple(sorted(
-            (Sector(key[0], Q.shape[1]) for key, (Q, _) in pairs.items()),
+            (Sector(charge, Q.shape[1]) for charge, (Q, _) in pairs.items()),
             key=lambda sector: str(sector.charge),
         )),
     )
@@ -711,14 +810,11 @@ def qr(M: Tensor) -> Tuple[Tensor, Tensor]:
     # intertwiners of M.
     Q_tensor = _build_matrix(
         (row_index, bond), (M.itags[0], "_bond"),
-        {(key[0], key[0]): Q for key, (Q, _) in pairs.items()},
+        {(charge, charge): Q for charge, (Q, _) in pairs.items()},
         M.dtype, M.device,
     )
-    R_tensor = _build_matrix(
-        (bond.flip(), col_index), ("_bond", M.itags[1]),
-        {key: R for key, (_, R) in pairs.items()},
-        M.dtype, M.device,
-        cgspecs=None if M.intw is None else {key: M.intw[key].cgspec for key in pairs},
+    R_tensor = _right_factor(
+        M, bond, "_bond", {charge: (R, sectors[charge][1]) for charge, (_, R) in pairs.items()}
     )
     return Q_tensor, R_tensor
 
@@ -995,22 +1091,8 @@ def _row_positions(T: Tensor, axes: Union[int, str, Sequence[Union[int, str]]]) 
         if len(axes) < 2:
             raise ValueError("When providing a sequence of axes, must specify at least 2 axes")
         rows = _resolve_axes(T, axes)
-    elif isinstance(axes, str):
-        matching_axes = [i for i, tag in enumerate(T.itags) if tag == axes]
-        if len(matching_axes) == 0:
-            raise ValueError(f"itag '{axes}' not found in tensor")
-        elif len(matching_axes) > 1:
-            raise ValueError(
-                f"Ambiguous axis specification: itag '{axes}' appears at "
-                f"multiple positions {matching_axes}. Please use integer axis instead."
-            )
-        rows = matching_axes
-    elif isinstance(axes, int):
-        if axes < 0 or axes >= len(T.indices):
-            raise ValueError(f"Axis index {axes} out of range [0, {len(T.indices)})")
-        rows = [axes]
     else:
-        raise TypeError(f"Axis must be int or str, got {type(axes)}")
+        rows = [_axis_position(T, axes)]
     if len(rows) == len(T.indices):
         raise ValueError(
             "Cannot decompose over every axis of a tensor: at least one axis must "
@@ -1019,66 +1101,27 @@ def _row_positions(T: Tensor, axes: Union[int, str, Sequence[Union[int, str]]]) 
     return rows
 
 
-def _as_matrix(
-    T: Tensor, rows: List[int]
-) -> Tuple[Tensor, Optional[ReshapeMap], Optional[ReshapeMap]]:
-    """View a tensor as a matrix, with the axes `rows` on the rows and the rest on the columns.
-
-    Each side of more than one axis is merged with `merge_axes`, compactly, so
-    the matrix has no rows or columns that are zero by symmetry alone. Its row
-    index is the one at `rows` or, when merged, points OUT; its column index
-    points against the row index when merged.
-
-    Returns
-    -------
-    M:
-        The matrix.
-    row_map, col_map:
-        Layouts of the merged rows and columns, `None` for a side of one axis.
-    """
-    from .reshape import merge_axes
-
-    cols = [i for i in range(len(T.indices)) if i not in rows]
-    row_direction = T.indices[rows[0]].direction if len(rows) == 1 else Direction.OUT
-
-    M, col_map = T, None
-    if len(cols) > 1:
-        # The merged columns come first, followed by the rows in tensor order.
-        M, col_map = merge_axes(
-            T, cols, merged_tag="_decomp_cols_", direction=row_direction.reverse(), compact=True
-        )
-        rows = list(range(1, len(rows) + 1))
-
-    row_map = None
-    if len(rows) > 1:
-        M, row_map = merge_axes(
-            M, rows, merged_tag="_decomp_rows_", direction=row_direction, compact=True
-        )
-    elif rows[0] != 0:
-        M = M.permute([1, 0])
-    return M, row_map, col_map
-
-
-def _decomp_matrix(
+def _decomp_axis(
     M: Tensor,
+    axis: int,
     mode: str,
     flow: str,
     bond_tags: Tuple[str, str],
     trunc: Optional[Dict[str, Union[int, float]]],
 ) -> Union[Tuple[Tensor, Tensor], Tuple[Tensor, Tensor, Tensor]]:
-    """Run `decomp` on a matrix, with a validated upper-case mode and flow."""
+    """Run `decomp` with the single axis `axis` on the rows, a validated upper-case mode and flow."""
     # Import here to avoid circular dependency
     from .maneuver import capcup
 
     bond_tag_left, bond_tag_right = bond_tags
     # Natural flow is "<<" if the row index is OUT, ">>" if it is IN
-    natural_flow = "<<" if M.indices[0].direction == Direction.OUT else ">>"
+    natural_flow = "<<" if M.indices[axis].direction == Direction.OUT else ">>"
 
     if mode == "QR":
         # QR mode runs no SVD, so it neither pays for one nor fails where one
         # does not converge. Its `trunc` is ignored, but still checked.
         _check_trunc(trunc)
-        Q, R = qr(M)
+        Q, R = qr(M, axis)
 
         # One tag for both ends of the bond, so Q and R contract automatically.
         Q.retag({Q.itags[1]: bond_tag_left})
@@ -1094,7 +1137,7 @@ def _decomp_matrix(
 
     # "RSVD" differs from "SVD" only in which solver runs underneath.
     engine = "random" if mode == "RSVD" else "exact"
-    U, S_blocks, Vh = svd(M, trunc=trunc, engine=engine)
+    U, S_blocks, Vh = svd(M, axis, trunc=trunc, engine=engine)
     
     # Update U and Vh bond tags to use custom tags
     U.retag({U.itags[1]: bond_tag_left})
@@ -1303,10 +1346,11 @@ def decomp(
     - RSVD mode pays off only when the kept rank is well below the full rank of a
       sector, and when the spectrum decays; otherwise the exact engine wins
     - All modes produce mathematically equivalent decompositions
-    - The decomposition runs on a matrix: each side of more than one axis is
-      merged with `merge_axes`, and the factors are split back with `split_axis`
+    - Rows of more than one axis are merged with `merge_axes`, and the first factor
+      is split back with `split_axis`; the columns are never merged, the blocks of
+      each row sector being stacked along them
     """
-    from .reshape import split_axis
+    from .reshape import merge_axes, split_axis
 
     if mode.upper() not in ("SVD", "RSVD", "UR", "LV", "QR"):
         raise ValueError(f"Invalid mode '{mode}'. Must be 'SVD', 'RSVD', 'UR', 'LV', or 'QR'")
@@ -1323,10 +1367,11 @@ def decomp(
     else:
         raise ValueError("itag must be None, a string, or a tuple of two strings")
     
-    M, row_map, col_map = _as_matrix(T, _row_positions(T, axes))
-    first, *middle, last = _decomp_matrix(M, mode.upper(), flow, bond_tags, trunc)
-    if row_map is not None:
-        first = split_axis(first, 0, row_map)
-    if col_map is not None:
-        last = split_axis(last, 1, col_map)
-    return (first, *middle, last)
+    rows = _row_positions(T, axes)
+    if len(rows) == 1:
+        return _decomp_axis(T, rows[0], mode.upper(), flow, bond_tags, trunc)
+    # Rows of several axes are merged compactly, so no row is zero by symmetry
+    # alone. The merged index comes first.
+    M, row_map = merge_axes(T, rows, merged_tag="_decomp_rows_", direction=Direction.OUT, compact=True)
+    first, *rest = _decomp_axis(M, 0, mode.upper(), flow, bond_tags, trunc)
+    return (split_axis(first, 0, row_map), *rest)
