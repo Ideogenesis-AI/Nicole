@@ -84,24 +84,25 @@ pub(super) fn module<'py>(engine: &Bound<'py, PyModule>) -> PyResult<Bound<'py, 
     Ok(module)
 }
 
-/// Perform a symmetry-preserving SVD of a matrix.
+/// Perform a symmetry-preserving SVD separating one axis from all others.
 ///
 /// Return `(U, S_blocks, Vh)`, and `info` after them when `requires_info`
 /// holds.
 #[pyfunction]
-#[pyo3(signature = (M, trunc = None, *, requires_info = false, engine = None))]
+#[pyo3(signature = (T, axis, trunc = None, *, requires_info = false, engine = None))]
 #[allow(
     non_snake_case,
     reason = "the parameters are named as in the prototype"
 )]
 fn svd<'py>(
-    M: &Bound<'py, PyTensor>,
+    T: &Bound<'py, PyTensor>,
+    axis: &Bound<'py, PyAny>,
     trunc: Option<&Bound<'py, PyAny>>,
     requires_info: bool,
     engine: Option<&Bound<'py, PyAny>>,
 ) -> PyResult<Bound<'py, PyTuple>> {
-    let py = M.py();
-    let core = M.get().core()?;
+    let py = T.py();
+    let core = T.get().core()?;
     let options = SvdOptions::from_py(trunc)?;
     let engine = match engine {
         None => SvdEngine::Exact,
@@ -116,6 +117,7 @@ fn svd<'py>(
             }
         },
     };
+    let axis = axis_from_py(axis, core.indices().len())?;
     let seed = options
         .seed
         .as_ref()
@@ -125,6 +127,7 @@ fn svd<'py>(
     let outcome = seeded(py, core.device(), seed, || {
         Ok(factorize::svd(
             &core,
+            &axis,
             &options.trunc,
             engine,
             requires_info,
@@ -134,9 +137,9 @@ fn svd<'py>(
     let Svd { u, s, vh, info } = log.finish(outcome)?;
 
     let mut items = vec![
-        derived(M, u)?.into_any(),
+        derived(T, u)?.into_any(),
         blocks_to_py(py, s)?.into_any(),
-        derived(M, vh)?.into_any(),
+        derived(T, vh)?.into_any(),
     ];
     if let Some(info) = info {
         let report = PyDict::new(py);
@@ -153,7 +156,8 @@ fn svd<'py>(
     PyTuple::new(py, items)
 }
 
-/// Perform a symmetry-preserving QR decomposition of a matrix.
+/// Perform a symmetry-preserving QR decomposition separating one axis from
+/// all others.
 ///
 /// Return `(Q, R)`.
 #[pyfunction]
@@ -161,9 +165,14 @@ fn svd<'py>(
     non_snake_case,
     reason = "the parameters are named as in the prototype"
 )]
-fn qr<'py>(M: &Bound<'py, PyTensor>) -> PyResult<(Bound<'py, PyTensor>, Bound<'py, PyTensor>)> {
-    let (q, r) = factorize::qr(&M.get().core()?)?;
-    Ok((derived(M, q)?, derived(M, r)?))
+fn qr<'py>(
+    T: &Bound<'py, PyTensor>,
+    axis: &Bound<'py, PyAny>,
+) -> PyResult<(Bound<'py, PyTensor>, Bound<'py, PyTensor>)> {
+    let core = T.get().core()?;
+    let axis = axis_from_py(axis, core.indices().len())?;
+    let (q, r) = factorize::qr(&core, &axis)?;
+    Ok((derived(T, q)?, derived(T, r)?))
 }
 
 /// Perform an eigenvalue decomposition of a square matrix tensor.
@@ -250,7 +259,7 @@ fn decomp<'py>(
                 .collect::<PyResult<_>>()?,
         )
     } else {
-        DecompAxes::One(decomp_axis_from_py(axes, n)?)
+        DecompAxes::One(axis_from_py(axes, n)?)
     };
     let flow = Flow::from_symbol(flow)?;
     let itags = itag.map(bond_tags_from_py).transpose()?;
@@ -379,21 +388,21 @@ fn truncation_from_py(
     Ok(Truncation { nkeep, thresh })
 }
 
-/// The one axis of a decomposition of a tensor of `n` indices: a position
-/// or a tag.
+/// One axis of a tensor of `n` indices, a position or a tag, as `svd`, `qr`
+/// and `decomp` take it.
 ///
 /// # Errors
 ///
 /// `ValueError` for a negative position, and `TypeError` for anything but
 /// an `int` or a `str`.
-fn decomp_axis_from_py(axes: &Bound<'_, PyAny>, n: usize) -> PyResult<Axis> {
-    if let Ok(tag) = axes.cast::<PyString>() {
+fn axis_from_py(axis: &Bound<'_, PyAny>, n: usize) -> PyResult<Axis> {
+    if let Ok(tag) = axis.cast::<PyString>() {
         return Ok(Axis::Tag(tag.to_str()?.to_owned()));
     }
-    let Ok(position) = axes.cast::<PyInt>() else {
+    let Ok(position) = axis.cast::<PyInt>() else {
         return Err(PyTypeError::new_err(format!(
             "Axis must be int or str, got {}",
-            axes.get_type().repr()?
+            axis.get_type().repr()?
         )));
     };
     let position: i64 = position.extract()?;
