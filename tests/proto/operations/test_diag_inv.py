@@ -212,7 +212,7 @@ def test_diag_with_svd_u1():
     T = Tensor.random([idx_i, idx_j], itags=["i", "j"], seed=42)
     
     # Perform SVD
-    U, S_blocks, Vh = svd(T)
+    U, S_blocks, Vh = svd(T, axis=0)
     
     # Convert to diagonal matrix
     bond_index = U.indices[1]
@@ -249,7 +249,7 @@ def test_diag_with_svd_product_group():
     T = Tensor.random([idx_i, idx_j], itags=["i", "j"], seed=123)
     
     # Perform SVD
-    U, S_blocks, Vh = svd(T)
+    U, S_blocks, Vh = svd(T, axis=0)
     
     # Convert to diagonal matrix
     bond_index = U.indices[1]
@@ -906,7 +906,7 @@ def test_inv_with_svd():
     T = Tensor.random([idx_i, idx_j], itags=["i", "j"], seed=42)
     
     # Perform SVD
-    U, S_blocks, Vh = svd(T)
+    U, S_blocks, Vh = svd(T, axis=0)
     
     # Create diagonal matrix and invert
     bond_index = U.indices[1]
