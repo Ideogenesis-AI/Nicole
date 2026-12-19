@@ -212,6 +212,9 @@ jobs:
   test:
     name: Test (${{ matrix.os }}, Python ${{ matrix.python-version }}, ${{ matrix.engine }})
     needs: [linux, macos, windows]
+    # A failed build would otherwise skip every cell. Cells whose wheel exists
+    # still run, and the others fail at the install with the missing wheel.
+    if: ${{ !cancelled() }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
