@@ -17,7 +17,8 @@
 
 //! Build script of the Nicole engine.
 //!
-//! It does two things, both about the libtorch the engine links against:
+//! It does three things, the first two about the libtorch the engine links
+//! against:
 //!
 //! 1. It records the version of that libtorch in the `NICOLE_TORCH_VERSION`
 //!    compile-time variable. The dispatcher compares it with the installed
@@ -26,6 +27,8 @@
 //!    the crate.
 //! 2. It tells the loader where libtorch lives, which differs between the
 //!    Python extension and the test binaries.
+//! 3. On Windows, it puts the import library of Python on the link path of the
+//!    extension.
 //!
 //! Setting `NICOLE_TORCH_VERSION` in the environment overrides the detection,
 //! for layouts of libtorch this script does not know.
@@ -37,12 +40,17 @@
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 /// Environment variable that overrides the detected libtorch version.
 const VERSION_OVERRIDE: &str = "NICOLE_TORCH_VERSION";
 
 /// Metadata key under which torch-sys publishes the libtorch library directory.
 const LIBTORCH_LIB: &str = "DEP_TCH_LIBTORCH_LIB";
+
+/// Environment variable that makes torch-sys link the libtorch of the `torch`
+/// package installed in the Python on PATH.
+const USE_PYTORCH: &str = "LIBTORCH_USE_PYTORCH";
 
 /// libtorch release this crate is written against.
 ///
@@ -56,11 +64,15 @@ fn main() {
 
     // Set for the `doc-only` feature. Cargo renames the hyphen to an underscore.
     let doc_only = env::var_os("CARGO_FEATURE_DOC_ONLY").is_some();
-    // torch-sys publishes no library directory for a documentation build.
+    // torch-sys publishes no library directory for a documentation build, and
+    // publishes it on Linux and macOS only for any other. Elsewhere this script
+    // looks where torch-sys does.
     let libtorch_lib = if doc_only {
         None
     } else {
-        env::var_os(LIBTORCH_LIB).map(PathBuf::from)
+        env::var_os(LIBTORCH_LIB)
+            .map(PathBuf::from)
+            .or_else(locate_libtorch_lib)
     };
 
     let version = if let Ok(version) = env::var(VERSION_OVERRIDE) {
@@ -85,7 +97,48 @@ fn main() {
 
     if !doc_only {
         emit_rpath(libtorch_lib.as_deref());
+        emit_python_lib_dir();
     }
+}
+
+/// Find the libtorch library directory the way torch-sys does.
+///
+/// With `LIBTORCH_USE_PYTORCH` set, that is the `lib` directory of the `torch`
+/// package. Otherwise it is the `lib` directory under `LIBTORCH_LIB` or, when
+/// that is unset, under `LIBTORCH`. A libtorch that torch-sys downloads for
+/// itself is out of reach.
+fn locate_libtorch_lib() -> Option<PathBuf> {
+    println!("cargo:rerun-if-env-changed={USE_PYTORCH}");
+    println!("cargo:rerun-if-env-changed=LIBTORCH_LIB");
+    println!("cargo:rerun-if-env-changed=LIBTORCH");
+
+    if env::var_os(USE_PYTORCH).is_some() {
+        return query_python(
+            "import os, torch; print(os.path.join(os.path.dirname(torch.__file__), 'lib'))",
+        )
+        .map(PathBuf::from);
+    }
+    env::var_os("LIBTORCH_LIB")
+        .or_else(|| env::var_os("LIBTORCH"))
+        .map(|root| PathBuf::from(root).join("lib"))
+}
+
+/// Run `code` in the Python that torch-sys asks, and return what it prints.
+fn query_python(code: &str) -> Option<String> {
+    let interpreter = if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        "python.exe"
+    } else if env::var_os("VIRTUAL_ENV").is_some() {
+        "python"
+    } else {
+        "python3"
+    };
+    let output = Command::new(interpreter).args(["-c", code]).output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let printed = String::from_utf8(output.stdout).ok()?;
+    let printed = printed.trim();
+    (!printed.is_empty()).then(|| printed.to_owned())
 }
 
 /// Read the libtorch version from the files that accompany the library.
@@ -157,5 +210,26 @@ fn emit_rpath(libtorch_lib: Option<&Path>) {
         // Windows has no rpath. The dispatcher imports `torch` before the
         // extension, which leaves the libraries already loaded.
         _ => {}
+    }
+}
+
+/// Put the directory of `pythonXY.lib` on the link path of the extension.
+///
+/// torch-sys compiles its Python bindings against `Python.h`, which on MSVC
+/// names `pythonXY.lib` as a default library. PyO3 links the interpreter
+/// through `raw-dylib` and never adds the directory holding that import
+/// library, the `libs` directory of the base installation.
+fn emit_python_lib_dir() {
+    let python = env::var_os("CARGO_FEATURE_PYTHON").is_some();
+    let msvc = env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc");
+    if !(python && msvc) {
+        return;
+    }
+    match query_python("import os, sys; print(os.path.join(sys.base_prefix, 'libs'))") {
+        Some(libs) => println!("cargo:rustc-link-search=native={libs}"),
+        None => println!(
+            "cargo:warning=cannot locate the Python import library; \
+             the link may not find pythonXY.lib"
+        ),
     }
 }
