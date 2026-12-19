@@ -33,8 +33,8 @@ import torch
 from hypothesis import assume, given
 from hypothesis import strategies as st
 
-from .harness import ENGINE, PROTOTYPE, Raised, assert_same_outcome, on_both, outcome_of
-from .strategies import IndexSpec, build_index, directions, seeds, specs
+from .harness import PROTOTYPE, assert_same_outcome, on_both
+from .strategies import IndexSpec, build_index, seeds, specs
 from .test_contract import pair, partners, tagged, traceable, u1_pair
 from .test_tensor import (
     DTYPES,
@@ -159,25 +159,6 @@ def test_diag_and_inv(spectrum, dtype):
     assert_same(lambda nicole: nicole.inv(diagonal(nicole, bond, diagonals, dtype)))
 
 
-# Merging axes
-
-
-@few
-@given(families(min_size=3), seeds, directions, st.data())
-def test_merge_axes(family, seed, direction, data):
-    """Merging two drawn axes of three, in a drawn order, gives the same tensor and
-    isometry."""
-    axes = data.draw(st.lists(st.sampled_from(range(3)), min_size=2, max_size=2, unique=True))
-    by_tag = [f"t{axis}" for axis in axes]
-
-    def recipe(nicole, axes, **options):
-        tensor = random_tensor(nicole, family, seed)
-        return nicole.merge_axes(tensor, axes, direction=nicole.Direction(direction), **options)
-
-    assert_same_tensors(lambda nicole: recipe(nicole, axes))
-    assert_same_tensors(lambda nicole: recipe(nicole, by_tag, merged_tag="m"))
-
-
 # Inverting bonds
 
 
@@ -231,10 +212,6 @@ def test_capcup_within_a_tensor(spec, seed, data):
         pytest.param(lambda n, a, b: n.oplus(a, a, []), id="oplus no axes"),
         pytest.param(lambda n, a, b: n.oplus(a, a.permute([1, 0])), id="oplus directions"),
         pytest.param(lambda n, a, b: n.inv(a), id="inv off-diagonal"),
-        pytest.param(lambda n, a, b: n.merge_axes(a, [0]), id="merge one axis"),
-        pytest.param(lambda n, a, b: n.merge_axes(a, [0, 0]), id="merge duplicates"),
-        pytest.param(lambda n, a, b: n.merge_axes(a, [0, 1]), id="merge every axis"),
-        pytest.param(lambda n, a, b: n.merge_axes(a, [0, "x"]), id="merge tag"),
         pytest.param(lambda n, a, b: n.capcup(a, 0, b, 0), id="capcup itags"),
         pytest.param(lambda n, a, b: n.capcup(a, 1, b, 0), id="capcup directions"),
     ],
@@ -250,22 +227,12 @@ def test_refusals(call):
     assert_same_outcome(recipe)
 
 
-def test_refusals_of_the_engine_alone():
-    """Where the prototype fails as it computes, the engine refuses with a message.
-
-    The class of a tensor is named in the message of a refused operand, which differs
-    between the two. Axes that resolve to the same position are refused by torch on the
-    prototype, and by the engine before it merges.
-    """
+def test_refusals_of_another_message():
+    """An operand of another class is refused alike, but the class of a tensor is named
+    in the message, which differs between the two."""
     assert_same_outcome(
         lambda nicole: nicole.allclose(u1_pair(nicole, ["i", "j"]), 1), messages=False
     )
-    assert isinstance(
-        outcome_of(lambda: PROTOTYPE.merge_axes(u1_pair(PROTOTYPE, ["i", "j"]), [0, "i"])),
-        Raised,
-    )
-    with pytest.raises(ValueError, match="Duplicate axes specified"):
-        ENGINE.merge_axes(u1_pair(ENGINE, ["i", "j"]), [0, "i"])
 
 
 def test_diag_refusals():

@@ -264,7 +264,11 @@ def test_decomp_of_several_axes(family, seed, mode, flow, itag, nkeep, data):
         pytest.param(lambda n, f, a, b: n.decomp(a, [0]), id="decomp one axis"),
         pytest.param(lambda n, f, a, b: n.decomp(a, "x"), id="decomp tag"),
         pytest.param(lambda n, f, a, b: n.decomp(a, 5), id="decomp axis"),
-        pytest.param(lambda n, f, a, b: n.decomp(a, -3), id="decomp negative axis"),
+        pytest.param(lambda n, f, a, b: n.decomp(a, -1), id="decomp negative axis"),
+        pytest.param(lambda n, f, a, b: n.decomp(a, -3), id="decomp negative axis past"),
+        pytest.param(lambda n, f, a, b: n.decomp(a, 0.5), id="decomp float axis"),
+        pytest.param(lambda n, f, a, b: n.decomp(b, "i"), id="decomp ambiguous tag"),
+        pytest.param(lambda n, f, a, b: n.decomp(a, [0, 1]), id="decomp every axis"),
         pytest.param(lambda n, f, a, b: n.decomp(a, 0, "RSVD"), id="decomp rsvd no nkeep"),
     ],
 )
@@ -296,8 +300,7 @@ def test_refusals_of_the_engine_alone():
     """Where the prototype computes something regardless, the engine refuses.
 
     A negative `nkeep` is taken by the prototype as a slice from the end, and an order
-    other than `"ascend"` as descending. A non-integer axis fails on the prototype as
-    Python indexes a tuple.
+    other than `"ascend"` as descending.
     """
     tensor = u1_pair(ENGINE, ["i", "j"])
     module = factorize(ENGINE)
@@ -305,4 +308,3 @@ def test_refusals_of_the_engine_alone():
         module.svd(tensor, 0, {"nkeep": -1})
     with pytest.raises(ValueError, match="Invalid order 'up'. Must be 'ascend' or 'descend'"):
         module.eig(u1_pair(ENGINE, ["i", "i"]), order="up")
-    assert_same_outcome(lambda nicole: nicole.decomp(u1_pair(nicole, ["i", "j"]), 0.5))

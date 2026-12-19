@@ -28,7 +28,9 @@
 //! - [`identity`]: identity and fusion tensors.
 //! - [`maneuver`]: standalone tensor maneuvers: comparison, the functional
 //!   forms of the structural operations, direct sums, diagonal matrices,
-//!   merging axes, and inverting a bond.
+//!   and inverting a bond.
+//! - [`reshape`]: merging axes of a tensor into one, and splitting them
+//!   back.
 //! - [`serialize`]: tensors taken apart into plain values, and put back
 //!   together.
 //! - [`space`]: local spaces and operators of quantum many-body systems.
@@ -46,5 +48,6 @@ pub mod einsum;
 pub mod factorize;
 pub mod identity;
 pub mod maneuver;
+pub mod reshape;
 pub mod serialize;
 pub mod space;

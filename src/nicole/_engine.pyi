@@ -21,12 +21,13 @@ The module is built from `engine/bindings/`. Every name it exports is declared
 here, and `tests/engine/bindings/` checks that the two stay in agreement. Names
 with a leading underscore exist only in the stubs, by the convention of
 typeshed: `_Group` stands for the abstract base classes, which live in the
-submodule `symmetry.base` and are not exported at the top level.
+submodule `symmetry.base`, and `_ReshapeSlot` for the class of the submodule
+`reshape`; neither is exported at the top level.
 """
 
 from collections.abc import Hashable, Iterable, Mapping, MutableMapping, Sequence
 from enum import IntEnum
-from typing import Any, Dict, Optional, Tuple, TypeAlias, Union
+from typing import AbstractSet, Any, Dict, Optional, Tuple, TypeAlias, Union
 
 import torch
 
@@ -183,6 +184,69 @@ class Tensor:
     def __truediv__(self, scalar: _Number) -> Tensor: ...
     def __neg__(self) -> Tensor: ...
 
+class _ReshapeSlot:
+    """Row range that one combination of sectors and one fusion path occupy."""
+
+    __match_args__ = ("charges", "path", "dims", "fused_charge", "offset", "component")
+
+    @property
+    def charges(self) -> _BlockKey: ...
+    @property
+    def path(self) -> Tuple[Charge, ...]: ...
+    @property
+    def dims(self) -> Tuple[int, ...]: ...
+    @property
+    def fused_charge(self) -> Charge: ...
+    @property
+    def offset(self) -> int: ...
+    @property
+    def component(self) -> int: ...
+    @property
+    def rows(self) -> int: ...
+    def __hash__(self) -> int: ...
+
+class ReshapeMap:
+    """Layout of a fused index in terms of the indices it merges."""
+
+    @classmethod
+    def build(
+        cls,
+        indices: Sequence[Index],
+        itags: Sequence[str],
+        direction: Direction = ...,
+        support: Optional[Iterable[Tuple[_BlockKey, Charge]]] = None,
+    ) -> ReshapeMap: ...
+    @property
+    def indices(self) -> Tuple[Index, ...]: ...
+    @property
+    def itags(self) -> Tuple[str, ...]: ...
+    @property
+    def fused(self) -> Index: ...
+    @property
+    def slots(self) -> Tuple[_ReshapeSlot, ...]: ...
+    @property
+    def support(self) -> Optional[AbstractSet[Tuple[_BlockKey, Charge]]]: ...
+    @property
+    def group(self) -> _Group: ...
+    def slots_of(self, charges: _BlockKey) -> Tuple[_ReshapeSlot, ...]: ...
+    def slots_in(self, fused_charge: Charge) -> Tuple[_ReshapeSlot, ...]: ...
+    def isometry_bridge(
+        self,
+        charges: _BlockKey,
+        fused_charge: Charge,
+        *,
+        conj: bool = False,
+        dtype: torch.dtype = ...,
+        device: Optional[_Device] = None,
+    ) -> Any: ...
+    def isometry(
+        self,
+        *,
+        dtype: torch.dtype = ...,
+        device: Optional[_Device] = None,
+        fused_tag: str = ...,
+    ) -> Tensor: ...
+
 class _Group:
     """The methods every symmetry group has, from `SymmetryGroup`."""
 
@@ -295,7 +359,9 @@ def merge_axes(
     *,
     merged_tag: Optional[str] = None,
     direction: Direction = ...,
-) -> Tuple[Tensor, Tensor]: ...
+    compact: bool = False,
+) -> Tuple[Tensor, ReshapeMap]: ...
+def split_axis(tensor: Tensor, axis: Union[int, str], reshape_map: ReshapeMap) -> Tensor: ...
 def load_space(
     preset: str,
     preserv: str,

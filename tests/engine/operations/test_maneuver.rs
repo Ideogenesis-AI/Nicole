@@ -18,15 +18,15 @@
 //! The functional maneuvers give what the methods of the same name give, in
 //! storage of their own, and the others keep what they must: a direct sum
 //! without merged axes is a sum, a matrix times its inverse is the identity,
-//! a merge undone is no merge, and a bond inverted contracts as before.
+//! and a bond inverted contracts as before.
 
 use nicole::Error;
 use nicole::bridge::Bridge;
 use nicole::contract::{ContractAxes, TraceAxes, contract, trace};
 use nicole::index::Index;
 use nicole::maneuver::{
-    DIAGONAL_LABEL, allclose, capcup, capcup_within, conj, diag, filter_blocks, inv, merge_axes,
-    oplus, permute, transpose,
+    DIAGONAL_LABEL, allclose, capcup, capcup_within, conj, diag, filter_blocks, inv, oplus,
+    permute, transpose,
 };
 use nicole::tensor::{Blocks, Tensor};
 use nicole::typing::{Axis, Charge, Direction, Scalar, Sector};
@@ -446,50 +446,6 @@ fn malformed_inverses_are_refused() {
              torch.Size([2, 2])"
                 .to_owned()
         )
-    );
-}
-
-// merge_axes
-
-#[test]
-fn a_merge_is_undone_by_the_conjugate_isometry() {
-    let _cache = TestCacheGuard::new();
-    for make in [u1, su2] {
-        let indices = [make(Out), make(In), make(Out)];
-        let tensor = random(&indices, &["a", "b", "c"], Kind::Double, 13);
-        let axes = [tag("c"), Axis::Position(0)];
-        let (merged, splitter) = merge_axes(&tensor, &axes, Some("ac"), In).unwrap();
-        assert_eq!(merged.itags(), ["ac", "b"]);
-        assert_eq!(merged.indices()[0].direction(), In);
-        let restored = contract(&splitter, &merged, ContractAxes::AUTO, None).unwrap();
-        let restored = permute(&restored, &[0, 2, 1]).unwrap();
-        assert!(close(&restored, &tensor));
-    }
-}
-
-#[test]
-fn malformed_merges_are_refused() {
-    let tensor = random(
-        &[u1(Out), u1(In), u1(In)],
-        &["a", "b", "b"],
-        Kind::Double,
-        14,
-    );
-    let refusal = |axes: &[Axis]| match merge_axes(&tensor, axes, None, Out).unwrap_err() {
-        Error::Value(message) => message,
-        other => panic!("{other:?}"),
-    };
-    assert_eq!(refusal(&[tag("a")]), "Need at least 2 axes to merge, got 1");
-    let duplicates = "Duplicate axes specified - there are ambiguities in the provided itags";
-    assert_eq!(refusal(&[tag("a"), tag("a")]), duplicates);
-    assert_eq!(refusal(&[tag("a"), Axis::Position(0)]), duplicates);
-    assert_eq!(
-        refusal(&[tag("a"), Axis::Position(3)]),
-        "Axis position 3 out of range [0, 3)"
-    );
-    assert_eq!(
-        refusal(&[tag("a"), tag("x")]),
-        "Axis tag 'x' not found in tensor tags ('a', 'b', 'b')"
     );
 }
 

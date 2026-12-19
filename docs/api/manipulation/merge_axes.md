@@ -1,6 +1,6 @@
 # merge_axes
 
-Fuse several axes of a tensor into one, and receive alongside the result the isometry conjugate that undoes it. The merge loses nothing: the fused axis carries every charge combination the originals admitted, so a contraction against the returned conjugate restores the tensor as it was. It is the standard way to reshape a tensor for an operation that expects fewer axes, such as a matrix decomposition across a chosen partition.
+Fuse several axes of a tensor into one, and receive alongside the result the [ReshapeMap](reshape_map.md) that records how. The merge loses nothing: every state of the merged axes owns a row of the fused index, so [split_axis](split_axis.md) restores them with the same map. It is the standard way to reshape a tensor for an operation that expects fewer axes, such as a matrix decomposition across a chosen partition.
 
 ::: nicole.merge_axes
     options:
@@ -9,51 +9,43 @@ Fuse several axes of a tensor into one, and receive alongside the result the iso
 
 ## Description
 
-The work is done by [isometry_n](../creation/isometry_n.md): an n-to-1 isometry is built over the selected indices and contracted with the tensor, which performs the merge and leaves the fused axis in place of the originals. The merged axis comes first in the output, followed by the axes left alone in their original order, so the resultant's itags are not those of the input in a shorter tuple.
+Merging is a relabeling of states, done by copying. Each combination of sectors of the merged indices owns a contiguous range of rows inside one sector of the fused index, and each block of the tensor is copied into its range, in one pass over the data. For a generic group, a combination of sectors reaches a fused sector along several fusion paths, each with its own rows, and the intertwiners of the blocks combine with those of the paths through X-symbols, at a cost independent of the sector dimensions.
 
-The selection accepts integer positions and itags interchangeably, and at least two axes are required. The merged axis takes `merged_tag` as its tag, defaulting to `"_merged_"`, and `direction` as its orientation, defaulting to `Direction.OUT`. Fewer than two axes, an axis absent from the tensor, or a specification that is neither `int` nor `str` raises an error.
+The result equals the contraction of the tensor with [isometry_n](../creation/isometry_n.md) over the same indices, which is the dense form of the map. The merged axis comes first in the output, followed by the axes left alone in their original order.
+
+The selection accepts integer positions and itags interchangeably, and at least two axes are required. The merged axis takes `merged_tag` as its tag, defaulting to `"_merged_"`, and `direction` as its orientation, defaulting to `Direction.OUT`. Fewer than two axes, a duplicate axis, an axis absent from the tensor, a specification that is neither `int` nor `str`, or a selection of every axis raises an error.
+
+### Compact Layout
+
+By default the fused index has rows for every combination of sectors that the merged indices allow, whether or not the tensor has blocks there. With `compact=True`, it keeps only the slots that blocks of the tensor fill, a slot being a combination of sectors together with a fused charge, so it holds no rows that are zero by symmetry alone. [decomp](../decomposition/decomp.md) merges this way, so that empty rows never inflate the rank of a sector. The fused index then depends on the blocks of the tensor, so merging another tensor over the same indices may give a different one.
 
 ## Usage
 
-### Merge by tags
-
 ```python
-from nicole import Tensor, merge_axes
+from nicole import Tensor, merge_axes, split_axis, decomp
 
-# Create a 4-index tensor
 tensor = Tensor.random([idx1, idx2, idx3, idx4], itags=['a', 'b', 'c', 'd'])
 
-# Merge three axes
-merged, iso_conj = merge_axes(tensor, ['a', 'b', 'c'], merged_tag='abc')
+# Merge three axes, by tags or by positions
+merged, reshape_map = merge_axes(tensor, ['a', 'b', 'c'], merged_tag='abc')
 print(merged.itags)  # ('abc', 'd')
-```
 
-### Merge by positions
-
-```python
-# Merge using integer positions (0-indexed)
-merged, iso_conj = merge_axes(tensor, [0, 1, 2], merged_tag='merged')
-```
-
-### Unfuse merged axis
-
-```python
-from nicole import contract
-
-# Reverse the merging operation
-unmerged = contract(merged, iso_conj)
-# unmerged should approximately match the original tensor structure
+# Split them back, here on a factor of a decomposition of the merged tensor
+U, S, Vh = decomp(merged, 'abc')
+U = split_axis(U, 'abc', reshape_map)
+print(U.itags)  # ('a', 'b', 'c', '_bond_L')
 ```
 
 ## See Also
 
-- [isometry](../creation/isometry.md): 2-to-1 fusion isometry
-- [isometry_n](../creation/isometry_n.md): N-to-1 fusion isometry
-- [contract](../contraction/contract.md): Tensor contraction
+- [split_axis](split_axis.md): Split a merged axis back into the axes it merged
+- [ReshapeMap](reshape_map.md): Layout of a merged axis
+- [isometry_n](../creation/isometry_n.md): Dense isometry of the same merge
 - [permute](permute.md): Reorder axes
 
 ## Notes
 
-- Axes fuse in the order they occupy in the tensor, not the order given in `axes`. Listing them differently reorders nothing, so the fused index is the same whichever way the selection is written.
-- The isometry conjugate is the only route back. Discarding it leaves the merged axis fused for good, since the charge combinations behind it cannot be recovered from the merged tensor alone.
-- Integer positions are 0-based, matching [retag](retag.md) and [permute](permute.md).
+- Axes fuse in the order they occupy in the tensor, not the order given in `axes`, so the fused index is the same whichever way the selection is written.
+- The map is the only route back. It splits any tensor that carries the fused index or its flip.
+- Merging a tensor and merging, into the opposite direction, a tensor that carries the flipped indices give fused indices that contract with each other, so the two sides of a contraction can be merged independently. A compact merge keeps this only when the two tensors fill the same slots, as a tensor and its conjugate do.
+- For a generic group, the merged tensor is regularized, which compresses dependent components of its blocks.

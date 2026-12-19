@@ -47,6 +47,8 @@ Transform and rearrange tensors:
 | [retag](manipulation/retag.md) | Change index tags |
 | [filter_blocks](manipulation/filter_blocks.md) | Extract block subset |
 | [merge_axes](manipulation/merge_axes.md) | Merge multiple axes into one |
+| [split_axis](manipulation/split_axis.md) | Split a merged axis back |
+| [ReshapeMap](manipulation/reshape_map.md) | Layout of a merged axis |
 
 ## Arithmetic
 
@@ -128,7 +130,7 @@ For practical examples and complete working code, see:
 → [decomp](decomposition/decomp.md), [svd](decomposition/svd.md), [qr](decomposition/qr.md), [eig](decomposition/eig.md)
 
 **Merge tensor axes**
-→ [merge_axes](manipulation/merge_axes.md), [isometry_n](creation/isometry_n.md)
+→ [merge_axes](manipulation/merge_axes.md), [split_axis](manipulation/split_axis.md), [isometry_n](creation/isometry_n.md)
 
 **Use multiple symmetries**
 → [ProductGroup](symmetry/product-group.md)

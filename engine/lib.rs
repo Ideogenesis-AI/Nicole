@@ -55,8 +55,9 @@
 //!   - [`einsum`]: Einstein summation over tensors.
 //!   - [`identity`]: identity and fusion tensors.
 //!   - [`maneuver`]: comparison, the functional forms of the structural
-//!     operations, direct sums, diagonal matrices, merging axes, and
-//!     inverting a bond.
+//!     operations, direct sums, diagonal matrices, and inverting a bond.
+//!   - [`reshape`]: merging axes of a tensor into one, and splitting them
+//!     back.
 //!   - [`serialize`]: tensors taken apart into plain values, and put back
 //!     together.
 //!   - [`space`]: local spaces and operators of quantum many-body systems.
@@ -101,7 +102,9 @@ pub mod operations;
 pub mod symmetry;
 
 pub use foundation::{blocks, bridge, index, tensor, typing};
-pub use operations::{contract, decomp, einsum, factorize, identity, maneuver, serialize, space};
+pub use operations::{
+    contract, decomp, einsum, factorize, identity, maneuver, reshape, serialize, space,
+};
 
 #[cfg(feature = "python")]
 mod bindings;
@@ -114,7 +117,8 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Version of libtorch this build links against, without a local segment.
 ///
 /// A build against `2.15.0+cu129` reports `2.15.0`. The dispatcher activates
-/// the engine only when the installed `torch` reports the same version.
+/// the engine only when the installed `torch` reports the same version. The
+/// documentation build reports the release this crate is written against.
 pub const TORCH_VERSION: &str = env!("NICOLE_TORCH_VERSION");
 
 #[cfg(test)]

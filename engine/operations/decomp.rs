@@ -19,29 +19,34 @@
 //!
 //! Mirrors `decomp` of `nicole.proto.decomp`, built on the bare
 //! factorizations of [`crate::factorize`]: the singular values as a
-//! diagonal tensor or absorbed into one factor, the directions of the bonds
-//! chosen by the caller, and several axes separated at once.
+//! diagonal tensor or absorbed into one factor, and the directions of the
+//! bonds chosen by the caller. Rows of more than one axis are merged
+//! compactly by [`merge_axes`], and the first factor is split back by
+//! [`split_axis`]; the columns are never merged, the blocks of each row
+//! sector being stacked along them.
 
 use std::collections::HashMap;
 
 use tch::{Device, Kind};
 
-use super::contract::{ContractAxes, contract};
-use super::factorize::{RsvdParams, Svd, SvdEngine, Truncation, qr, svd, tagged_axis};
-use super::maneuver::{BOND_TAGS, capcup, diag, merge_axes};
+use super::factorize::{
+    RsvdParams, Svd, SvdEngine, Truncation, build_matrix, qr, resolve_axis, svd,
+};
+use super::maneuver::{BOND_TAGS, DIAGONAL_LABEL, capcup};
+use super::reshape::{merge_axes, resolve_axes, split_axis};
 use crate::tensor::{Blocks, DEFAULT_LABEL, Tensor};
 use crate::typing::{Axis, Direction, promote_kinds};
 use crate::{Error, Result};
 
-/// The tag of the merged axis of a decomposition of several axes.
-pub const DECOMP_MERGED_TAG: &str = "_decomp_merged_";
+/// The tag of the merged rows of a decomposition of several axes.
+pub const DECOMP_ROWS_TAG: &str = "_decomp_rows_";
 
 /// The axes a decomposition separates from the others.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DecompAxes {
     /// One axis, a Python `int` or `str`.
     One(Axis),
-    /// Several axes, merged into one first: a Python `list` or `tuple`.
+    /// Several axes, a Python `list` or `tuple`.
     Many(Vec<Axis>),
 }
 
@@ -144,18 +149,21 @@ impl Decomposition {
 
 /// Perform a tensor decomposition in one of five forms.
 ///
-/// The axes in `axes` go to the left factor and the others to the right.
-/// Several axes are first merged into one by [`merge_axes`], tagged
-/// [`DECOMP_MERGED_TAG`], and the left factor is split back by the
-/// conjugate of the merging isometry, without its negligible blocks.
+/// The axes in `axes` form the rows and all others the columns. Rows of
+/// more than one axis are merged compactly by [`merge_axes`], so no row is
+/// zero by symmetry alone, into an index that points OUT, tagged
+/// [`DECOMP_ROWS_TAG`], and the first factor is split back on its first
+/// axis by [`split_axis`]. The first factor carries the row axes, in their
+/// order in the tensor, followed by the bond, and the last carries the bond
+/// followed by the column axes, in their order in the tensor.
 ///
-/// The SVD of [`svd`] points its bond away from the left index for an
+/// The SVD of [`svd`] points its bond away from the row index for an
 /// incoming one, `">>"`, and towards it for an outgoing one, `"<<"`; the
 /// bonds are then inverted by [`capcup`] into `flow`, which leaves the
 /// product of the factors unchanged. The diagonal tensor of the singular
-/// values is labeled `"Diagonal"`, of `float32` or `complex64` for a tensor
-/// of those dtypes, and promoted with `float64` otherwise; the factors that
-/// absorb the singular values keep the dtype of the tensor.
+/// values is labeled [`DIAGONAL_LABEL`], of `float32` or `complex64` for a
+/// tensor of those dtypes, and promoted with `float64` otherwise; the
+/// factors that absorb the singular values keep the dtype of the tensor.
 ///
 /// `itags` tags the left and the right bond, by default `_bond_L` and
 /// `_bond_R`; the bond of a QR decomposition takes the left tag. Every axis
@@ -165,11 +173,11 @@ impl Decomposition {
 ///
 /// # Errors
 ///
-/// [`Error::Value`] for fewer than two axes in [`DecompAxes::Many`] and a
-/// tag that names no axis or several; [`Error::Index`] for a position out
-/// of range, as Python's indexing of a tuple words it; and the errors of
-/// [`merge_axes`], [`svd`], [`qr`], [`diag`], [`capcup`], and
-/// [`contract`].
+/// [`Error::Value`] for fewer than two axes in [`DecompAxes::Many`], a
+/// position out of range, a tag that names no axis or several, an axis
+/// given twice, and axes that cover every axis of the tensor; and the
+/// errors of [`merge_axes`], [`svd`], [`qr`], [`capcup`], and
+/// [`split_axis`].
 pub fn decomp(
     tensor: &Tensor,
     axes: &DecompAxes,
@@ -179,46 +187,53 @@ pub fn decomp(
     trunc: &Truncation,
     log: &mut dyn FnMut(&str),
 ) -> Result<Decomposition> {
-    let axes = match axes {
-        DecompAxes::One(one) => return decompose(tensor, one, mode, flow, itags, trunc, log),
-        DecompAxes::Many(axes) => axes,
-    };
-    if axes.len() < 2 {
-        return Err(Error::Value(
-            "When providing a sequence of axes, must specify at least 2 axes".to_owned(),
-        ));
+    let rows = row_positions(tensor, axes)?;
+    if let [row] = rows.as_slice() {
+        return decompose_axis(tensor, *row, mode, flow, itags, trunc, log);
     }
-    let (merged, splitter) = merge_axes(tensor, axes, Some(DECOMP_MERGED_TAG), Direction::Out)?;
-    let decomposed = decompose(&merged, &Axis::Position(0), mode, flow, itags, trunc, log)?;
-    // The merged axis is the first of the left factor, and the last of the
-    // conjugate isometry.
-    let last = splitter.indices().len().saturating_sub(1);
-    let split = |factor: &Tensor| -> Result<Tensor> {
-        let axes = ContractAxes::Pairs {
-            a: &[last],
-            b: &[0],
-        };
-        let mut unmerged = contract(&splitter, factor, axes, None)?;
-        unmerged.trim_zero_blocks(None)?;
-        Ok(unmerged)
-    };
-    Ok(match decomposed {
-        Decomposition::Svd { u, s, vh } => Decomposition::Svd {
-            u: split(&u)?,
-            s,
-            vh,
+    let rows: Vec<Axis> = rows.into_iter().map(Axis::Position).collect();
+    let (matrix, row_map) = merge_axes(tensor, &rows, Some(DECOMP_ROWS_TAG), Direction::Out, true)?;
+    let first = Axis::Position(0);
+    Ok(
+        match decompose_axis(&matrix, 0, mode, flow, itags, trunc, log)? {
+            Decomposition::Svd { u, s, vh } => Decomposition::Svd {
+                u: split_axis(&u, &first, &row_map)?,
+                s,
+                vh,
+            },
+            Decomposition::Pair { left, right } => Decomposition::Pair {
+                left: split_axis(&left, &first, &row_map)?,
+                right,
+            },
         },
-        Decomposition::Pair { left, right } => Decomposition::Pair {
-            left: split(&left)?,
-            right,
-        },
-    })
+    )
 }
 
-/// The decomposition of one axis from the others.
-fn decompose(
+/// The sorted positions of the axes that a decomposition puts on the rows.
+fn row_positions(tensor: &Tensor, axes: &DecompAxes) -> Result<Vec<usize>> {
+    let rows = match axes {
+        DecompAxes::Many(axes) if axes.len() < 2 => {
+            return Err(Error::Value(
+                "When providing a sequence of axes, must specify at least 2 axes".to_owned(),
+            ));
+        }
+        DecompAxes::Many(axes) => resolve_axes(tensor, axes)?,
+        DecompAxes::One(one) => vec![resolve_axis(tensor, one)?],
+    };
+    if rows.len() == tensor.indices().len() {
+        return Err(Error::Value(
+            "Cannot decompose over every axis of a tensor: at least one axis must form the \
+             columns"
+                .to_owned(),
+        ));
+    }
+    Ok(rows)
+}
+
+/// The decomposition of a tensor with the single axis `axis` on the rows.
+fn decompose_axis(
     tensor: &Tensor,
-    axis: &Axis,
+    axis: usize,
     mode: DecompMode,
     flow: Flow,
     itags: Option<[String; 2]>,
@@ -226,23 +241,15 @@ fn decompose(
     log: &mut dyn FnMut(&str),
 ) -> Result<Decomposition> {
     let [left_tag, right_tag] = itags.unwrap_or_else(|| BOND_TAGS.map(str::to_owned));
-    let position = match axis {
-        Axis::Tag(tag) => tagged_axis(tensor, tag)?,
-        Axis::Position(position) => *position,
-    };
-    let Some(left_index) = tensor.indices().get(position) else {
-        return Err(Error::Index("tuple index out of range".to_owned()));
-    };
-    let natural = if left_index.direction() == Direction::Out {
+    let natural = if tensor.indices()[axis].direction() == Direction::Out {
         Flow::Left
     } else {
         Flow::Right
     };
-    let axis = Axis::Position(position);
 
     let engine = match mode {
         DecompMode::Qr => {
-            let (mut q, mut r) = qr(tensor, &axis)?;
+            let (mut q, mut r) = qr(tensor, &Axis::Position(axis))?;
             retag_axis(&mut q, 1, &left_tag);
             retag_axis(&mut r, 0, &left_tag);
             if two_factor_flow(flow, Flow::Right) != natural {
@@ -255,7 +262,7 @@ fn decompose(
     };
     let Svd {
         mut u, s, mut vh, ..
-    } = svd(tensor, &axis, trunc, engine, false, log)?;
+    } = svd(tensor, &Axis::Position(axis), trunc, engine, false, log)?;
     retag_axis(&mut u, 1, &left_tag);
     retag_axis(&mut vh, 0, &right_tag);
 
@@ -280,7 +287,18 @@ fn decompose(
             let bond = u.indices()[1].clone();
             let device = tensor.device().unwrap_or(Device::Cpu);
             let kind = diagonal_kind(tensor.kind())?;
-            let mut s = diag(&s, &bond, Some([left_tag, right_tag]), Some(kind), device)?;
+            let blocks = s
+                .iter()
+                .map(|(key, values)| Ok((key.clone(), values.f_diag(0)?.f_to_kind(kind)?)))
+                .collect::<Result<Vec<_>>>()?;
+            let mut s = build_matrix(
+                &[bond.flip(), bond],
+                &[left_tag, right_tag],
+                blocks,
+                kind,
+                device,
+            )?;
+            s.set_label(DIAGONAL_LABEL);
             // The natural S points from its first index to its second.
             let (invert_left, invert_right) = match (natural, flow) {
                 (Flow::Right, Flow::Inward) => (false, true),

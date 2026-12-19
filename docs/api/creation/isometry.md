@@ -23,7 +23,7 @@ For an Abelian group each admissible charge pair produces a single block. Under 
 ## See Also
 
 - [isometry_n](isometry_n.md): Fuse more than two indices at once
-- [merge_axes](../manipulation/merge_axes.md): Merge axes and receive the conjugate isometry for unfusing
+- [merge_axes](../manipulation/merge_axes.md): Merge axes without building an isometry
 - [identity](identity.md): Create identity tensor
 - [Index](../core/index-class.md): Index structure
 - [ProductGroup](../symmetry/product-group.md): Multiple symmetries
@@ -33,4 +33,4 @@ For an Abelian group each admissible charge pair produces a single block. Under 
 
 - The default `dtype` is `torch.float64`, and `device` defaults to `torch.get_default_device()`. On MPS, `float64` and `complex128` are downgraded automatically.
 - All three itags default to `"_init_"`. Pass `itags` as a 3-tuple to label the two inputs and the fused index.
-- Fusing three or more indices is a job for [isometry_n](isometry_n.md), which chains pairwise isometries in order of increasing dimension to hold down the intermediate sizes.
+- Fusing three or more indices is a job for [isometry_n](isometry_n.md), which fuses them left-associatively in their given order.
