@@ -19,17 +19,17 @@
 //!
 //! Mirrors `nicole.proto.identity`. [`identity`] pairs an index with its
 //! flip, [`isometry`] fuses two indices into one, and [`isometry_n`] fuses
-//! any number of them by a chain of [`isometry`]. A generic block carries a
-//! bridge of one component, weighted by the square root of the irrep
-//! dimension of the charge it fuses to. The blocks come in the order of the
-//! sectors of the indices, those of the first index varying slowest, as the
-//! prototype inserts them.
+//! any number of them as the dense form of a [`ReshapeMap`]. A generic block
+//! of [`identity`] and [`isometry`] carries a bridge of one component,
+//! weighted by the square root of the irrep dimension of the charge it fuses
+//! to. The blocks come in the order of the sectors of the indices, those of
+//! the first index varying slowest, as the prototype inserts them.
 
 use std::collections::HashMap;
 
 use tch::{Device, Kind, Tensor as Dense};
 
-use super::contract::{ContractAxes, contract};
+use super::reshape::ReshapeMap;
 use crate::blocks::BlockKey;
 use crate::bridge::Bridge;
 use crate::index::{Index, combine_indices};
@@ -197,19 +197,21 @@ pub fn isometry(
 
 /// The tensor of order `n + 1` fusing `n` indices into one.
 ///
+/// The isometry is the dense form of the [`ReshapeMap`] of the indices:
+/// they are fused left-associatively in their given order, and each
+/// combination of sectors, with each fusion path for a generic group,
+/// embeds an identity at its row range of the fused index. Contracting it
+/// with a tensor thus gives what [`crate::reshape::merge_axes`] returns.
 /// The first `n` indices are the flips of `indices`, so that they contract
 /// with the indices themselves, and the last is the fused index, in
-/// `direction`. The flipped indices are fused by [`isometry`] in the order
-/// of increasing dimension, which keeps the intermediate tensors small, each
-/// step contracted with the outcome so far and fusing outgoing, and the last
-/// in `direction`. The axes are then permuted back into the order of
-/// `indices`. The tags default to [`DEFAULT_ITAG`].
+/// `direction`. The tags default to [`DEFAULT_ITAG`]. On MPS, `float64` and
+/// `complex128` become `float32` and `complex64`.
 ///
 /// # Errors
 ///
 /// [`Error::Value`] for fewer than two indices, indices of different groups,
-/// and a number of tags other than `n + 1`, and the errors of [`isometry`],
-/// [`contract`], and [`Tensor::permute`].
+/// and a number of tags other than `n + 1`, and the errors of
+/// [`ReshapeMap::build`] and [`ReshapeMap::isometry`].
 pub fn isometry_n(
     indices: &[Index],
     kind: Kind,
@@ -247,56 +249,10 @@ pub fn isometry_n(
         )));
     }
 
-    let flipped: Vec<Index> = indices.iter().map(Index::flip).collect();
-    // The original position of each index in the order of fusion; the sort
-    // is stable, as the prototype's.
-    let mut order: Vec<usize> = (0..n).collect();
-    order.sort_by_key(|&i| flipped[i].dim());
-
-    let step_direction = |i: usize| {
-        if i == n - 1 {
-            direction
-        } else {
-            Direction::Out
-        }
-    };
-    let mut fused = isometry(
-        &flipped[order[0]],
-        &flipped[order[1]],
-        kind,
-        device,
-        Some(tags(&["_iso_n_0", "_iso_n_1", "_iso_n_fused_0"])),
-        Some(step_direction(1)),
-    )?;
-    for (i, &next) in order.iter().enumerate().skip(2) {
-        let last = fused.indices().len() - 1;
-        let step = isometry(
-            &fused.indices()[last].flip(),
-            &flipped[next],
-            kind,
-            device,
-            Some(vec![
-                fused.itags()[last].clone(),
-                format!("_iso_n_{i}"),
-                format!("_iso_n_fused_{i}"),
-            ]),
-            Some(step_direction(i)),
-        )?;
-        let axes = ContractAxes::Pairs {
-            a: &[last],
-            b: &[0],
-        };
-        fused = contract(&fused, &step, axes, None)?;
-    }
-
-    let mut perm = vec![0; n + 1];
-    for (position, &original) in order.iter().enumerate() {
-        perm[original] = position;
-    }
-    perm[n] = n;
-    let mut fused = fused.permute(&perm)?;
-    fused.retag_all(itags.unwrap_or_else(|| default_itags(n + 1)))?;
-    Ok(fused)
+    let itags = itags.unwrap_or_else(|| default_itags(n + 1));
+    let kind = normalize_kind_for_device(kind, device);
+    let reshape_map = ReshapeMap::build(indices, &itags[..n], direction, None)?;
+    reshape_map.isometry(kind, device, &itags[n])
 }
 
 /// What the charge of a key contributes at an index to the fused charge:
@@ -363,9 +319,4 @@ pub(crate) fn weighted_bridge(
 /// `n` default tags.
 fn default_itags(n: usize) -> Vec<String> {
     vec![DEFAULT_ITAG.to_owned(); n]
-}
-
-/// The tags as owned strings.
-fn tags(tags: &[&str]) -> Vec<String> {
-    tags.iter().map(|&tag| tag.to_owned()).collect()
 }

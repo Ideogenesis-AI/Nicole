@@ -2,6 +2,150 @@
 
 All notable changes to Nicole will be documented in this file.
 
+## [0.6.1] - 2026-12-20
+
+**Direct Axis Merge and Split**
+
+Nicole now merges axes by copying each block into a contiguous row range of a
+fused index, recorded by a `ReshapeMap`, and splits them back with
+`split_axis`. The merge no longer builds an n-to-1 isometry and contracts it
+with the tensor. A compact merge lays out only the slots a tensor fills, which
+`decomp` uses when it merges rows of several axes, so the bond holds no
+singular value that is zero by symmetry. `isometry_n` is the dense form of the
+same map and fuses indices left-associatively in their given order. Both
+engines implement the reshape. `merge_axes` now returns the map in place of
+the conjugate isometry that the contraction merge used to unmerge.
+
+### Reshape
+
+- `ReshapeMap` lays out the fusion of several indices into one: each
+  combination of sectors, and each fusion path for a generic group, owns a
+  contiguous row range of the fused index
+- Indices fuse left-associatively in their order in the tensor. Inside a
+  fused sector, the rows enumerate the last merged index first, so the first
+  index changes only after the later ones have run through their states
+- `merge_axes` copies each block into its row range in one pass, and for a
+  generic group combines intertwiners with those of the paths through
+  X-symbols
+- `compact=True` restricts the fused index to the slots the blocks of the
+  tensor fill, so it holds no rows that are zero by symmetry alone
+- `split_axis` restores the merged axes from the map. The split axis may
+  carry the fused index of the map or its flip, as on the conjugate of a
+  merged tensor; in the latter case the restored indices are flipped too, so
+  splitting the conjugate restores the conjugate
+- The package exports `ReshapeMap`, `merge_axes`, and `split_axis`;
+  `merge_axes` leaves `maneuver`
+- Merging every axis of a tensor raises `ValueError` naming that refusal.
+  The same call in 0.6.0 failed later, when the one-index result could not
+  be built
+
+### isometry_n
+
+- The isometry is the materialization of `ReshapeMap.build` of the indices,
+  with one identity embedding per sector combination and fusion path
+- Fusion follows the given order of the indices, so contracting the isometry
+  with a tensor gives what `merge_axes` returns
+- Merging axes of a tensor no longer builds this isometry
+
+### decomp
+
+- Rows of several axes are merged compactly with `merge_axes`, the tensor is
+  decomposed over the fused row index, and the first factor is split back
+  with `split_axis`
+- The columns are never merged; the blocks of each row charge are stacked
+  along them
+- An axis that is neither an `int` nor a `str` raises `TypeError` naming its
+  type
+- `svd` and `qr` keep their axis signatures
+
+### Fixed
+
+- `einsum` raised the `ValueError` of `list.index` for an output letter the
+  subscript does not contain, and Python 3.14 changed that text; the
+  prototype now raises the earlier sentence, matching the engine on every
+  supported Python
+- A `decomp` axis that was neither an `int` nor a `str` fell through to the
+  integer branch and failed with an incidental message; it now raises
+  `TypeError` naming its type
+
+### Documentation
+
+- `docs/api/manipulation/reshape_map.md` and `split_axis.md` document the new
+  public names, and both are registered in `mkdocs.yml` and the API index
+- `merge_axes.md` describes the direct copy, the `ReshapeMap` it returns, and
+  the compact layout
+- `isometry_n.md` describes the dense form of a `ReshapeMap` and the given
+  fusion order
+- `decomp.md` describes merging only the rows
+- The crate documents on docs.rs through a `doc-only` feature that skips
+  linking libtorch
+
+### Test Suite (3388 Python tests, 427 Rust tests)
+
+- Python, on the Python engine: **3380 passed**, 8 skipped (6 CUDA
+  unavailable, 2 where MPS has no `torch.linalg.eig`)
+- Python, on the Rust engine: **2967 passed**, 421 skipped (335 of prototype
+  internals, 78 namespace checks against the prototype, 6 CUDA unavailable, 2
+  where MPS has no `torch.linalg.eig`)
+- Rust: **427 passed** (246 unit, 174 integration, 7 doc), 0 skipped
+- `tests/proto/operations/test_reshape.py` covers round trips for Abelian and
+  generic groups, the layout against `isometry_n`, conjugate layout, compact
+  merges, splitting decomposition factors, storage isolation, and autograd
+- `tests/align/test_reshape.py` compares `merge_axes`, `split_axis`,
+  `ReshapeMap.build`, and their refusals bit for bit between the engines
+- `tests/engine/bindings/test_reshape.py` checks the PyO3 layer of the
+  reshape module
+- `tests/engine/operations/test_reshape.rs` covers the Rust merge and split
+  through the public API
+- `merge_axes` tests leave `test_maneuver`, and `isometry_n` tests check
+  fusion in the given order and agreement with `merge_axes`
+
+### Statistics
+
+- **69 commits** since v0.6.0
+- **49 files changed**: 5907 insertions, 2222 deletions
+- Source modules touched: `src/nicole/proto/reshape.py` (new),
+  `src/nicole/proto/identity.py`, `src/nicole/proto/decomp.py`,
+  `src/nicole/proto/maneuver.py`, `src/nicole/proto/einsum.py`,
+  `src/nicole/__init__.py`, and the engine crate under `engine/`
+- Test modules touched: `tests/proto/operations/test_reshape.py` (new),
+  `tests/align/test_reshape.py` (new),
+  `tests/engine/bindings/test_reshape.py` (new),
+  `tests/engine/operations/test_reshape.rs` (new), and the suites that
+  previously covered `merge_axes` through `maneuver`
+- Documentation touched: `docs/api/manipulation/merge_axes.md`,
+  `docs/api/manipulation/reshape_map.md`,
+  `docs/api/manipulation/split_axis.md`,
+  `docs/api/creation/isometry.md`, `docs/api/creation/isometry_n.md`,
+  `docs/api/decomposition/decomp.md`, `docs/api/index.md`,
+  `docs/getting-started/changelog.md`, and `mkdocs.yml`
+- Metadata touched: `pyproject.toml`, `Cargo.toml`
+
+### Compatibility
+
+**Breaking Changes:** Two, both in the reshape of several axes.
+
+1. `merge_axes` returns `(merged, reshape_map)` in place of
+   `(merged, isometry_conj)`. Unmerge with `split_axis(merged, axis,
+   reshape_map)` in place of contracting the conjugate isometry. The public
+   name is unchanged; `from nicole.maneuver import merge_axes` no longer
+   resolves.
+2. `isometry_n` fuses indices left-associatively in their given order. In
+   0.6.0 it fused in order of increasing dimension, and `merge_axes` inherited
+   that order. The sectors of the fused index are unchanged; the layout of
+   its rows is not. Rebuild a fused tensor, or an isometry stored from 0.6.0,
+   before splitting it with a 0.6.1 map.
+
+`svd` and `qr` keep the axis signatures of 0.6.0. A multi-axis `decomp`
+reconstructs the input as before; its bond no longer carries singular values
+that are zero by symmetry.
+
+**Requirements:** Python ≥ 3.11, PyTorch ≥ 2.5 (the engine is built against
+2.15.0 and loads only beside that release), Yuzuha ≥ 0.3, and Rust ≥ 1.85 to
+build from source.
+
+---
+
 ## [0.6.0] - 2026-12-12
 
 **Rust Engine**
@@ -1777,6 +1921,7 @@ Researchers and students in quantum many-body physics, condensed matter theory, 
 
 ---
 
+[0.6.1]: https://github.com/Ideogenesis-AI/Nicole/releases/tag/v0.6.1
 [0.6.0]: https://github.com/Ideogenesis-AI/Nicole/releases/tag/v0.6.0
 [0.5.1]: https://github.com/Ideogenesis-AI/Nicole/releases/tag/v0.5.1
 [0.5.0]: https://github.com/Ideogenesis-AI/Nicole/releases/tag/v0.5.0

@@ -57,7 +57,7 @@ test_identity.py
     Tests for identity and isometry tensor construction:
     - identity(): 2nd-order identity tensors
     - isometry(): 2-to-1 fusion isometries
-    - isometry_n(): N-to-1 general isometries
+    - isometry_n(): N-to-1 general isometries, laid out as merge_axes() merges
     - Orthonormality, charge neutrality, and norm correctness
     - Abelian and non-Abelian (SU2, ProductGroup) variants
 

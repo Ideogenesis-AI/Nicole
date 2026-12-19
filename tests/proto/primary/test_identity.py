@@ -23,7 +23,7 @@ import torch
 import pytest
 
 from nicole import Direction, Tensor, Index, Sector
-from nicole import identity, isometry, isometry_n, contract
+from nicole import identity, isometry, isometry_n, contract, merge_axes, allclose
 from nicole import U1Group, Z2Group, SU2Group, ProductGroup
 from ..utils import assert_charge_neutral
 
@@ -970,25 +970,39 @@ def test_isometry_n_contraction_with_tensor():
     assert fused_idx.dim <= expected_total_dim
 
 
-def test_isometry_n_dimension_sorting():
-    """Test that isometry_n fuses indices in order of increasing dimension."""
+def test_isometry_n_fuses_in_given_order():
+    """Test that isometry_n lays out the fused index in the given order of
+    indices, the first one slowest, whatever their dimensions."""
     group = U1Group()
-    # Create indices with different dimensions: 6, 2, 4
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 6),))  # dim=6
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(0, 2),))  # dim=2
-    idx3 = Index(Direction.OUT, group, sectors=(Sector(0, 4),))  # dim=4
-    
+    idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 3),))
+    idx2 = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
+    idx3 = Index(Direction.OUT, group, sectors=(Sector(0, 1), Sector(1, 2)))
+
     iso = isometry_n([idx1, idx2, idx3])
-    
-    # The isometry should work correctly regardless of input order
-    # We verify by checking it's charge neutral and has correct structure
-    assert len(iso.indices) == 4
     assert_charge_neutral(iso)
-    
-    # Check that the first 3 indices match (in original order, with opposite directions)
-    assert iso.indices[0].direction == Direction.IN  # Opposite of idx1
-    assert iso.indices[1].direction == Direction.IN  # Opposite of idx2
-    assert iso.indices[2].direction == Direction.IN  # Opposite of idx3
+    assert [idx.direction for idx in iso.indices] == [Direction.IN] * 3 + [Direction.OUT]
+
+    # Row (i, j, k) of the charge-0 sector of the fused index is i * 2 + j for k
+    # in the charge-0 sector of idx3, whose dimension is 1.
+    block = iso.data[(0, 0, 0, 0)]
+    assert block.shape == (3, 2, 1, 6)
+    expected = torch.eye(6, dtype=block.dtype).reshape(3, 2, 1, 6)
+    assert torch.equal(block, expected)
+
+
+def test_isometry_n_matches_merge_axes():
+    """Test that contracting with isometry_n gives what merge_axes returns."""
+    group = U1Group()
+    idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
+    idx2 = Index(Direction.IN, group, sectors=(Sector(0, 1), Sector(1, 2)))
+    idx3 = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(-1, 1)))
+    idx_extra = Index(Direction.IN, group, sectors=(Sector(0, 2), Sector(1, 1), Sector(-1, 1)))
+    T = Tensor.random([idx1, idx2, idx3, idx_extra], seed=7, itags=["a", "b", "c", "x"])
+
+    for direction in (Direction.OUT, Direction.IN):
+        merged, _ = merge_axes(T, ["a", "b", "c"], merged_tag="m", direction=direction)
+        iso = isometry_n([idx1, idx2, idx3], itags=("a", "b", "c", "m"), direction=direction)
+        assert allclose(contract(iso, T), merged, rtol=0, atol=0)
 
 
 def test_isometry_n_4th_order():

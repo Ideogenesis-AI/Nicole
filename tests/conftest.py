@@ -94,6 +94,7 @@ ENGINE_REPLAY_PATHS: tuple[str, ...] = (
     "operations/test_factorize.py",
     "operations/test_maneuver.py",
     "operations/test_oplus.py",
+    "operations/test_reshape.py",
     "integration/test_consistency.py",
     "integration/test_integration.py",
     "integration/test_propagation.py",
