@@ -37,12 +37,17 @@
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 /// Environment variable that overrides the detected libtorch version.
 const VERSION_OVERRIDE: &str = "NICOLE_TORCH_VERSION";
 
 /// Metadata key under which torch-sys publishes the libtorch library directory.
 const LIBTORCH_LIB: &str = "DEP_TCH_LIBTORCH_LIB";
+
+/// Environment variable that makes torch-sys link the libtorch of the `torch`
+/// package installed in the Python on PATH.
+const USE_PYTORCH: &str = "LIBTORCH_USE_PYTORCH";
 
 /// libtorch release this crate is written against.
 ///
@@ -56,11 +61,15 @@ fn main() {
 
     // Set for the `doc-only` feature. Cargo renames the hyphen to an underscore.
     let doc_only = env::var_os("CARGO_FEATURE_DOC_ONLY").is_some();
-    // torch-sys publishes no library directory for a documentation build.
+    // torch-sys publishes no library directory for a documentation build, and
+    // publishes it on Linux and macOS only for any other. Elsewhere this script
+    // looks where torch-sys does.
     let libtorch_lib = if doc_only {
         None
     } else {
-        env::var_os(LIBTORCH_LIB).map(PathBuf::from)
+        env::var_os(LIBTORCH_LIB)
+            .map(PathBuf::from)
+            .or_else(locate_libtorch_lib)
     };
 
     let version = if let Ok(version) = env::var(VERSION_OVERRIDE) {
@@ -86,6 +95,46 @@ fn main() {
     if !doc_only {
         emit_rpath(libtorch_lib.as_deref());
     }
+}
+
+/// Find the libtorch library directory the way torch-sys does.
+///
+/// With `LIBTORCH_USE_PYTORCH` set, that is the `lib` directory of the `torch`
+/// package. Otherwise it is the `lib` directory under `LIBTORCH_LIB` or, when
+/// that is unset, under `LIBTORCH`. A libtorch that torch-sys downloads for
+/// itself is out of reach.
+fn locate_libtorch_lib() -> Option<PathBuf> {
+    println!("cargo:rerun-if-env-changed={USE_PYTORCH}");
+    println!("cargo:rerun-if-env-changed=LIBTORCH_LIB");
+    println!("cargo:rerun-if-env-changed=LIBTORCH");
+
+    if env::var_os(USE_PYTORCH).is_some() {
+        return query_python(
+            "import os, torch; print(os.path.join(os.path.dirname(torch.__file__), 'lib'))",
+        )
+        .map(PathBuf::from);
+    }
+    env::var_os("LIBTORCH_LIB")
+        .or_else(|| env::var_os("LIBTORCH"))
+        .map(|root| PathBuf::from(root).join("lib"))
+}
+
+/// Run `code` in the Python that torch-sys asks, and return what it prints.
+fn query_python(code: &str) -> Option<String> {
+    let interpreter = if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        "python.exe"
+    } else if env::var_os("VIRTUAL_ENV").is_some() {
+        "python"
+    } else {
+        "python3"
+    };
+    let output = Command::new(interpreter).args(["-c", code]).output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let printed = String::from_utf8(output.stdout).ok()?;
+    let printed = printed.trim();
+    (!printed.is_empty()).then(|| printed.to_owned())
 }
 
 /// Read the libtorch version from the files that accompany the library.
