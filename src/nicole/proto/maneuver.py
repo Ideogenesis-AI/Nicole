@@ -754,7 +754,7 @@ def diag(
     >>> import torch
     >>> # Perform SVD
     >>> T = Tensor.random([idx_i, idx_j], itags=["i", "j"])
-    >>> U, S_blocks, Vh = svd(T)  # Get S as dict
+    >>> U, S_blocks, Vh = svd(T, axis=0)  # Get S as dict
     >>> 
     >>> # Convert S_blocks to diagonal matrix
     >>> from nicole import diag
@@ -920,7 +920,7 @@ def inv(tensor: Tensor) -> Tensor:
     >>> import torch
     >>> # Create a diagonal tensor from SVD
     >>> T = Tensor.random([idx_i, idx_j], itags=["i", "j"])
-    >>> U, S_blocks, Vh = svd(T)
+    >>> U, S_blocks, Vh = svd(T, axis=0)
     >>> S_diag = diag(S_blocks, U.indices[1])
     >>> 
     >>> # Invert the diagonal matrix
