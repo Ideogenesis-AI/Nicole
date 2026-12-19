@@ -13,7 +13,7 @@ Each charge sector is decomposed on its own, so the bond carries one sector per 
 
 ### Matrix View
 
-The decomposition runs on a matrix. `axes` names the rows, and every other axis goes to the columns; each side of more than one axis is merged into one index with [merge_axes](../manipulation/merge_axes.md), compactly, so the matrix holds no rows or columns that are zero by symmetry alone and the bond holds no singular value that is. The matrix goes to [svd](svd.md) or [qr](qr.md), and the factors are split back with [split_axis](../manipulation/split_axis.md): the first carries the row axes in their order in the tensor, followed by the bond, and the last carries the bond, followed by the column axes in their order in the tensor.
+`axes` names the rows, and every other axis goes to the columns. The blocks of each row charge are stacked along the columns into one matrix, so the columns are never merged. Rows of more than one axis are merged into one index with [merge_axes](../manipulation/merge_axes.md), compactly, so the matrix holds no rows that are zero by symmetry alone and the bond holds no singular value that is. The tensor goes to [svd](svd.md) or [qr](qr.md) with the row index as its axis, and the first factor is split back with [split_axis](../manipulation/split_axis.md). The first factor carries the row axes in their order in the tensor, followed by the bond, and the last carries the bond, followed by the column axes in their order in the tensor.
 
 ### Bond Arrows
 
