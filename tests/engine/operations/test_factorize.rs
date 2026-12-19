@@ -16,7 +16,7 @@
 // along with Nicole. If not, see <https://www.gnu.org/licenses/>.
 
 //! The bare factorizations give back what they factorize: an SVD and a QR
-//! decomposition multiply back to their matrix through isometric factors, an
+//! decomposition multiply back to their tensor through isometric factors, an
 //! eigendecomposition solves its eigenvalue equation, and a truncation keeps
 //! what its criteria select and reports what it discards. An SVD that does
 //! not converge climbs the fallback ladder, logging each step.
@@ -29,8 +29,7 @@ use nicole::factorize::{
 };
 use nicole::index::Index;
 use nicole::maneuver::{allclose, diag};
-use nicole::reshape::merge_axes;
-use nicole::symmetry::U1Group;
+use nicole::symmetry::{SU2Group, U1Group};
 use nicole::tensor::{Blocks, Tensor};
 use nicole::typing::{Axis, Direction};
 use tch::{Device, Kind, Tensor as Dense};
@@ -42,6 +41,10 @@ use Direction::{In, Out};
 
 /// A sink for the reports of the fallback ladder that drops them.
 fn quiet(_: &str) {}
+
+fn position(axis: usize) -> Axis {
+    Axis::Position(axis)
+}
 
 fn close(a: &Tensor, b: &Tensor) -> bool {
     allclose(a, b, RTOL, ATOL).unwrap()
@@ -61,14 +64,6 @@ fn three(make: fn(Direction) -> Index, kind: Kind, seed: i64) -> Tensor {
     )
 }
 
-/// A random matrix of an index and the fusion of two more, tagged `i` and
-/// `jk`.
-fn matrix(make: fn(Direction) -> Index, kind: Kind, seed: i64) -> Tensor {
-    let axes = [Axis::Tag("j".to_owned()), Axis::Tag("k".to_owned())];
-    let (merged, _) = merge_axes(&three(make, kind, seed), &axes, Some("jk"), In, false).unwrap();
-    merged.permute(&[1, 0]).unwrap()
-}
-
 /// A random square matrix of an index and its flip, tagged `a` at both
 /// ends.
 fn square(make: fn(Direction) -> Index, kind: Kind, seed: i64) -> Tensor {
@@ -83,9 +78,17 @@ fn hermitian(matrix: &Tensor) -> Tensor {
         .unwrap()
 }
 
-/// The exact SVD of a matrix, with its report.
-fn exact(matrix: &Tensor, trunc: &Truncation) -> Svd {
-    svd(matrix, trunc, SvdEngine::Exact, true, &mut quiet).unwrap()
+/// The exact SVD of a tensor at `axis`, with its report.
+fn exact(tensor: &Tensor, axis: usize, trunc: &Truncation) -> Svd {
+    svd(
+        tensor,
+        &position(axis),
+        trunc,
+        SvdEngine::Exact,
+        true,
+        &mut quiet,
+    )
+    .unwrap()
 }
 
 /// The values of every block, in the order of the blocks.
@@ -115,6 +118,15 @@ fn product(svd: &Svd) -> Tensor {
     let s = diagonal(&svd.s, &svd.u, 1, None);
     let us = contract(&svd.u, &s, ContractAxes::AUTO, None).unwrap();
     contract(&us, &svd.vh, ContractAxes::AUTO, None).unwrap()
+}
+
+/// A tensor with the axis `axis` moved to the front.
+fn to_front(tensor: &Tensor, axis: usize) -> Tensor {
+    let n = tensor.indices().len();
+    let order: Vec<usize> = std::iter::once(axis)
+        .chain((0..n).filter(|&k| k != axis))
+        .collect();
+    tensor.permute(&order).unwrap()
 }
 
 /// The identity of `kind` between the flip of `bond` and `bond`, tagged
@@ -164,38 +176,59 @@ fn relative_error(approximation: &Tensor, tensor: &Tensor) -> f64 {
 // SVD
 
 #[test]
-fn svds_multiply_back_to_their_matrix_through_isometries() {
+fn svds_multiply_back_to_their_tensor_through_isometries() {
     let _cache = TestCacheGuard::new();
     for make in [u1, su2] {
         for kind in [Kind::Double, Kind::ComplexDouble] {
-            let matrix = matrix(make, kind, 0);
-            let svd = exact(&matrix, &Truncation::default());
-            assert!(close(&product(&svd), &matrix));
-            assert_isometric_left(&svd.u);
-            assert_isometric_right(&svd.vh);
-            assert_eq!(svd.u.itags(), ["i", "_bond_L"]);
-            assert_eq!(svd.vh.itags(), ["_bond_R", "jk"]);
-            assert_eq!((svd.u.kind(), svd.vh.kind()), (kind, kind));
+            let tensor = three(make, kind, 0);
+            for axis in 0..3 {
+                let svd = exact(&tensor, axis, &Truncation::default());
+                assert!(close(&product(&svd), &to_front(&tensor, axis)));
+                assert_isometric_left(&svd.u);
+                assert_isometric_right(&svd.vh);
+                assert_eq!(svd.u.itags()[1], "_bond_L");
+                assert_eq!(svd.vh.itags()[0], "_bond_R");
+                assert_eq!((svd.u.kind(), svd.vh.kind()), (kind, kind));
+            }
         }
     }
 }
 
 #[test]
-fn generic_matrices_of_any_gauge_give_isometric_factors() {
+fn a_tag_names_the_axis_it_tags() {
     let _cache = TestCacheGuard::new();
-    let mut matrix = matrix(su2, Kind::Double, 2);
-    for bridge in matrix.intw_mut().unwrap().values_mut() {
-        let weights = bridge.weights().f_mul_scalar(1.5).unwrap();
-        *bridge = Bridge::new(bridge.cgspec().clone(), weights).unwrap();
-    }
-    let svd = exact(&matrix, &Truncation::default());
-    assert!(close(&product(&svd), &matrix));
-    assert_isometric_left(&svd.u);
-    assert_isometric_right(&svd.vh);
+    let tensor = three(u1, Kind::Double, 1);
+    let by_tag = svd(
+        &tensor,
+        &Axis::Tag("j".to_owned()),
+        &Truncation::default(),
+        SvdEngine::Exact,
+        false,
+        &mut quiet,
+    )
+    .unwrap();
+    let by_position = exact(&tensor, 1, &Truncation::default());
+    assert!(by_tag.u.equal(&by_position.u).unwrap());
+    assert!(by_tag.info.is_none());
 }
 
 #[test]
-fn singular_values_descend_in_the_real_precision_of_the_matrix() {
+fn generic_tensors_of_any_gauge_give_isometric_factors() {
+    let _cache = TestCacheGuard::new();
+    let mut tensor = three(su2, Kind::Double, 2);
+    for bridge in tensor.intw_mut().unwrap().values_mut() {
+        let weights = bridge.weights().f_mul_scalar(1.5).unwrap();
+        *bridge = Bridge::new(bridge.cgspec().clone(), weights).unwrap();
+    }
+    for axis in 0..3 {
+        let svd = exact(&tensor, axis, &Truncation::default());
+        assert!(close(&product(&svd), &to_front(&tensor, axis)));
+        assert_isometric_right(&svd.vh);
+    }
+}
+
+#[test]
+fn singular_values_descend_in_the_real_precision_of_the_tensor() {
     let _cache = TestCacheGuard::new();
     for (kind, real) in [
         (Kind::Float, Kind::Float),
@@ -203,7 +236,7 @@ fn singular_values_descend_in_the_real_precision_of_the_matrix() {
         (Kind::Double, Kind::Double),
         (Kind::ComplexDouble, Kind::Double),
     ] {
-        let svd = exact(&matrix(su2, kind, 3), &Truncation::default());
+        let svd = exact(&three(su2, kind, 3), 0, &Truncation::default());
         for block in svd.s.values() {
             assert_eq!(block.kind(), real);
             let values = Vec::<f64>::try_from(block.to_kind(Kind::Double)).unwrap();
@@ -217,18 +250,18 @@ fn singular_values_descend_in_the_real_precision_of_the_matrix() {
 fn nkeep_keeps_the_largest_values_and_reports_the_weight_it_discards() {
     let _cache = TestCacheGuard::new();
     for make in [u1, su2] {
-        let matrix = matrix(make, Kind::Double, 4);
-        let full = descending(&exact(&matrix, &Truncation::default()).s);
+        let tensor = three(make, Kind::Double, 4);
+        let full = descending(&exact(&tensor, 0, &Truncation::default()).s);
         for nkeep in [1, 3, full.len()] {
             let trunc = Truncation {
                 nkeep: Some(nkeep),
                 thresh: None,
             };
-            let svd = exact(&matrix, &trunc);
+            let svd = exact(&tensor, 0, &trunc);
             assert_eq!(descending(&svd.s), full[..nkeep]);
             let info = svd.info.as_ref().unwrap();
             assert!(info.fallbacks.is_empty());
-            let error = relative_error(&product(&svd), &matrix);
+            let error = relative_error(&product(&svd), &to_front(&tensor, 0));
             assert!((info.discarded_weight - error).abs() < 1e-12);
         }
     }
@@ -237,8 +270,8 @@ fn nkeep_keeps_the_largest_values_and_reports_the_weight_it_discards() {
 #[test]
 fn thresh_keeps_the_values_at_least_the_bound() {
     let _cache = TestCacheGuard::new();
-    let matrix = matrix(su2, Kind::Double, 5);
-    let full = descending(&exact(&matrix, &Truncation::default()).s);
+    let tensor = three(su2, Kind::Double, 5);
+    let full = descending(&exact(&tensor, 0, &Truncation::default()).s);
     let thresh = full[full.len() / 2];
     let sifted = Truncation {
         nkeep: None,
@@ -249,23 +282,23 @@ fn thresh_keeps_the_values_at_least_the_bound() {
         .copied()
         .filter(|&value| value >= thresh)
         .collect();
-    assert_eq!(descending(&exact(&matrix, &sifted).s), kept);
+    assert_eq!(descending(&exact(&tensor, 0, &sifted).s), kept);
     let both = Truncation {
         nkeep: Some(1),
         thresh: Some(thresh),
     };
-    assert_eq!(descending(&exact(&matrix, &both).s), full[..1]);
+    assert_eq!(descending(&exact(&tensor, 0, &both).s), full[..1]);
 }
 
 #[test]
 fn keeping_nothing_leaves_an_empty_bond() {
     let _cache = TestCacheGuard::new();
-    let matrix = matrix(u1, Kind::Double, 6);
+    let tensor = three(u1, Kind::Double, 6);
     let trunc = Truncation {
         nkeep: Some(0),
         thresh: None,
     };
-    let svd = exact(&matrix, &trunc);
+    let svd = exact(&tensor, 0, &trunc);
     assert!(svd.s.is_empty() && svd.u.data().is_empty() && svd.vh.data().is_empty());
     assert!(svd.u.indices()[1].sectors().is_empty());
     assert!((svd.info.unwrap().discarded_weight - 1.0).abs() < 1e-12);
@@ -280,14 +313,14 @@ fn keeping_nothing_leaves_an_empty_bond() {
 fn a_randomized_svd_past_the_full_rank_is_exact() {
     let _cache = TestCacheGuard::new();
     for make in [u1, su2] {
-        let matrix = matrix(make, Kind::Double, 7);
+        let tensor = three(make, Kind::Double, 7);
         let trunc = Truncation {
             nkeep: Some(3),
             thresh: None,
         };
-        let expected = exact(&matrix, &trunc);
+        let expected = exact(&tensor, 0, &trunc);
         let engine = SvdEngine::Random(RsvdParams::default());
-        let randomized = svd(&matrix, &trunc, engine, true, &mut quiet).unwrap();
+        let randomized = svd(&tensor, &position(0), &trunc, engine, true, &mut quiet).unwrap();
         for (expected, actual) in values(&expected.s).iter().zip(values(&randomized.s)) {
             assert!((expected - actual).abs() < 1e-10);
         }
@@ -305,15 +338,15 @@ fn a_randomized_svd_runs_on_mps_where_it_is_available() {
     if !tch::utils::has_mps() {
         return;
     }
-    let matrix = matrix(u1, Kind::Float, 9);
+    let tensor = three(u1, Kind::Float, 9);
     let trunc = Truncation {
         nkeep: Some(3),
         thresh: None,
     };
-    let expected = exact(&matrix, &trunc);
-    let on_mps = matrix.to(Device::Mps, Kind::Float).unwrap();
+    let expected = exact(&tensor, 0, &trunc);
+    let on_mps = tensor.to(Device::Mps, Kind::Float).unwrap();
     let engine = SvdEngine::Random(RsvdParams::default());
-    let randomized = svd(&on_mps, &trunc, engine, true, &mut quiet).unwrap();
+    let randomized = svd(&on_mps, &position(0), &trunc, engine, true, &mut quiet).unwrap();
     for factor in [&randomized.u, &randomized.vh] {
         assert_eq!(factor.device(), Some(Device::Mps));
     }
@@ -331,7 +364,7 @@ fn a_randomized_svd_runs_on_mps_where_it_is_available() {
 #[test]
 fn a_randomized_svd_without_oversampling_resolves_its_target_rank() {
     let _cache = TestCacheGuard::new();
-    let matrix = matrix(u1, Kind::ComplexDouble, 8);
+    let tensor = three(u1, Kind::ComplexDouble, 8);
     let params = RsvdParams {
         oversample: 0,
         niter: 0,
@@ -341,7 +374,15 @@ fn a_randomized_svd_without_oversampling_resolves_its_target_rank() {
         thresh: None,
     };
     tch::manual_seed(1);
-    let svd = svd(&matrix, &trunc, SvdEngine::Random(params), true, &mut quiet).unwrap();
+    let svd = svd(
+        &tensor,
+        &position(0),
+        &trunc,
+        SvdEngine::Random(params),
+        true,
+        &mut quiet,
+    )
+    .unwrap();
     assert_eq!(values(&svd.s).len(), 2);
     assert_isometric_left(&svd.u);
     let weight = svd.info.unwrap().discarded_weight;
@@ -350,13 +391,13 @@ fn a_randomized_svd_without_oversampling_resolves_its_target_rank() {
 
 #[test]
 fn a_randomized_svd_needs_a_target_rank() {
-    let matrix = matrix(u1, Kind::Double, 9);
+    let tensor = three(u1, Kind::Double, 9);
     let engine = SvdEngine::Random(RsvdParams::default());
     let trunc = Truncation {
         nkeep: None,
         thresh: Some(0.1),
     };
-    let error = svd(&matrix, &trunc, engine, false, &mut quiet).unwrap_err();
+    let error = svd(&tensor, &position(0), &trunc, engine, false, &mut quiet).unwrap_err();
     let Error::Value(message) = error else {
         panic!("not a value error: {error:?}");
     };
@@ -372,14 +413,15 @@ fn an_svd_that_does_not_converge_climbs_the_ladder_and_logs_each_step() {
     let _cache = TestCacheGuard::new();
     // LAPACK converges on a NaN matrix of fewer than three rows or columns.
     let wide = |direction| super::index(direction, U1Group.into(), &[(0, 3), (1, 1)]);
-    let mut matrix = random(&[wide(Out), wide(In)], &["i", "j"], Kind::Double, 10);
-    for block in matrix.data_mut().values_mut() {
+    let mut tensor = three(wide, Kind::Double, 10);
+    for block in tensor.data_mut().values_mut() {
         let _ = block.fill_(f64::NAN);
     }
     let mut messages = Vec::new();
     let mut log = |message: &str| messages.push(message.to_owned());
     let outcome = svd(
-        &matrix,
+        &tensor,
+        &position(0),
         &Truncation::default(),
         SvdEngine::Exact,
         true,
@@ -398,26 +440,61 @@ fn an_svd_that_does_not_converge_climbs_the_ladder_and_logs_each_step() {
     assert!(messages[1].starts_with("The full-rank randomized SVD also failed (sector "));
 }
 
-// Refusals of tensors other than matrices
-
 #[test]
-fn tensors_other_than_matrices_are_refused() {
-    let tensor = three(u1, Kind::Double, 12);
-    let refusal = |name: &str| {
-        format!(
-            "{name} decomposes a matrix, a tensor of 2 indices, got 3; use decomp to choose the \
-             axes that form the rows"
-        )
-    };
-    let svd = svd(
+fn a_weight_matrix_that_does_not_converge_is_named_so() {
+    let _cache = TestCacheGuard::new();
+    // Four spins 1 couple in three ways, and three components of NaN weights
+    // make a weight matrix on which LAPACK does not converge.
+    let spin = |direction| super::index(direction, SU2Group.into(), &[(2, 1)]);
+    let indices = [spin(Out), spin(In), spin(In), spin(In)];
+    let mut tensor = random(&indices, &["a", "b", "c", "d"], Kind::Double, 11);
+    for block in tensor.data_mut().values_mut() {
+        *block = Dense::cat(&[&*block, &*block, &*block], -1);
+    }
+    for bridge in tensor.intw_mut().unwrap().values_mut() {
+        let weights = Dense::full([3, 3], f64::NAN, (Kind::Double, Device::Cpu));
+        *bridge = Bridge::new(bridge.cgspec().clone(), weights).unwrap();
+    }
+    let mut messages = Vec::new();
+    let mut log = |message: &str| messages.push(message.to_owned());
+    let outcome = svd(
         &tensor,
+        &position(0),
         &Truncation::default(),
         SvdEngine::Exact,
         false,
-        &mut quiet,
+        &mut log,
     );
-    assert_eq!(svd.unwrap_err(), Error::Value(refusal("svd")));
-    assert_eq!(qr(&tensor).unwrap_err(), Error::Value(refusal("qr")));
+    let Err(Error::LinAlg(message)) = outcome else {
+        panic!("the SVD of NaN weights converged: {outcome:?}");
+    };
+    assert!(message.contains("(weight matrix, shape (3, 3), dtype torch.float64, device cpu)"));
+    assert!(messages[0].starts_with("torch.linalg.svd did not converge (weight matrix, "));
+}
+
+// Refusals of the axis
+
+#[test]
+fn axes_that_name_no_single_index_are_refused() {
+    let tensor = three(u1, Kind::Double, 12);
+    let twice = random(&[u1(Out), u1(In)], &["i", "i"], Kind::Double, 12);
+    let refusal = |tensor: &Tensor, axis: Axis| match qr(tensor, &axis) {
+        Err(Error::Value(message)) => message,
+        other => panic!("not refused: {other:?}"),
+    };
+    assert_eq!(
+        refusal(&tensor, position(3)),
+        "Axis index 3 out of range [0, 3)"
+    );
+    assert_eq!(
+        refusal(&tensor, Axis::Tag("x".to_owned())),
+        "itag 'x' not found in tensor"
+    );
+    assert_eq!(
+        refusal(&twice, Axis::Tag("i".to_owned())),
+        "Ambiguous axis specification: itag 'i' appears at multiple positions [0, 1]. Please \
+         use integer axis instead."
+    );
 }
 
 // QR
@@ -427,16 +504,21 @@ fn qr_decompositions_multiply_back_through_an_isometry() {
     let _cache = TestCacheGuard::new();
     for make in [u1, su2] {
         for kind in [Kind::Double, Kind::ComplexFloat] {
-            let matrix = matrix(make, kind, 13);
-            let (q, r) = qr(&matrix).unwrap();
-            assert_eq!((q.kind(), r.kind()), (kind, kind));
-            assert_eq!(
-                (q.itags()[1].as_str(), r.itags()[0].as_str()),
-                (QR_BOND_TAG, QR_BOND_TAG)
-            );
-            let product = contract(&q, &r, ContractAxes::Pairs { a: &[1], b: &[0] }, None).unwrap();
-            let tolerance = if kind == Kind::Double { RTOL } else { 1e-5 };
-            assert!(allclose(&product, &matrix, tolerance, tolerance).unwrap());
+            let tensor = three(make, kind, 13);
+            for axis in 0..3 {
+                let (q, r) = qr(&tensor, &position(axis)).unwrap();
+                assert_eq!((q.kind(), r.kind()), (kind, kind));
+                assert_eq!(
+                    (q.itags()[1].as_str(), r.itags()[0].as_str()),
+                    (QR_BOND_TAG, QR_BOND_TAG)
+                );
+                let product =
+                    contract(&q, &r, ContractAxes::Pairs { a: &[1], b: &[0] }, None).unwrap();
+                let tolerance = if kind == Kind::Double { RTOL } else { 1e-5 };
+                assert!(
+                    allclose(&product, &to_front(&tensor, axis), tolerance, tolerance).unwrap()
+                );
+            }
         }
     }
 }
@@ -445,7 +527,8 @@ fn qr_decompositions_multiply_back_through_an_isometry() {
 fn the_q_factor_is_an_isometry() {
     let _cache = TestCacheGuard::new();
     for make in [u1, su2] {
-        let (q, _) = qr(&matrix(make, Kind::Double, 14)).unwrap();
+        let tensor = three(make, Kind::Double, 14);
+        let (q, _) = qr(&tensor, &position(0)).unwrap();
         assert_isometric_left(&q);
     }
 }
