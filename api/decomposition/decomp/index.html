@@ -1383,6 +1383,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -1608,6 +1612,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../manipulation/reshape_map/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ReshapeMap
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../manipulation/merge_axes/" class="md-nav__link">
         
   
@@ -1616,6 +1648,34 @@
     
   
     merge_axes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../manipulation/split_axis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    split_axis
   
 
     
@@ -2194,6 +2254,17 @@
   
     <nav class="md-nav" aria-label="Description">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#matrix-view" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Matrix View
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#bond-arrows" class="md-nav__link">
@@ -3695,6 +3766,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#matrix-view" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Matrix View
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#bond-arrows" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3861,7 +3943,10 @@ uses torch.linalg.eigh for real eigenvalues and orthonormal eigenvectors.</p>
 <li>"LV": Returns (L, V) where L = U*S</li>
 <li>"QR": Returns (Q, R) where Q is orthogonal and R is upper triangular</li>
 </ul>
-The flow parameter controls arrow directions. The itag parameter customizes bond tags.</p>
+The flow parameter controls arrow directions. The itag parameter customizes
+bond tags. Any split of the axes into rows and columns is accepted: rows of
+more than one axis are merged into one index and split back afterwards,
+while the columns are decomposed as they are.</p>
                 </div>
               </td>
             </tr>
@@ -3898,7 +3983,7 @@ The flow parameter controls arrow directions. The itag parameter customizes bond
 <a href="#nicole.decomp.svd" class="headerlink" title="Permanent link">&para;</a></h4>
 <div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">svd</span><span class="p">(</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">T</span><span class="p">:</span> <span class="n">Tensor</span><span class="p">,</span>
-</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">axis</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="nb">str</span><span class="p">,</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">axis</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span>
 </span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">trunc</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Union</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">float</span><span class="p">]]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 </span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="o">*</span><span class="p">,</span>
 </span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">requires_info</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
@@ -3953,7 +4038,7 @@ The flow parameter controls arrow directions. The itag parameter customizes bond
                 <code>axis</code>
             </td>
             <td>
-                  <code><span title="int">int</span> | <span title="str">str</span></code>
+                  <code><span title="typing.Union">Union</span>[<span title="int">int</span>, <span title="str">str</span>]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -4118,7 +4203,18 @@ currently contains:
             <td>
               <div class="doc-md-description">
                 <p>If trunc format is invalid or contains unsupported modes, if engine is not
-"exact" or "random", or if engine="random" is used without <code>trunc["nkeep"]</code>.</p>
+"exact" or "random", if engine="random" is used without <code>trunc["nkeep"]</code>, or
+if the axis is invalid or ambiguous.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="TypeError">TypeError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If the axis is neither an <code>int</code> nor a <code>str</code>.</p>
               </div>
             </td>
           </tr>
@@ -4153,7 +4249,7 @@ singular value stands for, so the denominator equals <code>T.norm()**2</code>. F
 groups <code>d_q = 1</code>. The factor weights the reported value only, not the truncation
 criteria: all <code>d_q</code> Schmidt vectors of a multiplet share the same singular value.</p>
 <p>Under <code>engine="random"</code> the discarded tail is never computed, so the same quantity
-is obtained from the identity <code>Σ_i s_i² = ‖M‖_F²</code>: the denominator comes from the
+is obtained from the identity <code>Σ_i s_i² = ‖A‖_F²</code>: the denominator comes from the
 Frobenius norm of each sector's matrix, exactly and at negligible cost, and the
 numerator is the difference against the retained singular values.</p>
 <p>The fallback ladder, applied per sector and reported at DEBUG level on the
@@ -4208,7 +4304,7 @@ towards a large negligible one.</p>
 
 
 <a href="#nicole.decomp.qr" class="headerlink" title="Permanent link">&para;</a></h4>
-<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">qr</span><span class="p">(</span><span class="n">T</span><span class="p">:</span> <span class="n">Tensor</span><span class="p">,</span> <span class="n">axis</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Tuple</span><span class="p">[</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">Tensor</span><span class="p">]</span>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">qr</span><span class="p">(</span><span class="n">T</span><span class="p">:</span> <span class="n">Tensor</span><span class="p">,</span> <span class="n">axis</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Tuple</span><span class="p">[</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">Tensor</span><span class="p">]</span>
 </span></code></pre></div>
 
     <div class="doc doc-contents ">
@@ -4253,7 +4349,7 @@ towards a large negligible one.</p>
                 <code>axis</code>
             </td>
             <td>
-                  <code><span title="int">int</span> | <span title="str">str</span></code>
+                  <code><span title="typing.Union">Union</span>[<span title="int">int</span>, <span title="str">str</span>]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -4322,6 +4418,16 @@ This axis forms the left partition (Q), all others form the right partition (R).
             <td>
               <div class="doc-md-description">
                 <p>If axis specification is invalid or ambiguous.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="TypeError">TypeError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If the axis is neither an <code>int</code> nor a <code>str</code>.</p>
               </div>
             </td>
           </tr>
@@ -4657,10 +4763,10 @@ then "nkeep" is applied globally to the remaining eigenvalues.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Index or indices to separate from all others. Can be:
+                <p>Axis or axes that form the rows; all others form the columns. Can be:
 <ul>
 <li>Single integer position or string tag</li>
-<li>Sequence of integer positions or string tags (merges multiple axes first)</li>
+<li>Sequence of at least 2 integer positions or string tags</li>
 </ul></p>
               </div>
             </td>
@@ -4707,8 +4813,9 @@ then "nkeep" is applied globally to the remaining eigenvalues.</p>
 <li>For LV mode: Both "&lt;&lt;" and "&gt;&lt;" normalize to "&lt;&lt;" (inward bonds); "&gt;&gt;" is also accepted</li>
 <li>For QR mode: Controls bond arrow directions</li>
 </ul>
-Note: The underlying svd naturally produces "&gt;&gt;" or "&lt;&lt;" depending on left_index.direction.
-This parameter uses capcup() to adjust from the natural flow to the desired flow.</p>
+Note: The underlying svd naturally produces "&gt;&gt;" or "&lt;&lt;" depending on the
+direction of the row index. This parameter uses capcup() to adjust from the
+natural flow to the desired flow.</p>
               </div>
             </td>
             <td>
@@ -4807,7 +4914,10 @@ Mode "RSVD" takes its tuning from this dict as well, through the keys
 <li>"SVD" and "RSVD" modes: (U, S, Vh) with S as diagonal matrix tensor</li>
 <li>"UR" mode: (U, R) where R incorporates singular values</li>
 <li>"LV" mode: (L, V) where L incorporates singular values</li>
-<li>"QR" mode: (Q, R) where Q is orthogonal and R is upper triangular</li>
+<li>"QR" mode: (Q, R) where Q is orthogonal and R is upper triangular
+The first factor carries the row axes, in their order in <code>T</code>, followed by
+the bond; the last factor carries the bond followed by the column axes,
+in their order in <code>T</code>.</li>
 </ul>
               </div>
             </td>
@@ -4833,7 +4943,18 @@ Mode "RSVD" takes its tuning from this dict as well, through the keys
               <div class="doc-md-description">
                 <p>If mode is not one of "SVD", "RSVD", "UR", "LV", or "QR",
 if flow is not "&gt;&gt;", "&lt;&lt;", or "&gt;&lt;",
+if the axes are invalid or cover every axis of <code>T</code>,
 or if mode="RSVD" is used without <code>trunc["nkeep"]</code></p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="TypeError">TypeError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If an axis is neither an <code>int</code> nor a <code>str</code>.</p>
               </div>
             </td>
           </tr>
@@ -4872,8 +4993,9 @@ or if mode="RSVD" is used without <code>trunc["nkeep"]</code></p>
 <li>RSVD mode pays off only when the kept rank is well below the full rank of a
   sector, and when the spectrum decays; otherwise the exact engine wins</li>
 <li>All modes produce mathematically equivalent decompositions</li>
-<li>When multiple axes are specified, they are first merged using an n-to-1 isometry,
-  decomposed, and then the U tensor is unmerged back to the original axes</li>
+<li>Rows of more than one axis are merged with <code>merge_axes</code>, and the first factor
+  is split back with <code>split_axis</code>; the columns are never merged, the blocks of
+  each row sector being stacked along them</li>
 </ul>
 </details>
 
@@ -4889,6 +5011,8 @@ or if mode="RSVD" is used without <code>trunc["nkeep"]</code></p>
 
 </div><h2 id="description">Description<a class="headerlink" href="#description" title="Permanent link">&para;</a></h2>
 <p>Each charge sector is decomposed on its own, so the bond carries one sector per charge that survives and both factors inherit the symmetry of the input with no further work.</p>
+<h3 id="matrix-view">Matrix View<a class="headerlink" href="#matrix-view" title="Permanent link">&para;</a></h3>
+<p><code>axes</code> names the rows, and every other axis goes to the columns. The blocks of each row charge are stacked along the columns into one matrix, so the columns are never merged. Rows of more than one axis are merged into one index with <a href="../../manipulation/merge_axes/">merge_axes</a>, compactly, so the matrix holds no rows that are zero by symmetry alone and the bond holds no singular value that is. The tensor goes to <a href="../svd/">svd</a> or <a href="../qr/">qr</a> with the row index as its axis, and the first factor is split back with <a href="../../manipulation/split_axis/">split_axis</a>. The first factor carries the row axes in their order in the tensor, followed by the bond, and the last carries the bond, followed by the column axes in their order in the tensor.</p>
 <h3 id="bond-arrows">Bond Arrows<a class="headerlink" href="#bond-arrows" title="Permanent link">&para;</a></h3>
 <p><code>flow</code> fixes the directions of the two bond indices, whichever way the separated axis points. In the SVD-based modes the choice is visible on the index pair of <code>S</code>:</p>
 <table>
@@ -4952,7 +5076,7 @@ or if mode="RSVD" is used without <code>trunc["nkeep"]</code></p>
 <li>QR mode provides orthogonal factorization without truncation</li>
 <li>Bond dimension after truncation may be smaller (SVD-based modes only)</li>
 <li>Charge sectors with zero singular values are automatically removed (SVD-based modes)</li>
-<li>When multiple axes specified, they are merged first using n-to-1 isometry</li>
+<li>Naming every axis in <code>axes</code> leaves no columns, and raises <code>ValueError</code></li>
 <li>QR mode is useful for obtaining canonical forms without compression</li>
 </ul>
 
@@ -4977,7 +5101,7 @@ or if mode="RSVD" is used without <code>trunc["nkeep"]</code></p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="December 10, 2026 07:30:19 UTC"><span class="timeago" datetime="2026-12-10T07:30:19+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 10, 2026 07:30:19 UTC">2026-12-10</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="December 19, 2026 06:26:53 UTC"><span class="timeago" datetime="2026-12-19T06:26:53+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 19, 2026 06:26:53 UTC">2026-12-19</span>
   </span>
 
     

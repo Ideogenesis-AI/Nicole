@@ -1513,6 +1513,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -1738,6 +1742,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../manipulation/reshape_map/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ReshapeMap
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../manipulation/merge_axes/" class="md-nav__link">
         
   
@@ -1746,6 +1778,34 @@
     
   
     merge_axes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../manipulation/split_axis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    split_axis
   
 
     
@@ -4154,9 +4214,11 @@ objects containing CG specifications and normalization weights.</p>
     <div class="doc doc-contents ">
 
         <p>Return an (n+1)th order tensor that fuses n indices into a single fused index.</p>
-<p>This function constructs an n-to-1 isometry by sequentially applying 2-to-1
-isometries. Indices are fused in order of increasing dimension to minimize
-intermediate tensor sizes and computational complexity.</p>
+<p>The isometry is the dense form of the <code>ReshapeMap</code> of the indices: they are
+fused left-associatively in their given order, and each combination of
+sectors, with each fusion path for a generic group, embeds an identity at
+its row range of the fused index. Contracting it with a tensor thus gives
+what <code>merge_axes</code> returns, which avoids building this tensor.</p>
 <p>The resulting isometry has n indices with directions opposite to the input
 indices (to enable natural contraction), plus one fused index whose direction
 is specified by the <code>direction</code> parameter.</p>

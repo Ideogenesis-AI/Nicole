@@ -15,10 +15,10 @@
         <link rel="canonical" href="https://ideogenesis-ai.github.io/Nicole/api/manipulation/merge_axes/">
       
       
-        <link rel="prev" href="../filter_blocks/">
+        <link rel="prev" href="../reshape_map/">
       
       
-        <link rel="next" href="../../arithmetic/addition/">
+        <link rel="next" href="../split_axis/">
       
       
         
@@ -1385,6 +1385,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -1605,6 +1609,34 @@
                 
   
   
+  
+  
+    <li class="md-nav__item">
+      <a href="../reshape_map/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ReshapeMap
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
     
   
   
@@ -1687,6 +1719,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Description">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#compact-layout" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Compact Layout
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1697,45 +1746,6 @@
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="Usage">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#merge-by-tags" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Merge by tags
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#merge-by-positions" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Merge by positions
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#unfuse-merged-axis" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Unfuse merged axis
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -1765,6 +1775,34 @@
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../split_axis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    split_axis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -3646,6 +3684,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Description">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#compact-layout" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Compact Layout
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -3656,45 +3711,6 @@
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="Usage">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#merge-by-tags" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Merge by tags
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#merge-by-positions" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Merge by positions
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#unfuse-merged-axis" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Unfuse merged axis
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -3754,7 +3770,7 @@
 
 
 <h1 id="merge_axes">merge_axes<a class="headerlink" href="#merge_axes" title="Permanent link">&para;</a></h1>
-<p>Fuse several axes of a tensor into one, and receive alongside the result the isometry conjugate that undoes it. The merge loses nothing: the fused axis carries every charge combination the originals admitted, so a contraction against the returned conjugate restores the tensor as it was. It is the standard way to reshape a tensor for an operation that expects fewer axes, such as a matrix decomposition across a chosen partition.</p>
+<p>Fuse several axes of a tensor into one, and receive alongside the result the <a href="../reshape_map/">ReshapeMap</a> that records how. The merge loses nothing: every state of the merged axes owns a row of the fused index, so <a href="../split_axis/">split_axis</a> restores them with the same map. It is the standard way to reshape a tensor for an operation that expects fewer axes, such as a matrix decomposition across a chosen partition.</p>
 
 
 <div class="doc doc-object doc-function">
@@ -3771,16 +3787,16 @@
 </span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="o">*</span><span class="p">,</span>
 </span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">merged_tag</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 </span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">direction</span><span class="p">:</span> <span class="n">Direction</span> <span class="o">=</span> <span class="n">Direction</span><span class="o">.</span><span class="n">OUT</span><span class="p">,</span>
-</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Tuple</span><span class="p">[</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">Tensor</span><span class="p">]</span>
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">compact</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Tuple</span><span class="p">[</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">ReshapeMap</span><span class="p">]</span>
 </span></code></pre></div>
 
     <div class="doc doc-contents first">
 
-        <p>Merge multiple tensor axes into a single axis using isometry fusion.</p>
-<p>This function creates an n-to-1 isometry that fuses the specified axes,
-contracts it with the input tensor to perform the merging, and returns
-both the merged tensor and the conjugate of the isometry (which can be
-used to unfuse the axis later).</p>
+        <p>Merge several axes of a tensor into one.</p>
+<p>Each block is copied into its row range of the fused index, in one pass
+over the data. For a generic group, the intertwiners combine with those of
+the isometry through X-symbols, and the merged tensor is regularized.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -3808,7 +3824,7 @@ used to unfuse the axis later).</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Input tensor whose axes should be merged.</p>
+                <p>Tensor whose axes are merged.</p>
               </div>
             </td>
             <td>
@@ -3824,8 +3840,8 @@ used to unfuse the axis later).</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Sequence of axes to merge. Each element can be either an integer
-position (0-indexed) or a string itag. Must specify at least 2 axes.</p>
+                <p>Axes to merge, at least two, each an integer position or an itag. The
+axes are fused in their order in the tensor, whatever their order here.</p>
               </div>
             </td>
             <td>
@@ -3841,7 +3857,7 @@ position (0-indexed) or a string itag. Must specify at least 2 axes.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Optional tag for the merged axis in the result. If None, uses "<em>merged</em>".</p>
+                <p>Tag of the merged axis. Defaults to <code>"_merged_"</code>.</p>
               </div>
             </td>
             <td>
@@ -3857,7 +3873,7 @@ position (0-indexed) or a string itag. Must specify at least 2 axes.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Direction for the merged axis. Defaults to Direction.OUT.</p>
+                <p>Direction of the merged axis. Defaults to <code>Direction.OUT</code>.</p>
               </div>
             </td>
             <td>
@@ -3868,6 +3884,26 @@ position (0-indexed) or a string itag. Must specify at least 2 axes.</p>
       class-attribute
       instance-attribute
    (nicole.proto.typing.Direction.OUT)" href="../../core/direction/#nicole.Direction.OUT">OUT</a></code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>compact</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Whether to lay out only the slots that the blocks of <code>tensor</code> fill, so
+the fused index holds no rows that are zero by symmetry alone. The
+fused index then depends on the blocks of <code>tensor</code>, so merging another
+tensor with the same indices may give a different one. Defaults to
+<code>False</code>.</p>
+              </div>
+            </td>
+            <td>
+                  <code>False</code>
             </td>
           </tr>
       </tbody>
@@ -3884,7 +3920,7 @@ position (0-indexed) or a string itag. Must specify at least 2 axes.</p>
       </thead>
       <tbody>
           <tr class="doc-section-item">
-<td><code>merged_tensor</code></td>            <td>
+<td><code>merged</code></td>            <td>
                   <code><a class="autorefs autorefs-internal" title="            Tensor
 
 
@@ -3894,25 +3930,24 @@ position (0-indexed) or a string itag. Must specify at least 2 axes.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Tensor with the specified axes merged into a single axis. The merged
-axis appears first, followed by the remaining unmerged axes in their
+                <p>Tensor with the merged axis first, followed by the other axes in their
 original order.</p>
               </div>
             </td>
           </tr>
           <tr class="doc-section-item">
-<td><code>isometry_conj</code></td>            <td>
-                  <code><a class="autorefs autorefs-internal" title="            Tensor
+<td><code>reshape_map</code></td>            <td>
+                  <code><a class="autorefs autorefs-internal" title="            ReshapeMap
 
 
   
       dataclass
-   (nicole.proto.tensor.Tensor)" href="../../core/tensor/#nicole.Tensor">Tensor</a></code>
+   (nicole.proto.reshape.ReshapeMap)" href="../reshape_map/#nicole.ReshapeMap">ReshapeMap</a></code>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Conjugate of the isometry used for merging. Can be contracted with
-the merged tensor to unfuse the axis back to the original indices.</p>
+                <p>Layout of the merged axis, which <code>split_axis</code> uses to restore the
+merged axes on any tensor that carries the fused index.</p>
               </div>
             </td>
           </tr>
@@ -3931,22 +3966,22 @@ the merged tensor to unfuse the axis back to the original indices.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code>ValueError:</code>
+                  <code><span title="ValueError">ValueError</span></code>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>If fewer than 2 axes are specified, if axis specifications are invalid,
-or if axes don't exist in the tensor.</p>
+                <p>If fewer than two axes are given, if an axis is given twice, out of
+range, or not found, or if every axis of the tensor would be merged.</p>
               </div>
             </td>
           </tr>
           <tr class="doc-section-item">
             <td>
-                  <code>TypeError:</code>
+                  <code><span title="TypeError">TypeError</span></code>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>If axis specifications are neither int nor str.</p>
+                <p>If an axis is neither an <code>int</code> nor a <code>str</code>.</p>
               </div>
             </td>
           </tr>
@@ -3955,72 +3990,50 @@ or if axes don't exist in the tensor.</p>
 
 
 <p><span class="doc-section-title">Examples:</span></p>
-    <p>Merge three axes of a tensor:</p>
-    <div class="language-pycon highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">tensor</span> <span class="o">=</span> <span class="n">Tensor</span><span class="o">.</span><span class="n">random</span><span class="p">([</span><span class="n">idx1</span><span class="p">,</span> <span class="n">idx2</span><span class="p">,</span> <span class="n">idx3</span><span class="p">,</span> <span class="n">idx4</span><span class="p">],</span> <span class="n">itags</span><span class="o">=</span><span class="p">[</span><span class="s1">&#39;a&#39;</span><span class="p">,</span> <span class="s1">&#39;b&#39;</span><span class="p">,</span> <span class="s1">&#39;c&#39;</span><span class="p">,</span> <span class="s1">&#39;d&#39;</span><span class="p">])</span>
-</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">merged</span><span class="p">,</span> <span class="n">iso_conj</span> <span class="o">=</span> <span class="n">merge_axes</span><span class="p">(</span><span class="n">tensor</span><span class="p">,</span> <span class="p">[</span><span class="s1">&#39;a&#39;</span><span class="p">,</span> <span class="s1">&#39;b&#39;</span><span class="p">,</span> <span class="s1">&#39;c&#39;</span><span class="p">],</span> <span class="n">merged_tag</span><span class="o">=</span><span class="s1">&#39;abc&#39;</span><span class="p">)</span>
-</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">merged</span><span class="o">.</span><span class="n">itags</span>  <span class="c1"># Merged index &#39;abc&#39; appears first</span>
-</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="go">(&#39;abc&#39;, &#39;d&#39;)</span>
-</span></code></pre></div>
-    <p>Merge using integer positions:</p>
-    <div class="language-pycon highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">merged</span><span class="p">,</span> <span class="n">iso_conj</span> <span class="o">=</span> <span class="n">merge_axes</span><span class="p">(</span><span class="n">tensor</span><span class="p">,</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">],</span> <span class="n">merged_tag</span><span class="o">=</span><span class="s1">&#39;merged&#39;</span><span class="p">)</span>
-</span></code></pre></div>
-    <p>Unfuse the merged axis (approximately recover original):</p>
-    <div class="language-pycon highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">nicole</span><span class="w"> </span><span class="kn">import</span> <span class="n">contract</span>
-</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">unmerged</span> <span class="o">=</span> <span class="n">contract</span><span class="p">(</span><span class="n">merged</span><span class="p">,</span> <span class="n">iso_conj</span><span class="p">)</span>  <span class="c1"># Should match original structure</span>
+    <div class="language-pycon highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">merged</span><span class="p">,</span> <span class="n">reshape_map</span> <span class="o">=</span> <span class="n">merge_axes</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="p">[</span><span class="s1">&#39;a&#39;</span><span class="p">,</span> <span class="s1">&#39;c&#39;</span><span class="p">],</span> <span class="n">merged_tag</span><span class="o">=</span><span class="s1">&#39;ac&#39;</span><span class="p">)</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">merged</span><span class="o">.</span><span class="n">itags</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="go">(&#39;ac&#39;, &#39;b&#39;, &#39;d&#39;)</span>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">restored</span> <span class="o">=</span> <span class="n">split_axis</span><span class="p">(</span><span class="n">merged</span><span class="p">,</span> <span class="s1">&#39;ac&#39;</span><span class="p">,</span> <span class="n">reshape_map</span><span class="p">)</span>
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">restored</span><span class="o">.</span><span class="n">itags</span>
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="go">(&#39;a&#39;, &#39;c&#39;, &#39;b&#39;, &#39;d&#39;)</span>
 </span></code></pre></div>
 
-
-<details class="note" open>
-  <summary>Notes</summary>
-  <ul>
-<li>The merged axis will have direction opposite to what natural fusion produces
-  unless specified otherwise via the <code>direction</code> parameter</li>
-<li>The isometry conjugate has all its indices flipped, making it suitable for
-  contracting with the merged tensor to reverse the operation</li>
-<li>Axes are merged in the order they appear in the tensor, not the order
-  specified in the <code>axes</code> parameter</li>
-</ul>
-</details>
 
     </div>
 
 </div><h2 id="description">Description<a class="headerlink" href="#description" title="Permanent link">&para;</a></h2>
-<p>The work is done by <a href="../../creation/isometry_n/">isometry_n</a>: an n-to-1 isometry is built over the selected indices and contracted with the tensor, which performs the merge and leaves the fused axis in place of the originals. The merged axis comes first in the output, followed by the axes left alone in their original order, so the resultant's itags are not those of the input in a shorter tuple.</p>
-<p>The selection accepts integer positions and itags interchangeably, and at least two axes are required. The merged axis takes <code>merged_tag</code> as its tag, defaulting to <code>"_merged_"</code>, and <code>direction</code> as its orientation, defaulting to <code>Direction.OUT</code>. Fewer than two axes, an axis absent from the tensor, or a specification that is neither <code>int</code> nor <code>str</code> raises an error.</p>
+<p>Merging is a relabeling of states, done by copying. Each combination of sectors of the merged indices owns a contiguous range of rows inside one sector of the fused index, and each block of the tensor is copied into its range, in one pass over the data. For a generic group, a combination of sectors reaches a fused sector along several fusion paths, each with its own rows, and the intertwiners of the blocks combine with those of the paths through X-symbols, at a cost independent of the sector dimensions.</p>
+<p>The result equals the contraction of the tensor with <a href="../../creation/isometry_n/">isometry_n</a> over the same indices, which is the dense form of the map. The merged axis comes first in the output, followed by the axes left alone in their original order.</p>
+<p>The selection accepts integer positions and itags interchangeably, and at least two axes are required. The merged axis takes <code>merged_tag</code> as its tag, defaulting to <code>"_merged_"</code>, and <code>direction</code> as its orientation, defaulting to <code>Direction.OUT</code>. Fewer than two axes, a duplicate axis, an axis absent from the tensor, a specification that is neither <code>int</code> nor <code>str</code>, or a selection of every axis raises an error.</p>
+<h3 id="compact-layout">Compact Layout<a class="headerlink" href="#compact-layout" title="Permanent link">&para;</a></h3>
+<p>By default the fused index has rows for every combination of sectors that the merged indices allow, whether or not the tensor has blocks there. With <code>compact=True</code>, it keeps only the slots that blocks of the tensor fill, a slot being a combination of sectors together with a fused charge, so it holds no rows that are zero by symmetry alone. <a href="../../decomposition/decomp/">decomp</a> merges this way, so that empty rows never inflate the rank of a sector. The fused index then depends on the blocks of the tensor, so merging another tensor over the same indices may give a different one.</p>
 <h2 id="usage">Usage<a class="headerlink" href="#usage" title="Permanent link">&para;</a></h2>
-<h3 id="merge-by-tags">Merge by tags<a class="headerlink" href="#merge-by-tags" title="Permanent link">&para;</a></h3>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">nicole</span><span class="w"> </span><span class="kn">import</span> <span class="n">Tensor</span><span class="p">,</span> <span class="n">merge_axes</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">nicole</span><span class="w"> </span><span class="kn">import</span> <span class="n">Tensor</span><span class="p">,</span> <span class="n">merge_axes</span><span class="p">,</span> <span class="n">split_axis</span><span class="p">,</span> <span class="n">decomp</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
-</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="c1"># Create a 4-index tensor</span>
-</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="n">tensor</span> <span class="o">=</span> <span class="n">Tensor</span><span class="o">.</span><span class="n">random</span><span class="p">([</span><span class="n">idx1</span><span class="p">,</span> <span class="n">idx2</span><span class="p">,</span> <span class="n">idx3</span><span class="p">,</span> <span class="n">idx4</span><span class="p">],</span> <span class="n">itags</span><span class="o">=</span><span class="p">[</span><span class="s1">&#39;a&#39;</span><span class="p">,</span> <span class="s1">&#39;b&#39;</span><span class="p">,</span> <span class="s1">&#39;c&#39;</span><span class="p">,</span> <span class="s1">&#39;d&#39;</span><span class="p">])</span>
-</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>
-</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="c1"># Merge three axes</span>
-</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="n">merged</span><span class="p">,</span> <span class="n">iso_conj</span> <span class="o">=</span> <span class="n">merge_axes</span><span class="p">(</span><span class="n">tensor</span><span class="p">,</span> <span class="p">[</span><span class="s1">&#39;a&#39;</span><span class="p">,</span> <span class="s1">&#39;b&#39;</span><span class="p">,</span> <span class="s1">&#39;c&#39;</span><span class="p">],</span> <span class="n">merged_tag</span><span class="o">=</span><span class="s1">&#39;abc&#39;</span><span class="p">)</span>
-</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="nb">print</span><span class="p">(</span><span class="n">merged</span><span class="o">.</span><span class="n">itags</span><span class="p">)</span>  <span class="c1"># (&#39;abc&#39;, &#39;d&#39;)</span>
-</span></code></pre></div>
-<h3 id="merge-by-positions">Merge by positions<a class="headerlink" href="#merge-by-positions" title="Permanent link">&para;</a></h3>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="c1"># Merge using integer positions (0-indexed)</span>
-</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="n">merged</span><span class="p">,</span> <span class="n">iso_conj</span> <span class="o">=</span> <span class="n">merge_axes</span><span class="p">(</span><span class="n">tensor</span><span class="p">,</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">],</span> <span class="n">merged_tag</span><span class="o">=</span><span class="s1">&#39;merged&#39;</span><span class="p">)</span>
-</span></code></pre></div>
-<h3 id="unfuse-merged-axis">Unfuse merged axis<a class="headerlink" href="#unfuse-merged-axis" title="Permanent link">&para;</a></h3>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">nicole</span><span class="w"> </span><span class="kn">import</span> <span class="n">contract</span>
-</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
-</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="c1"># Reverse the merging operation</span>
-</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="n">unmerged</span> <span class="o">=</span> <span class="n">contract</span><span class="p">(</span><span class="n">merged</span><span class="p">,</span> <span class="n">iso_conj</span><span class="p">)</span>
-</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="c1"># unmerged should approximately match the original tensor structure</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="n">tensor</span> <span class="o">=</span> <span class="n">Tensor</span><span class="o">.</span><span class="n">random</span><span class="p">([</span><span class="n">idx1</span><span class="p">,</span> <span class="n">idx2</span><span class="p">,</span> <span class="n">idx3</span><span class="p">,</span> <span class="n">idx4</span><span class="p">],</span> <span class="n">itags</span><span class="o">=</span><span class="p">[</span><span class="s1">&#39;a&#39;</span><span class="p">,</span> <span class="s1">&#39;b&#39;</span><span class="p">,</span> <span class="s1">&#39;c&#39;</span><span class="p">,</span> <span class="s1">&#39;d&#39;</span><span class="p">])</span>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="c1"># Merge three axes, by tags or by positions</span>
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="n">merged</span><span class="p">,</span> <span class="n">reshape_map</span> <span class="o">=</span> <span class="n">merge_axes</span><span class="p">(</span><span class="n">tensor</span><span class="p">,</span> <span class="p">[</span><span class="s1">&#39;a&#39;</span><span class="p">,</span> <span class="s1">&#39;b&#39;</span><span class="p">,</span> <span class="s1">&#39;c&#39;</span><span class="p">],</span> <span class="n">merged_tag</span><span class="o">=</span><span class="s1">&#39;abc&#39;</span><span class="p">)</span>
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="nb">print</span><span class="p">(</span><span class="n">merged</span><span class="o">.</span><span class="n">itags</span><span class="p">)</span>  <span class="c1"># (&#39;abc&#39;, &#39;d&#39;)</span>
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="c1"># Split them back, here on a factor of a decomposition of the merged tensor</span>
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="n">U</span><span class="p">,</span> <span class="n">S</span><span class="p">,</span> <span class="n">Vh</span> <span class="o">=</span> <span class="n">decomp</span><span class="p">(</span><span class="n">merged</span><span class="p">,</span> <span class="s1">&#39;abc&#39;</span><span class="p">)</span>
+</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="n">U</span> <span class="o">=</span> <span class="n">split_axis</span><span class="p">(</span><span class="n">U</span><span class="p">,</span> <span class="s1">&#39;abc&#39;</span><span class="p">,</span> <span class="n">reshape_map</span><span class="p">)</span>
+</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="nb">print</span><span class="p">(</span><span class="n">U</span><span class="o">.</span><span class="n">itags</span><span class="p">)</span>  <span class="c1"># (&#39;a&#39;, &#39;b&#39;, &#39;c&#39;, &#39;_bond_L&#39;)</span>
 </span></code></pre></div>
 <h2 id="see-also">See Also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>
 <ul>
-<li><a href="../../creation/isometry/">isometry</a>: 2-to-1 fusion isometry</li>
-<li><a href="../../creation/isometry_n/">isometry_n</a>: N-to-1 fusion isometry</li>
-<li><a href="../../contraction/contract/">contract</a>: Tensor contraction</li>
+<li><a href="../split_axis/">split_axis</a>: Split a merged axis back into the axes it merged</li>
+<li><a href="../reshape_map/">ReshapeMap</a>: Layout of a merged axis</li>
+<li><a href="../../creation/isometry_n/">isometry_n</a>: Dense isometry of the same merge</li>
 <li><a href="../permute/">permute</a>: Reorder axes</li>
 </ul>
 <h2 id="notes">Notes<a class="headerlink" href="#notes" title="Permanent link">&para;</a></h2>
 <ul>
-<li>Axes fuse in the order they occupy in the tensor, not the order given in <code>axes</code>. Listing them differently reorders nothing, so the fused index is the same whichever way the selection is written.</li>
-<li>The isometry conjugate is the only route back. Discarding it leaves the merged axis fused for good, since the charge combinations behind it cannot be recovered from the merged tensor alone.</li>
-<li>Integer positions are 0-based, matching <a href="../retag/">retag</a> and <a href="../permute/">permute</a>.</li>
+<li>Axes fuse in the order they occupy in the tensor, not the order given in <code>axes</code>, so the fused index is the same whichever way the selection is written.</li>
+<li>The map is the only route back. It splits any tensor that carries the fused index or its flip.</li>
+<li>Merging a tensor and merging, into the opposite direction, a tensor that carries the flipped indices give fused indices that contract with each other, so the two sides of a contraction can be merged independently. A compact merge keeps this only when the two tensors fill the same slots, as a tensor and its conjugate do.</li>
+<li>For a generic group, the merged tensor is regularized, which compresses dependent components of its blocks.</li>
 </ul>
 
 
@@ -4044,7 +4057,7 @@ or if axes don't exist in the tensor.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="November 16, 2026 15:40:23 UTC"><span class="timeago" datetime="2026-11-16T15:40:23+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="November 16, 2026 15:40:23 UTC">2026-11-16</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="December 17, 2026 13:44:21 UTC"><span class="timeago" datetime="2026-12-17T13:44:21+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 17, 2026 13:44:21 UTC">2026-12-17</span>
   </span>
 
     

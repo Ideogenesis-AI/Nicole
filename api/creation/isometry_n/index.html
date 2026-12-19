@@ -1524,6 +1524,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -1749,6 +1753,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../manipulation/reshape_map/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ReshapeMap
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../manipulation/merge_axes/" class="md-nav__link">
         
   
@@ -1757,6 +1789,34 @@
     
   
     merge_axes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../manipulation/split_axis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    split_axis
   
 
     
@@ -3754,7 +3814,7 @@
 
 
 <h1 id="isometry_n">isometry_n<a class="headerlink" href="#isometry_n" title="Permanent link">&para;</a></h1>
-<p>Build the tensor that fuses n indices into one, generalizing <a href="../isometry/">isometry</a> beyond a single pair. The first n indices mirror the inputs with reversed directions and the last carries the fully fused sectors, so one contraction collapses n axes of a tensor into one and a contraction against the conjugate restores them. Fusion proceeds pairwise under the hood, ordered to keep the intermediates small.</p>
+<p>Build the tensor that fuses n indices into one, generalizing <a href="../isometry/">isometry</a> beyond a single pair. The first n indices mirror the inputs with reversed directions and the last carries the fully fused sectors, so one contraction collapses n axes of a tensor into one and a contraction against the conjugate restores them. It is the dense form of the <a href="../../manipulation/reshape_map/">ReshapeMap</a> of the indices, so the contraction gives exactly what <a href="../../manipulation/merge_axes/">merge_axes</a> returns.</p>
 
 
 <div class="doc doc-object doc-function">
@@ -3778,9 +3838,11 @@
     <div class="doc doc-contents first">
 
         <p>Return an (n+1)th order tensor that fuses n indices into a single fused index.</p>
-<p>This function constructs an n-to-1 isometry by sequentially applying 2-to-1
-isometries. Indices are fused in order of increasing dimension to minimize
-intermediate tensor sizes and computational complexity.</p>
+<p>The isometry is the dense form of the <code>ReshapeMap</code> of the indices: they are
+fused left-associatively in their given order, and each combination of
+sectors, with each fusion path for a generic group, embeds an identity at
+its row range of the fused index. Contracting it with a tensor thus gives
+what <code>merge_axes</code> returns, which avoids building this tensor.</p>
 <p>The resulting isometry has n indices with directions opposite to the input
 indices (to enable natural contraction), plus one fused index whose direction
 is specified by the <code>direction</code> parameter.</p>
@@ -3952,7 +4014,8 @@ symmetry group, or if <code>itags</code> length doesn't match <code>len(indices)
 
 </div><h2 id="description">Description<a class="headerlink" href="#description" title="Permanent link">&para;</a></h2>
 <p>The output is an (n+1)th-order tensor, defined for any n ≥ 2. Its first n indices take the directions opposite to the inputs, which lets the isometry contract against them directly, and the final fused index takes the direction given by the <code>direction</code> parameter.</p>
-<p>Fusion is carried out by applying 2-to-1 isometries in sequence. The indices are consumed in order of increasing dimension, so the smallest pair fuses first and each intermediate tensor stays as small as the fusion tree allows, holding down both memory and the work of the subsequent contractions.</p>
+<p>The indices fuse left-associatively in their given order. Each combination of sectors embeds an identity at its row range of the fused sector, the first index varying slowest; for a generic group, each fusion path of the combination embeds its own identity as one component of the block, with an intertwiner obtained by chaining 2-to-1 fusions on the weights. No intermediate tensor is built.</p>
+<p>Merging axes of a tensor needs no isometry at all: <a href="../../manipulation/merge_axes/">merge_axes</a> copies the blocks into their row ranges, which avoids both building this tensor and the cost of contracting with it. Reach for <code>isometry_n</code> when the isometry itself is wanted, for instance as part of a network.</p>
 <h2 id="usage">Usage<a class="headerlink" href="#usage" title="Permanent link">&para;</a></h2>
 <h3 id="basic-fusion">Basic fusion<a class="headerlink" href="#basic-fusion" title="Permanent link">&para;</a></h3>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">nicole</span><span class="w"> </span><span class="kn">import</span> <span class="n">Index</span><span class="p">,</span> <span class="n">Sector</span><span class="p">,</span> <span class="n">Direction</span><span class="p">,</span> <span class="n">U1Group</span><span class="p">,</span> <span class="n">isometry_n</span>
@@ -3971,12 +4034,12 @@ symmetry group, or if <code>itags</code> length doesn't match <code>len(indices)
 <h3 id="contract-with-tensor-to-merge-axes">Contract with tensor to merge axes<a class="headerlink" href="#contract-with-tensor-to-merge-axes" title="Permanent link">&para;</a></h3>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">nicole</span><span class="w"> </span><span class="kn">import</span> <span class="n">Tensor</span><span class="p">,</span> <span class="n">contract</span>
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>
-</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="c1"># Create a 3-index tensor</span>
-</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="n">T</span> <span class="o">=</span> <span class="n">Tensor</span><span class="o">.</span><span class="n">random</span><span class="p">([</span><span class="n">idx1</span><span class="p">,</span> <span class="n">idx2</span><span class="p">,</span> <span class="n">idx3</span><span class="p">],</span> <span class="n">itags</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;a&quot;</span><span class="p">,</span> <span class="s2">&quot;b&quot;</span><span class="p">,</span> <span class="s2">&quot;c&quot;</span><span class="p">])</span>
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="c1"># Create a 4-index tensor</span>
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="n">T</span> <span class="o">=</span> <span class="n">Tensor</span><span class="o">.</span><span class="n">random</span><span class="p">([</span><span class="n">idx1</span><span class="p">,</span> <span class="n">idx2</span><span class="p">,</span> <span class="n">idx3</span><span class="p">,</span> <span class="n">idx1</span><span class="o">.</span><span class="n">flip</span><span class="p">()],</span> <span class="n">itags</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;a&quot;</span><span class="p">,</span> <span class="s2">&quot;b&quot;</span><span class="p">,</span> <span class="s2">&quot;c&quot;</span><span class="p">,</span> <span class="s2">&quot;d&quot;</span><span class="p">])</span>
 </span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>
-</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="c1"># Create isometry and contract to merge all axes</span>
+</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="c1"># Create isometry and contract to merge the first three axes</span>
 </span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="n">iso</span> <span class="o">=</span> <span class="n">isometry_n</span><span class="p">([</span><span class="n">idx1</span><span class="p">,</span> <span class="n">idx2</span><span class="p">,</span> <span class="n">idx3</span><span class="p">],</span> <span class="n">itags</span><span class="o">=</span><span class="p">(</span><span class="s2">&quot;a&quot;</span><span class="p">,</span> <span class="s2">&quot;b&quot;</span><span class="p">,</span> <span class="s2">&quot;c&quot;</span><span class="p">,</span> <span class="s2">&quot;merged&quot;</span><span class="p">))</span>
-</span><span id="__span-1-8"><a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="n">merged</span> <span class="o">=</span> <span class="n">contract</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">iso</span><span class="p">)</span>  <span class="c1"># Now has single index &quot;merged&quot;</span>
+</span><span id="__span-1-8"><a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="n">merged</span> <span class="o">=</span> <span class="n">contract</span><span class="p">(</span><span class="n">iso</span><span class="p">,</span> <span class="n">T</span><span class="p">)</span>  <span class="c1"># Indices (&quot;merged&quot;, &quot;d&quot;), as merge_axes returns them</span>
 </span></code></pre></div>
 <h3 id="specify-fused-direction">Specify fused direction<a class="headerlink" href="#specify-fused-direction" title="Permanent link">&para;</a></h3>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># Create isometry with IN direction for fused index</span>
@@ -3989,18 +4052,17 @@ symmetry group, or if <code>itags</code> length doesn't match <code>len(indices)
 <h2 id="see-also">See Also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>
 <ul>
 <li><a href="../isometry/">isometry</a>: 2-to-1 fusion isometry</li>
-<li><a href="../../manipulation/merge_axes/">merge_axes</a>: High-level axis merging</li>
+<li><a href="../../manipulation/merge_axes/">merge_axes</a>: Merge axes without an isometry</li>
+<li><a href="../../manipulation/reshape_map/">ReshapeMap</a>: Layout of the fused index</li>
 <li><a href="../../contraction/contract/">contract</a>: Tensor contraction</li>
 <li><a href="../identity/">identity</a>: Identity tensor</li>
 </ul>
 <h2 id="notes">Notes<a class="headerlink" href="#notes" title="Permanent link">&para;</a></h2>
 <ul>
-<li>Requires at least 2 indices to fuse</li>
-<li>All indices must share the same symmetry group</li>
-<li>Indices are fused in order of increasing dimension for efficiency</li>
-<li>The first n output indices have opposite directions to the input indices</li>
-<li>The last output index is the fused index with specified direction</li>
-<li>If <code>itags</code> is provided, length must be n+1 (n indices + 1 fused)</li>
+<li>At least two indices are required, and all of them must share one symmetry group.</li>
+<li>The indices fuse in their given order, whatever their dimensions, so reordering them changes the layout of the fused index but not its sectors.</li>
+<li>For two indices and a fused index pointing OUT, the result matches <a href="../isometry/">isometry</a> of the flipped indices. For a generic group and a fused index pointing IN, it is the conjugate of the isometry that fuses the flipped indices OUT, which can differ from <code>isometry</code> by signs.</li>
+<li>If <code>itags</code> is provided, its length must be n + 1, the last tag going to the fused index.</li>
 </ul>
 
 
@@ -4024,7 +4086,7 @@ symmetry group, or if <code>itags</code> length doesn't match <code>len(indices)
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="November 16, 2026 09:27:11 UTC"><span class="timeago" datetime="2026-11-16T09:27:11+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="November 16, 2026 09:27:11 UTC">2026-11-16</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="December 17, 2026 13:44:27 UTC"><span class="timeago" datetime="2026-12-17T13:44:27+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 17, 2026 13:44:27 UTC">2026-12-17</span>
   </span>
 
     
