@@ -22,7 +22,7 @@
 
 use nicole::Error;
 use nicole::contract::{ContractAxes, contract};
-use nicole::decomp::{DECOMP_MERGED_TAG, DecompAxes, DecompMode, Decomposition, Flow, decomp};
+use nicole::decomp::{DECOMP_ROWS_TAG, DecompAxes, DecompMode, Decomposition, Flow, decomp};
 use nicole::factorize::{RsvdParams, Truncation};
 use nicole::index::Index;
 use nicole::maneuver::{DIAGONAL_LABEL, allclose};
@@ -156,9 +156,11 @@ fn several_axes_are_merged_and_split_back() {
         for mode in MODES {
             tch::manual_seed(0);
             let decomposition = run(&tensor, &axes, mode, Flow::Inward, None);
-            let left = &decomposition.into_factors()[0];
-            assert_eq!(&left.itags()[..2], ["i", "k"]);
-            assert!(!left.itags().iter().any(|itag| itag == DECOMP_MERGED_TAG));
+            let factors = decomposition.into_factors();
+            assert_eq!(&factors[0].itags()[..2], ["i", "k"]);
+            for factor in &factors {
+                assert!(!factor.itags().iter().any(|itag| itag == DECOMP_ROWS_TAG));
+            }
             tch::manual_seed(0);
             let product = product(run(&tensor, &axes, mode, Flow::Inward, None));
             assert!(
@@ -300,7 +302,15 @@ fn malformed_axes_are_refused() {
     );
     assert_eq!(
         refusal(&one(3)),
-        Error::Index("tuple index out of range".to_owned())
+        Error::Value("Axis index 3 out of range [0, 3)".to_owned())
+    );
+    assert_eq!(
+        refusal(&DecompAxes::Many((0..3).map(Axis::Position).collect())),
+        Error::Value(
+            "Cannot decompose over every axis of a tensor: at least one axis must form the \
+             columns"
+                .to_owned()
+        )
     );
     assert_eq!(
         refusal(&DecompAxes::One(Axis::Tag("x".to_owned()))),

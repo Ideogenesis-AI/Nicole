@@ -29,16 +29,16 @@
 //! of the fallback ladder are records of the logger `"nicole.decomp"` at
 //! the debug level.
 
-use pyo3::exceptions::{PyIndexError, PyTypeError, PyValueError};
+use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyInt, PyList, PySet, PyString, PyTuple};
 use tch::Device;
 
-use super::maneuver::merged_axis_from_py;
+use super::reshape::merged_axis_from_py;
 use super::submodule;
 use super::tensor::PyTensor;
 use super::torch::tensor_to_py;
-use super::typing::{charge_to_py, charges_to_py, type_name};
+use super::typing::{charge_to_py, charges_to_py};
 use crate::decomp::{DecompAxes, DecompMode, Flow};
 use crate::factorize::{
     self, EigOrder, RSVD_NITER, RSVD_OVERSAMPLE, RsvdParams, Svd, SvdEngine, Truncation,
@@ -117,7 +117,7 @@ fn svd<'py>(
             }
         },
     };
-    let axis = factor_axis_from_py(axis, core.indices().len())?;
+    let axis = axis_from_py(axis, core.indices().len())?;
     let seed = options
         .seed
         .as_ref()
@@ -170,7 +170,7 @@ fn qr<'py>(
     axis: &Bound<'py, PyAny>,
 ) -> PyResult<(Bound<'py, PyTensor>, Bound<'py, PyTensor>)> {
     let core = T.get().core()?;
-    let axis = factor_axis_from_py(axis, core.indices().len())?;
+    let axis = axis_from_py(axis, core.indices().len())?;
     let (q, r) = factorize::qr(&core, &axis)?;
     Ok((derived(T, q)?, derived(T, r)?))
 }
@@ -259,7 +259,7 @@ fn decomp<'py>(
                 .collect::<PyResult<_>>()?,
         )
     } else {
-        DecompAxes::One(decomp_axis_from_py(axes, n)?)
+        DecompAxes::One(axis_from_py(axes, n)?)
     };
     let flow = Flow::from_symbol(flow)?;
     let itags = itag.map(bond_tags_from_py).transpose()?;
@@ -388,9 +388,14 @@ fn truncation_from_py(
     Ok(Truncation { nkeep, thresh })
 }
 
-/// The axis of an SVD or a QR decomposition of a tensor of `n` indices: a
-/// position or a tag.
-fn factor_axis_from_py(axis: &Bound<'_, PyAny>, n: usize) -> PyResult<Axis> {
+/// One axis of a tensor of `n` indices, a position or a tag, as `svd`, `qr`
+/// and `decomp` take it.
+///
+/// # Errors
+///
+/// `ValueError` for a negative position, and `TypeError` for anything but
+/// an `int` or a `str`.
+fn axis_from_py(axis: &Bound<'_, PyAny>, n: usize) -> PyResult<Axis> {
     if let Ok(tag) = axis.cast::<PyString>() {
         return Ok(Axis::Tag(tag.to_str()?.to_owned()));
     }
@@ -404,31 +409,6 @@ fn factor_axis_from_py(axis: &Bound<'_, PyAny>, n: usize) -> PyResult<Axis> {
     usize::try_from(position)
         .map(Axis::Position)
         .map_err(|_| axis_index_out_of_range(position, n).into())
-}
-
-/// The one axis of a decomposition of a tensor of `n` indices.
-///
-/// A negative position within the tensor is refused as [`svd`] refuses
-/// it, and one past its start as Python's indexing of a tuple does, as the
-/// prototype looks the index up before it decomposes.
-fn decomp_axis_from_py(axes: &Bound<'_, PyAny>, n: usize) -> PyResult<Axis> {
-    if let Ok(tag) = axes.cast::<PyString>() {
-        return Ok(Axis::Tag(tag.to_str()?.to_owned()));
-    }
-    let Ok(position) = axes.cast::<PyInt>() else {
-        return Err(PyTypeError::new_err(format!(
-            "tuple indices must be integers or slices, not {}",
-            type_name(axes)?
-        )));
-    };
-    let position: i64 = position.extract()?;
-    if let Ok(position) = usize::try_from(position) {
-        return Ok(Axis::Position(position));
-    }
-    if usize::try_from(position.unsigned_abs()).is_ok_and(|distance| distance <= n) {
-        return Err(axis_index_out_of_range(position, n).into());
-    }
-    Err(PyIndexError::new_err("tuple index out of range"))
 }
 
 /// The tags of the two bonds of a decomposition: one tag for both, or a

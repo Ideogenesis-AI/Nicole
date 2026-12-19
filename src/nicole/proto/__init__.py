@@ -35,7 +35,8 @@ from .index import Index, Sector
 from .maneuver import allclose
 from .maneuver import conj, permute, transpose
 from .maneuver import oplus, diag, inv, capcup
-from .maneuver import filter_blocks, merge_axes
+from .maneuver import filter_blocks
+from .reshape import ReshapeMap, merge_axes, split_axis
 from .serialize import serialize, deserialize
 from .space import load_space
 from .symmetry.abelian import U1Group, Z2Group
@@ -52,6 +53,7 @@ __all__ = [
     "Sector",
     "Index",
     "Tensor",
+    "ReshapeMap",
     "U1Group",
     "Z2Group",
     "SU2Group",
@@ -73,6 +75,7 @@ __all__ = [
     "isometry_n",
     "filter_blocks",
     "merge_axes",
+    "split_axis",
     "load_space",
     "serialize",
     "deserialize",

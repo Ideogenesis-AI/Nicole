@@ -46,7 +46,6 @@ FUNCTIONS = [
     "oplus",
     "diag",
     "inv",
-    "merge_axes",
     "capcup",
 ]
 
@@ -57,15 +56,6 @@ def u1_tensor(seed=0, itags=("i", "j")):
     sectors = (Sector(0, 1), Sector(1, 2))
     indices = [Index(direction, group, sectors) for direction in (Direction.IN, Direction.OUT)]
     return Tensor.random(indices, seed=seed, itags=list(itags))
-
-
-def three_index_tensor():
-    """A random U(1) tensor of three indices, two of which can be merged."""
-    group = engine.U1Group()
-    sectors = (Sector(0, 1), Sector(1, 2))
-    directions = (Direction.IN, Direction.IN, Direction.OUT)
-    indices = [Index(direction, group, sectors) for direction in directions]
-    return Tensor.random(indices, seed=3, itags=["i", "j", "k"])
 
 
 def storages(tensor):
@@ -91,7 +81,6 @@ def test_module_has_the_names_the_prototype_imports():
     assert maneuver_module.Index is Index
     assert maneuver_module.Tensor is Tensor
     assert maneuver_module.Charge is engine.Charge
-    assert maneuver_module.Direction is Direction
     assert maneuver_module.Sector is Sector
     assert maneuver_module.dg is engine.symmetry.delegate
 
@@ -126,10 +115,6 @@ def test_outcomes_share_the_group_object_of_their_operands():
         seed=1,
         itags=["i", "j"],
     )
-    triple = three_index_tensor()
-    merged, isometry = engine.merge_axes(triple, ["i", "j"])
-    assert merged.group is triple.group
-    assert isometry.group is triple.group
     outcomes = [
         engine.filter_blocks(tensor, 1),
         engine.oplus(tensor, other),
@@ -189,18 +174,6 @@ def test_diag_checks_the_bond_tags():
         engine.diag({(0, 0): torch.ones(1)}, index, itags=("a",))
     tensor = engine.diag({(0, 0): torch.ones(1)}, index, itags=("a", "b"))
     assert tensor.itags == ("a", "b")
-
-
-def test_merge_axes_takes_keywords_and_refuses_other_axes():
-    """The tag and direction are keyword-only, and an axis is an int or a str."""
-    tensor = three_index_tensor()
-    merged, _ = engine.merge_axes(tensor, [0, "j"], merged_tag="m", direction=Direction.IN)
-    assert merged.itags == ("m", "k")
-    assert merged.indices[0].direction == Direction.IN
-    with pytest.raises(TypeError):
-        engine.merge_axes(tensor, [0, 1], "m")
-    with pytest.raises(TypeError, match="Axis must be int or str, got <class 'float'>"):
-        engine.merge_axes(tensor, [0, 1.5])
 
 
 def test_capcup_inverts_a_bond_of_two_tensors_in_place():

@@ -47,7 +47,8 @@ import pytest
 import torch
 
 from nicole import Direction, Index, Sector, Tensor, U1Group, SU2Group
-from nicole import identity, isometry, oplus, diag, merge_axes, contract, decomp, trace, load_space
+from nicole import identity, isometry, isometry_n, oplus, diag, merge_axes, split_axis
+from nicole import contract, decomp, trace, load_space
 from nicole.decomp import eig
 from ..utils import populate_random_weights
 
@@ -230,21 +231,22 @@ class TestDiagDevice:
         assert D.intw is not None, "SU(2) diag must carry Bridge weights"
 
 
-# ===========================================================================
-# merge_axes() – passes device=tensor.device into isometry_n()
-# ===========================================================================
+# ================================================================================
+# merge_axes() / split_axis() – blocks and Bridge weights follow the data
+# ================================================================================
 
 class TestMergeAxesDevice:
-    """merge_axes() must propagate device through the internal isometry_n call."""
+    """merge_axes() and split_axis() must keep blocks and Bridge weights on the
+    device of the tensor, though a reshape map builds its intertwiners on CPU."""
 
     def test_abelian(self, accel_device: torch.device) -> None:
         group = U1Group()
         idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 2)))
         A = Tensor.random([idx, idx.flip(), idx], seed=3, itags=["a", "b", "c"],
                           device=accel_device)
-        merged, iso_conj = merge_axes(A, [0, 2])
-        assert_on_device(merged,   accel_device, "merge_axes/merged")
-        assert_on_device(iso_conj, accel_device, "merge_axes/iso_conj")
+        merged, reshape_map = merge_axes(A, [0, 2])
+        assert_on_device(merged, accel_device, "merge_axes/merged")
+        assert_on_device(split_axis(merged, 0, reshape_map), accel_device, "split_axis")
 
     def test_su2(self, accel_device: torch.device) -> None:
         group = SU2Group()
@@ -252,9 +254,28 @@ class TestMergeAxesDevice:
         A = Tensor.random([idx, idx.flip(), idx], seed=5, dtype=torch.float32,
                           itags=["a", "b", "c"], device=accel_device)
         populate_random_weights(A, seed=10)
-        merged, iso_conj = merge_axes(A, [0, 2])
-        assert_on_device(merged,   accel_device, "merge_axes/su2/merged")
-        assert_on_device(iso_conj, accel_device, "merge_axes/su2/iso_conj")
+        merged, reshape_map = merge_axes(A, [0, 2])
+        assert_on_device(merged, accel_device, "merge_axes/su2/merged")
+        assert_on_device(split_axis(merged, 0, reshape_map), accel_device, "split_axis/su2")
+
+
+# ===========================================================================
+# isometry_n() – device forwarded to the dense form of its reshape map
+# ===========================================================================
+
+class TestIsometryNDevice:
+    """isometry_n() must place both data blocks and Bridge weights on the explicit device."""
+
+    def test_abelian(self, accel_device: torch.device) -> None:
+        idx = Index(Direction.OUT, U1Group(), sectors=(Sector(0, 2), Sector(1, 1)))
+        iso = isometry_n([idx, idx.flip(), idx], dtype=torch.float32, device=accel_device)
+        assert_on_device(iso, accel_device, "isometry_n/U1")
+
+    def test_su2(self, accel_device: torch.device) -> None:
+        idx = Index(Direction.OUT, SU2Group(), sectors=(Sector(0, 1), Sector(1, 2)))
+        iso = isometry_n([idx, idx.flip(), idx], dtype=torch.float32, device=accel_device)
+        assert_on_device(iso, accel_device, "isometry_n/SU2")
+        assert iso.intw is not None, "SU(2) isometry_n must carry Bridge weights"
 
 
 # ===========================================================================

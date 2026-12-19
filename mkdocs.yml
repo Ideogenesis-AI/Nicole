@@ -85,7 +85,9 @@ nav:
       - capcup: api/manipulation/capcup.md
       - retag: api/manipulation/retag.md
       - filter_blocks: api/manipulation/filter_blocks.md
+      - ReshapeMap: api/manipulation/reshape_map.md
       - merge_axes: api/manipulation/merge_axes.md
+      - split_axis: api/manipulation/split_axis.md
     - Arithmetic:
       - Basic Operations: api/arithmetic/addition.md
       - Equality: api/arithmetic/allclose.md

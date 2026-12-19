@@ -19,18 +19,17 @@
 //!
 //! Mirrors `nicole.proto.maneuver`: numerical comparison, the functional
 //! forms of conjugation and axis reordering, block selection, direct sums,
-//! diagonal matrices and their inverses, merging axes, and inverting a bond
-//! between two tensors. Where a method of [`Tensor`] returns blocks that are
-//! views of its own, the function of the same name here returns a tensor
-//! that owns its blocks, as the prototype's functions do.
+//! diagonal matrices and their inverses, and inverting a bond between two
+//! tensors. Where a method of [`Tensor`] returns blocks that are views of its
+//! own, the function of the same name here returns a tensor that owns its
+//! blocks, as the prototype's functions do.
 
 use std::collections::BTreeSet;
 use std::fmt::Display;
 
 use tch::{Device, Kind, Tensor as Dense};
 
-use super::contract::{ContractAxes, contract};
-use super::identity::{isometry_n, weighted_bridge};
+use super::identity::weighted_bridge;
 use crate::blocks::{BlockKey, DEFAULT_ATOL, DEFAULT_RTOL, block_add, block_compress, tuple_repr};
 use crate::bridge::{Bridge, deep_copy, fs_phase, size_repr};
 use crate::index::Index;
@@ -38,14 +37,11 @@ use crate::tensor::{
     Blocks, DEFAULT_CUTOFF, Intertwiners, MISSING_INTW, Tensor, axis, promote_tensors,
     prune_unused_sectors, sizes, truth,
 };
-use crate::typing::{Axis, Charge, Direction, Sector, is_complex, is_floating_point};
+use crate::typing::{Axis, Charge, Sector, is_complex, is_floating_point};
 use crate::{Error, Result};
 
 /// The label of a diagonal matrix, which [`inv`] trusts to be diagonal.
 pub const DIAGONAL_LABEL: &str = "Diagonal";
-
-/// The tag of the merged axis when [`merge_axes`] is given none.
-pub const MERGED_TAG: &str = "_merged_";
 
 /// The tags of a diagonal matrix when [`diag`] is given none.
 pub const BOND_TAGS: [&str; 2] = ["_bond_L", "_bond_R"];
@@ -609,100 +605,6 @@ pub fn inv(tensor: &Tensor) -> Result<Tensor> {
     ))
 }
 
-/// Merge axes of a tensor into one by an isometry, and return the merged
-/// tensor with the conjugate of the isometry, which splits the merged axis
-/// again.
-///
-/// The axes are taken in their order in the tensor, whatever their order in
-/// `axes`, and fused by [`isometry_n`] into an index in `direction`, tagged
-/// `merged_tag`, which defaults to [`MERGED_TAG`]. The merged tensor has
-/// the merged axis first and then the other axes in their order. A tag
-/// stands for the first axis that carries it. The isometry is built on the
-/// device of the blocks, on the CPU for a tensor without blocks.
-///
-/// # Errors
-///
-/// [`Error::Value`] for fewer than two axes, an axis given twice, directly
-/// or once by position and once by tag, a position out of range, and a tag
-/// the tensor lacks; the errors of [`isometry_n`] and [`contract`].
-pub fn merge_axes(
-    tensor: &Tensor,
-    axes: &[Axis],
-    merged_tag: Option<&str>,
-    direction: Direction,
-) -> Result<(Tensor, Tensor)> {
-    if axes.len() < 2 {
-        return Err(Error::Value(format!(
-            "Need at least 2 axes to merge, got {}",
-            axes.len()
-        )));
-    }
-    let duplicate = || {
-        Error::Value(
-            "Duplicate axes specified - there are ambiguities in the provided itags".to_owned(),
-        )
-    };
-    if axes
-        .iter()
-        .enumerate()
-        .any(|(i, axis)| axes[..i].contains(axis))
-    {
-        return Err(duplicate());
-    }
-    let n = tensor.indices().len();
-    let mut positions = axes
-        .iter()
-        .map(|axis| match axis {
-            Axis::Position(position) if *position < n => Ok(*position),
-            Axis::Position(position) => Err(axis_position_out_of_range(position, n)),
-            Axis::Tag(tag) => tensor
-                .itags()
-                .iter()
-                .position(|candidate| candidate == tag)
-                .ok_or_else(|| {
-                    Error::Value(format!(
-                        "Axis tag '{tag}' not found in tensor tags {}",
-                        tags_repr(tensor.itags())
-                    ))
-                }),
-        })
-        .collect::<Result<Vec<_>>>()?;
-    positions.sort_unstable();
-    if positions.windows(2).any(|pair| pair[0] == pair[1]) {
-        return Err(duplicate());
-    }
-
-    let merged_indices: Vec<Index> = positions
-        .iter()
-        .map(|&i| tensor.indices()[i].clone())
-        .collect();
-    let mut itags: Vec<String> = positions
-        .iter()
-        .map(|&i| tensor.itags()[i].clone())
-        .collect();
-    itags.push(merged_tag.unwrap_or(MERGED_TAG).to_owned());
-    let isometry = isometry_n(
-        &merged_indices,
-        tensor.kind(),
-        tensor.device().unwrap_or(Device::Cpu),
-        Some(itags),
-        direction,
-    )?;
-    let iso_axes: Vec<usize> = (0..positions.len()).collect();
-    let axes = ContractAxes::Pairs {
-        a: &iso_axes,
-        b: &positions,
-    };
-    let merged = contract(&isometry, tensor, axes, None)?;
-    Ok((merged, isometry.conj()?))
-}
-
-/// The refusal of the axis position `axis` of a tensor of `n` indices, as
-/// [`merge_axes`] words it.
-pub(crate) fn axis_position_out_of_range(axis: impl Display, n: usize) -> Error {
-    Error::Value(format!("Axis position {axis} out of range [0, {n})"))
-}
-
 /// Invert both directions of a bond, a contraction pair, between two
 /// tensors.
 ///
@@ -836,13 +738,4 @@ fn bridge_of<'a>(tensor: &'a Tensor, key: &[Charge]) -> Result<&'a Bridge> {
             .ok_or_else(|| Error::Value(MISSING_INTW.to_owned()))?,
         key,
     )
-}
-
-/// Tags as Python shows a tuple of them, such as `('a', 'b')`.
-fn tags_repr(tags: &[String]) -> String {
-    let quoted: Vec<String> = tags.iter().map(|tag| format!("'{tag}'")).collect();
-    match quoted.as_slice() {
-        [one] => format!("({one},)"),
-        _ => format!("({})", quoted.join(", ")),
-    }
 }

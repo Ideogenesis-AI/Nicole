@@ -29,11 +29,8 @@ use super::index::PyIndex;
 use super::submodule;
 use super::tensor::{PyTensor, blocks_from_py, target_device};
 use super::torch::kind_from_py;
-use super::typing::direction_from_py;
-use crate::maneuver::{
-    self, axis_position_out_of_range, block_id_out_of_range, bond_axis_out_of_range, invalid_axis,
-};
-use crate::typing::{Axis, Direction};
+use crate::maneuver::{self, block_id_out_of_range, bond_axis_out_of_range, invalid_axis};
+use crate::typing::Axis;
 
 /// Create `nicole._engine.maneuver` as a submodule of the engine.
 pub(super) fn module<'py>(engine: &Bound<'py, PyModule>) -> PyResult<Bound<'py, PyModule>> {
@@ -46,7 +43,6 @@ pub(super) fn module<'py>(engine: &Bound<'py, PyModule>) -> PyResult<Bound<'py, 
     module.add_function(wrap_pyfunction!(oplus, &module)?)?;
     module.add_function(wrap_pyfunction!(diag, &module)?)?;
     module.add_function(wrap_pyfunction!(inv, &module)?)?;
-    module.add_function(wrap_pyfunction!(merge_axes, &module)?)?;
     module.add_function(wrap_pyfunction!(capcup, &module)?)?;
 
     // The prototype's module imports these, so they are its attributes, but
@@ -58,7 +54,7 @@ pub(super) fn module<'py>(engine: &Bound<'py, PyModule>) -> PyResult<Bound<'py, 
     module.setattr("Index", engine.getattr("index")?.getattr("Index")?)?;
     module.setattr("Tensor", engine.getattr("tensor")?.getattr("Tensor")?)?;
     let typing = engine.getattr("typing")?;
-    for name in ["Charge", "Direction", "Sector"] {
+    for name in ["Charge", "Sector"] {
         module.setattr(name, typing.getattr(name)?)?;
     }
     module.setattr("dg", engine.getattr("symmetry")?.getattr("delegate")?)?;
@@ -208,29 +204,6 @@ fn inv<'py>(tensor: &Bound<'py, PyTensor>) -> PyResult<Bound<'py, PyTensor>> {
     derived(tensor, inverse)
 }
 
-/// Merge multiple tensor axes into a single axis using isometry fusion.
-///
-/// Return the merged tensor and the conjugate of the isometry, which splits
-/// the merged axis again.
-#[pyfunction]
-#[pyo3(signature = (tensor, axes, *, merged_tag = None, direction = None))]
-fn merge_axes<'py>(
-    tensor: &Bound<'py, PyTensor>,
-    axes: &Bound<'py, PyAny>,
-    merged_tag: Option<&str>,
-    direction: Option<&Bound<'py, PyAny>>,
-) -> PyResult<(Bound<'py, PyTensor>, Bound<'py, PyTensor>)> {
-    let core = tensor.get().core()?;
-    let n = core.indices().len();
-    let axes = axes
-        .try_iter()?
-        .map(|item| merged_axis_from_py(&item?, n))
-        .collect::<PyResult<Vec<_>>>()?;
-    let direction = direction.map_or(Ok(Direction::Out), direction_from_py)?;
-    let (merged, isometry) = maneuver::merge_axes(&core, &axes, merged_tag, direction)?;
-    Ok((derived(tensor, merged)?, derived(tensor, isometry)?))
-}
-
 /// Invert both directions of a contraction pair (bond) between two tensors.
 ///
 /// Both tensors are changed in place, and left as they were when the bond is
@@ -279,26 +252,6 @@ fn items<'py>(axes: &Bound<'py, PyAny>) -> PyResult<Vec<Bound<'py, PyAny>>> {
         return Ok(vec![axes.clone()]);
     }
     axes.try_iter()?.collect()
-}
-
-/// An axis to merge, of a tensor of `n` indices, as [`merge_axes`] takes
-/// it: a position or a tag.
-///
-/// # Errors
-///
-/// `ValueError` for a negative position, and `TypeError` for anything but
-/// an `int` or a `str`.
-pub(super) fn merged_axis_from_py(item: &Bound<'_, PyAny>, n: usize) -> PyResult<Axis> {
-    if let Ok(position) = item.cast::<PyInt>() {
-        let position: i64 = position.extract()?;
-        return usize::try_from(position)
-            .map(Axis::Position)
-            .map_err(|_| axis_position_out_of_range(position, n).into());
-    }
-    axis_from_py(item)?.ok_or_else(|| match item.get_type().repr() {
-        Ok(name) => PyTypeError::new_err(format!("Axis must be int or str, got {name}")),
-        Err(error) => error,
-    })
 }
 
 /// A position or a tag as a core axis; `None` for a negative position and
