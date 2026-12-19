@@ -17,7 +17,8 @@
 
 //! Build script of the Nicole engine.
 //!
-//! It does two things, both about the libtorch the engine links against:
+//! It does three things, the first two about the libtorch the engine links
+//! against:
 //!
 //! 1. It records the version of that libtorch in the `NICOLE_TORCH_VERSION`
 //!    compile-time variable. The dispatcher compares it with the installed
@@ -26,6 +27,8 @@
 //!    the crate.
 //! 2. It tells the loader where libtorch lives, which differs between the
 //!    Python extension and the test binaries.
+//! 3. On Windows, it puts the import library of Python on the link path of the
+//!    extension.
 //!
 //! Setting `NICOLE_TORCH_VERSION` in the environment overrides the detection,
 //! for layouts of libtorch this script does not know.
@@ -94,6 +97,7 @@ fn main() {
 
     if !doc_only {
         emit_rpath(libtorch_lib.as_deref());
+        emit_python_lib_dir();
     }
 }
 
@@ -206,5 +210,26 @@ fn emit_rpath(libtorch_lib: Option<&Path>) {
         // Windows has no rpath. The dispatcher imports `torch` before the
         // extension, which leaves the libraries already loaded.
         _ => {}
+    }
+}
+
+/// Put the directory of `pythonXY.lib` on the link path of the extension.
+///
+/// torch-sys compiles its Python bindings against `Python.h`, which on MSVC
+/// names `pythonXY.lib` as a default library. PyO3 links the interpreter
+/// through `raw-dylib` and never adds the directory holding that import
+/// library, the `libs` directory of the base installation.
+fn emit_python_lib_dir() {
+    let python = env::var_os("CARGO_FEATURE_PYTHON").is_some();
+    let msvc = env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc");
+    if !(python && msvc) {
+        return;
+    }
+    match query_python("import os, sys; print(os.path.join(sys.base_prefix, 'libs'))") {
+        Some(libs) => println!("cargo:rustc-link-search=native={libs}"),
+        None => println!(
+            "cargo:warning=cannot locate the Python import library; \
+             the link may not find pythonXY.lib"
+        ),
     }
 }
