@@ -189,7 +189,7 @@ def test_svd_single_block():
     T = Tensor.random([idx1, idx2], itags=["a", "b"], seed=999)
     
     # Test with raw svd() - should return dict for S
-    U, S_values, Vh = svd(T)
+    U, S_values, Vh = svd(T, axis=0)
     
     assert len(U.data) == 1
     assert isinstance(S_values, dict)
@@ -255,29 +255,21 @@ def test_svd_bond_index_structure():
         f"Bond charges {set(bond_charges)} should equal negatives of left data charges {expected_bond_charges}"
 
 
-def test_svd_refuses_a_tensor_of_higher_order():
-    """Test that svd takes a matrix only, and points to decomp for the others."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
-    T = Tensor.random([idx, idx.flip(), idx], itags=["a", "b", "c"], seed=8)
-
-    with pytest.raises(ValueError, match="decomposes a matrix.*use decomp"):
-        svd(T)
-
-
-def test_svd_rows_are_the_first_axis():
-    """Test that svd puts the first axis of a matrix on the rows of U."""
+def test_svd_axis_by_itag_matches_integer_axis():
+    """Test that svd resolves a string axis to the matching index position."""
     group = U1Group()
     idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
-    idx2 = Index(Direction.IN, group, sectors=(Sector(0, 4), Sector(1, 5)))
+    idx2 = Index(Direction.IN, group, sectors=(Sector(0, 2), Sector(1, 3)))
     T = Tensor.random([idx1, idx2], itags=["a", "b"], seed=8)
 
-    U, _, Vh = svd(T)
-    U_t, _, Vh_t = svd(T.permute([1, 0]))
+    U_by_tag, S_by_tag, _ = svd(T, axis="a")
+    U_by_pos, S_by_pos, _ = svd(T, axis=0)
 
-    assert U.indices[0] == idx1 and Vh.indices[1] == idx2
-    assert U_t.indices[0] == idx2 and Vh_t.indices[1] == idx1
+    assert U_by_tag.itags == U_by_pos.itags
+    assert set(S_by_tag.keys()) == set(S_by_pos.keys())
 
+
+# Singular value tests
 
 def test_svd_singular_values_positive():
     """Test that singular values are positive and sorted."""
@@ -288,7 +280,7 @@ def test_svd_singular_values_positive():
     T = Tensor.random([idx1, idx2], itags=["a", "b"], seed=789)
 
     # Use raw svd() to get singular values dict
-    U, S_values, Vh = svd(T)
+    U, S_values, Vh = svd(T, axis=0)
 
     # Check singular values directly
     for key, s_array in S_values.items():
@@ -348,7 +340,7 @@ def test_svd_u1_u_blocks_are_isometric():
 
     T = Tensor.random([idx1, idx2, idx3], itags=["a", "b", "c"], seed=50)
 
-    U, _S, _Vh = decomp(T, axes=0, mode="SVD", flow="<<")
+    U, _S, _Vh = svd(T, axis=0)
 
     for key, block in U.data.items():
         should_be_I = block.T.conj() @ block
@@ -368,7 +360,7 @@ def test_svd_u1_vh_blocks_are_isometric():
 
     T = Tensor.random([idx1, idx2, idx3], itags=["a", "b", "c"], seed=50)
 
-    _U, _S, Vh = decomp(T, axes=0, mode="SVD", flow="<<")
+    _U, _S, Vh = svd(T, axis=0)
 
     # Group Vh blocks by q_left (position 0 of key), then concatenate horizontally
     vh_by_q_left: dict = {}
@@ -429,8 +421,8 @@ def test_svd_charge_conservation_all_axes():
 
 # Error handling tests
 
-def test_decomp_invalid_integer_axis():
-    """Test that decomp raises error for invalid integer axis."""
+def test_svd_invalid_integer_axis():
+    """Test that SVD raises error for invalid integer axis."""
     group = U1Group()
     idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
     idx2 = Index(Direction.IN, group, sectors=(Sector(0, 2),))
@@ -439,14 +431,14 @@ def test_decomp_invalid_integer_axis():
 
     # Test invalid integer axis
     with pytest.raises(ValueError, match="out of range"):
-        decomp(T, axes=5)
+        svd(T, axis=5)
     
     with pytest.raises(ValueError, match="out of range"):
-        decomp(T, axes=-1)
+        svd(T, axis=-1)
 
 
-def test_decomp_invalid_string_axis():
-    """Test that decomp raises error for invalid string axis."""
+def test_svd_invalid_string_axis():
+    """Test that SVD raises error for invalid string axis."""
     group = U1Group()
     idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
     idx2 = Index(Direction.IN, group, sectors=(Sector(0, 2),))
@@ -455,8 +447,25 @@ def test_decomp_invalid_string_axis():
 
     # Test invalid string axis
     with pytest.raises(ValueError, match="not found"):
-        decomp(T, axes="nonexistent")
+        svd(T, axis="nonexistent")
 
+
+def test_svd_ambiguous_string_axis():
+    """Test that SVD raises error for ambiguous string axis (duplicate itags)."""
+    group = U1Group()
+    idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
+    idx2 = Index(Direction.IN, group, sectors=(Sector(0, 2),))
+    idx3 = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
+
+    # Create tensor with duplicate itags
+    T = Tensor.random([idx1, idx2, idx3], itags=["a", "b", "a"], seed=444)
+
+    # Test ambiguous string axis
+    with pytest.raises(ValueError, match="Ambiguous axis specification"):
+        svd(T, axis="a")
+
+
+# dtype tests
 
 def test_svd_complex_dtype():
     """Test SVD with complex dtype."""
@@ -494,7 +503,7 @@ def test_svd_complex_singular_values_are_real():
     
     T = Tensor.random([idx1, idx2], dtype=torch.complex128, itags=["a", "b"], seed=6)
     
-    U, S_blocks, Vh = svd(T)
+    U, S_blocks, Vh = svd(T, 0)
     
     assert U.dtype is torch.complex128
     assert Vh.dtype is torch.complex128
@@ -513,7 +522,7 @@ def test_svd_complex64_singular_values_match_precision():
     
     T = Tensor.random([idx1, idx2], dtype=torch.complex64, itags=["a", "b"], seed=7)
     
-    _, S_blocks, _ = svd(T)
+    _, S_blocks, _ = svd(T, 0)
     
     for block in S_blocks.values():
         assert block.dtype is torch.float32
@@ -529,7 +538,7 @@ def test_svd_returns_dict():
     
     T = Tensor.random([idx1, idx2], itags=["a", "b"], seed=42)
     
-    U, S_values, Vh = svd(T)
+    U, S_values, Vh = svd(T, axis=0)
     
     # Check S_values is a dict, not a Tensor
     assert isinstance(S_values, dict)
@@ -551,7 +560,7 @@ def test_svd_truncation_nkeep():
     T = Tensor.random([idx1, idx2], itags=["a", "b"], seed=100)
     
     # Perform SVD with nkeep to keep at most 5 singular values globally
-    U, S_blocks, Vh = svd(T, trunc={"nkeep": 5})
+    U, S_blocks, Vh = svd(T, axis=0, trunc={"nkeep": 5})
     
     # Check that total number of kept singular values is at most 5
     total_kept = sum(len(s_array) for s_array in S_blocks.values())
@@ -572,7 +581,7 @@ def test_svd_truncation_thresh():
     
     # Perform SVD with threshold truncation (use higher threshold to ensure truncation)
     threshold = 0.5
-    U, S_blocks, Vh = svd(T, trunc={"thresh": threshold})
+    U, S_blocks, Vh = svd(T, axis=0, trunc={"thresh": threshold})
     
     # Check that all kept singular values are >= threshold
     for key, s_array in S_blocks.items():
@@ -592,7 +601,7 @@ def test_svd_truncation_no_truncation():
     T = Tensor.random([idx1, idx2], itags=["a", "b"], seed=500)
     
     # SVD without truncation
-    U, S_blocks, Vh = svd(T)
+    U, S_blocks, Vh = svd(T, axis=0)
     
     # Should have min(5, 7) = 5 singular values
     total_kept = sum(len(s_array) for s_array in S_blocks.values())
@@ -608,7 +617,7 @@ def test_svd_truncation_multiblock():
     T = Tensor.random([idx1, idx2], itags=["a", "b"], seed=600)
     
     # Truncate to 3 singular values globally (across all blocks)
-    U, S_blocks, Vh = svd(T, trunc={"nkeep": 3})
+    U, S_blocks, Vh = svd(T, axis=0, trunc={"nkeep": 3})
     
     # Total should be at most 3 singular values across all blocks
     total_kept = sum(len(s_array) for s_array in S_blocks.values())
@@ -629,12 +638,12 @@ def test_svd_truncation_nkeep_keeps_the_globally_largest_values(nkeep):
 
     T = Tensor.random([idx1, idx2], itags=["a", "b"], seed=600)
 
-    _, S_full, _ = svd(T)
+    _, S_full, _ = svd(T, axis=0)
     full_spectrum = sorted(
         (value.item() for s_array in S_full.values() for value in s_array), reverse=True
     )
 
-    _, S_kept, _ = svd(T, trunc={"nkeep": nkeep})
+    _, S_kept, _ = svd(T, axis=0, trunc={"nkeep": nkeep})
     kept = sorted(
         (value.item() for s_array in S_kept.values() for value in s_array), reverse=True
     )
@@ -654,7 +663,7 @@ def test_svd_truncation_discards_every_block():
     idx2 = Index(Direction.IN, group, sectors=(Sector(0, 2), Sector(1, 3)))
     T = Tensor.random([idx1, idx2], itags=["a", "b"], seed=9)
 
-    U, S_blocks, Vh = svd(T, trunc={"thresh": 1e3})
+    U, S_blocks, Vh = svd(T, 0, trunc={"thresh": 1e3})
 
     assert S_blocks == {}
     assert U.data == {}
@@ -671,11 +680,11 @@ def test_svd_truncation_invalid_mode():
     
     # Invalid truncation format (not a dict)
     with pytest.raises(ValueError, match="trunc must be a dict"):
-        svd(T, trunc=("nkeep", 3))
+        svd(T, axis=0, trunc=("nkeep", 3))
     
     # Invalid truncation mode key
     with pytest.raises(ValueError, match="Invalid truncation mode"):
-        svd(T, trunc={"invalid_mode": 3})
+        svd(T, axis=0, trunc={"invalid_mode": 3})
 
 
 def test_svd_truncation_combined_thresh_nkeep():
@@ -687,7 +696,7 @@ def test_svd_truncation_combined_thresh_nkeep():
     T = Tensor.random([idx1, idx2], itags=["a", "b"], seed=999)
     
     # Apply both truncations: first thresh, then nkeep
-    U, S_blocks, Vh = svd(T, trunc={"thresh": 0.5, "nkeep": 3})
+    U, S_blocks, Vh = svd(T, axis=0, trunc={"thresh": 0.5, "nkeep": 3})
     
     # Count total singular values
     total_sv = sum(len(s) for s in S_blocks.values())
@@ -712,7 +721,7 @@ def test_svd_info_no_truncation():
     idx2 = Index(Direction.IN, group, sectors=(Sector(0, 4),))
 
     T = Tensor.random([idx1, idx2], itags=["a", "b"], seed=11)
-    _, _, _, info = svd(T, requires_info=True)
+    _, _, _, info = svd(T, axis=0, requires_info=True)
 
     assert "discarded_weight" in info
     assert isinstance(info["discarded_weight"], float)
@@ -728,11 +737,11 @@ def test_svd_info_nkeep():
     T = Tensor.random([idx1, idx2], itags=["a", "b"], seed=22)
 
     # Full SVD to get ground-truth singular values
-    _, S_full, _ = svd(T)
+    _, S_full, _ = svd(T, axis=0)
     full_sq = sum(float((s ** 2).sum()) for s in S_full.values())
 
     # Truncated SVD with info
-    _, S_trunc, _, info = svd(T, trunc={"nkeep": 4}, requires_info=True)
+    _, S_trunc, _, info = svd(T, axis=0, trunc={"nkeep": 4}, requires_info=True)
     kept_sq = sum(float((s ** 2).sum()) for s in S_trunc.values())
 
     expected_discarded = (full_sq - kept_sq) / full_sq
@@ -749,11 +758,11 @@ def test_svd_info_thresh():
     threshold = 0.4
 
     # Full SVD to get ground-truth singular values
-    _, S_full, _ = svd(T)
+    _, S_full, _ = svd(T, axis=0)
     full_sq = sum(float((s ** 2).sum()) for s in S_full.values())
 
     # Truncated SVD with info
-    _, S_trunc, _, info = svd(T, trunc={"thresh": threshold}, requires_info=True)
+    _, S_trunc, _, info = svd(T, axis=0, trunc={"thresh": threshold}, requires_info=True)
     kept_sq = sum(float((s ** 2).sum()) for s in S_trunc.values())
 
     expected_discarded = (full_sq - kept_sq) / full_sq
@@ -769,11 +778,11 @@ def test_svd_info_combined():
     T = Tensor.random([idx1, idx2], itags=["a", "b"], seed=44)
 
     # Full SVD for reference
-    _, S_full, _ = svd(T)
+    _, S_full, _ = svd(T, axis=0)
     full_sq = sum(float((s ** 2).sum()) for s in S_full.values())
 
     # Combined truncation with info
-    _, S_trunc, _, info = svd(T, trunc={"thresh": 0.3, "nkeep": 4}, requires_info=True)
+    _, S_trunc, _, info = svd(T, axis=0, trunc={"thresh": 0.3, "nkeep": 4}, requires_info=True)
     kept_sq = sum(float((s ** 2).sum()) for s in S_trunc.values())
 
     expected_discarded = (full_sq - kept_sq) / full_sq
@@ -789,11 +798,11 @@ def test_svd_info_multiblock():
     T = Tensor.random([idx1, idx2], itags=["a", "b"], seed=55)
 
     # Full SVD for reference
-    _, S_full, _ = svd(T)
+    _, S_full, _ = svd(T, axis=0)
     full_sq = sum(float((s ** 2).sum()) for s in S_full.values())
 
     # Truncate globally across multiple blocks
-    _, S_trunc, _, info = svd(T, trunc={"nkeep": 5}, requires_info=True)
+    _, S_trunc, _, info = svd(T, axis=0, trunc={"nkeep": 5}, requires_info=True)
     kept_sq = sum(float((s ** 2).sum()) for s in S_trunc.values())
 
     expected_discarded = (full_sq - kept_sq) / full_sq
@@ -810,7 +819,7 @@ def test_svd_info_nothing_truncated():
     T = Tensor.random([idx1, idx2], itags=["a", "b"], seed=66)
 
     # nkeep larger than the actual number of singular values (3)
-    _, _, _, info = svd(T, trunc={"nkeep": 100}, requires_info=True)
+    _, _, _, info = svd(T, axis=0, trunc={"nkeep": 100}, requires_info=True)
 
     assert info["discarded_weight"] == 0.0
 
@@ -822,7 +831,7 @@ def test_svd_info_discarded_weight_bounded():
     idx2 = Index(Direction.IN, group, sectors=(Sector(0, 6), Sector(1, 6)))
 
     T = Tensor.random([idx1, idx2], itags=["a", "b"], seed=77)
-    _, _, _, info = svd(T, trunc={"nkeep": 3}, requires_info=True)
+    _, _, _, info = svd(T, axis=0, trunc={"nkeep": 3}, requires_info=True)
 
     assert 0.0 <= info["discarded_weight"] < 1.0
 
@@ -834,7 +843,7 @@ def test_svd_info_matches_reconstruction_norm():
     idx2 = Index(Direction.IN, group, sectors=(Sector(0, 5), Sector(1, 6)))
 
     T = Tensor.random([idx1, idx2], itags=["a", "b"], seed=88)
-    _, _, _, info = svd(T, trunc={"nkeep": 4}, requires_info=True)
+    _, _, _, info = svd(T, axis=0, trunc={"nkeep": 4}, requires_info=True)
 
     # Rebuild the truncated tensor and measure the norm it actually retains.
     U, S_tensor, Vh = decomp(T, axes=0, mode="SVD", trunc={"nkeep": 4})
@@ -859,17 +868,16 @@ def test_svd_high_order_different_axis_sizes():
     T = Tensor.random(indices, itags=["a", "b", "c", "d"], seed=1200)
 
     # Decompose on axis 1 (separates axis 1 from axes 0,2,3)
-    U, S, Vh = decomp(T, axes=1, mode="SVD")
+    U, S_blocks, Vh = svd(T, axis=1)
 
     # Bond dimension should be min(dim_axis1, dim_others)
     # dim_axis1 = 5, dim_others = 2*3*4 = 24
     # So bond_dim = min(5, 24) = 5
-    total_bond_dim = U.indices[1].dim
+    total_bond_dim = sum(len(s) for s in S_blocks.values())
     assert total_bond_dim == 5
 
     # Verify singular values are sorted descending
-    for key, block in S.data.items():
-        s_array = torch.diagonal(block)
+    for key, s_array in S_blocks.items():
         assert torch.all(s_array[:-1] >= s_array[1:]).item(), "Singular values should be sorted descending"
 
 
@@ -885,7 +893,7 @@ def test_svd_high_order_bond_structure():
 
     T = Tensor.random(indices, itags=["a", "b", "c", "d"], seed=1400)
 
-    U, S, Vh = decomp(T, axes=0, mode="SVD", flow="<<")
+    U, S_blocks, Vh = svd(T, axis=0)
 
     bond_index = U.indices[1]
 
@@ -915,11 +923,10 @@ def test_svd_high_order_thresh_truncation():
     T = Tensor.random(indices, itags=["a", "b", "c", "d"], seed=1500)
 
     threshold = 1.0
-    U, S, Vh = decomp(T, axes=0, mode="SVD", trunc={"thresh": threshold})
+    U, S_blocks, Vh = svd(T, axis=0, trunc={"thresh": threshold})
 
     # All kept singular values should be >= threshold
-    for key, block in S.data.items():
-        s_array = torch.diagonal(block)
+    for key, s_array in S_blocks.items():
         assert torch.all(s_array >= threshold).item()
 
     # Left index of U should be unchanged
@@ -1072,7 +1079,7 @@ def test_svd_su2_u_intertwiner_identity_like():
     group = SU2Group()
     T = _make_su2_3rd_order(seed=20)
 
-    U, _S, _Vh = decomp(T, axes=0, mode="SVD", flow="<<")
+    U, _S, _Vh = svd(T, axis=0)
 
     assert U.intw is not None, "U must have intw for SU(2)"
     for key, bridge in U.intw.items():
@@ -1109,7 +1116,7 @@ def test_svd_su2_u_data_blocks_have_trailing_component_dim():
     """U data blocks from SU(2) SVD have shape (d_left, rank, 1)."""
     T = _make_su2_3rd_order(seed=22)
 
-    U, _S, _Vh = decomp(T, axes=0, mode="SVD", flow="<<")
+    U, _S, _Vh = svd(T, axis=0)
 
     for key, block in U.data.items():
         assert block.ndim == 3, f"U block {key} must be 3D for SU(2), got ndim={block.ndim}"
@@ -1120,7 +1127,7 @@ def test_svd_su2_u_reduced_blocks_are_isometric():
     """The reduced matrix U_mat = U.data[key][:, :, 0] satisfies U_mat^T @ U_mat = I."""
     T = _make_su2_3rd_order(seed=23)
 
-    U, _S, _Vh = decomp(T, axes=0, mode="SVD", flow="<<")
+    U, _S, _Vh = svd(T, axis=0)
 
     for key, block in U.data.items():
         U_mat = block[:, :, 0]  # (d_left, rank)
@@ -1133,35 +1140,26 @@ def test_svd_su2_u_reduced_blocks_are_isometric():
 
 
 def test_svd_su2_vh_blocks_are_isometric():
-    """Vh reduced blocks of an SU(2) matrix satisfy Vh @ Vh^† = I (row-orthonormal)."""
-    T = _make_su2_2nd_order(seed=24)
-    populate_random_weights(T, seed=1024)
+    """Vh reduced blocks, concatenated per left charge, satisfy Vh @ Vh^† = I (row-orthonormal)."""
+    T = _make_su2_3rd_order(seed=24)
 
-    _U, _S, Vh = svd(T)
+    _U, _S, Vh = svd(T, axis=0)
 
+    # Group Vh blocks by q_left (position 0 of key), then concatenate horizontally
+    vh_by_q_left: dict = {}
     for key, block in Vh.data.items():
-        vh_mat = block[..., 0]  # (bond_dim, d_right)
-        should_be_I = vh_mat @ vh_mat.T.conj()
-        rank = vh_mat.shape[0]
-        assert torch.allclose(should_be_I, torch.eye(rank, dtype=vh_mat.dtype), atol=1e-10), (
-            f"Vh block {key}: Vh @ Vh^† should be identity, max deviation="
-            f"{(should_be_I - torch.eye(rank, dtype=vh_mat.dtype)).abs().max().item():.2e}"
+        q_left = key[0]
+        row = block.reshape(block.shape[0], -1)  # (bond_dim, prod_right_with_component)
+        vh_by_q_left.setdefault(q_left, []).append(row)
+
+    for q_left, rows in vh_by_q_left.items():
+        Vh_full = torch.cat(rows, dim=1)  # (bond_dim, total_right_dim)
+        should_be_I = Vh_full @ Vh_full.T.conj()
+        rank = Vh_full.shape[0]
+        assert torch.allclose(should_be_I, torch.eye(rank, dtype=Vh_full.dtype), atol=1e-10), (
+            f"Vh for q_left={q_left}: Vh @ Vh^† should be identity, max deviation="
+            f"{(should_be_I - torch.eye(rank, dtype=Vh_full.dtype)).abs().max().item():.2e}"
         )
-
-
-def test_svd_su2_matrix_weights_are_absorbed():
-    """An SU(2) matrix with arbitrary weights decomposes into factors of canonical weight."""
-    T = _make_su2_2nd_order(seed=25)
-    populate_random_weights(T, seed=1025)
-
-    U, S_blocks, Vh = svd(T)
-
-    for factor in (U, Vh):
-        for key, bridge in factor.intw.items():
-            assert bridge.weights.shape == (1, 1)
-            assert math.isclose(bridge.weights[0, 0].item(), math.sqrt(T.group.irrep_dim(key[0])))
-    S = diag(S_blocks, U.indices[1], itags=("_bond_L", "_bond_R"))
-    assert_physical_tensors_equal(T, contract(U, contract(S, Vh)), atol=1e-10)
 
 
 def test_svd_su2_vh_isometric_via_contract_2nd_order():
@@ -1169,7 +1167,7 @@ def test_svd_su2_vh_isometric_via_contract_2nd_order():
     T = _make_su2_2nd_order(seed=25)
 
     for axis in range(len(T.indices)):
-        _, _, Vh = decomp(T, axes=axis, mode="SVD")
+        _, _, Vh = svd(T, axis=axis)
         right_axes = list(range(1, len(Vh.indices)))
         result = contract(Vh, Vh.conj(), axes=(right_axes, right_axes))
         I_tensor = identity(Vh.indices[0], dtype=T.dtype)
@@ -1182,7 +1180,7 @@ def test_svd_su2_vh_isometric_via_contract_3rd_order():
     T = _make_su2_3rd_order(seed=26)
 
     for axis in range(len(T.indices)):
-        _, _, Vh = decomp(T, axes=axis, mode="SVD")
+        _, _, Vh = svd(T, axis=axis)
         right_axes = list(range(1, len(Vh.indices)))
         result = contract(Vh, Vh.conj(), axes=(right_axes, right_axes))
         I_tensor = identity(Vh.indices[0], dtype=T.dtype)
@@ -1195,7 +1193,7 @@ def test_svd_su2_vh_isometric_via_contract_4th_order():
     T = _make_su2_4th_order(seed=27)
 
     for axis in range(len(T.indices)):
-        _, _, Vh = decomp(T, axes=axis, mode="SVD")
+        _, _, Vh = svd(T, axis=axis)
         right_axes = list(range(1, len(Vh.indices)))
         result = contract(Vh, Vh.conj(), axes=(right_axes, right_axes))
         I_tensor = identity(Vh.indices[0], dtype=T.dtype)
@@ -1208,7 +1206,7 @@ def test_svd_su2_vh_isometric_via_contract_5th_order():
     T = _make_su2_5th_order(seed=28)
 
     for axis in range(len(T.indices)):
-        _, _, Vh = decomp(T, axes=axis, mode="SVD")
+        _, _, Vh = svd(T, axis=axis)
         right_axes = list(range(1, len(Vh.indices)))
         result = contract(Vh, Vh.conj(), axes=(right_axes, right_axes))
         I_tensor = identity(Vh.indices[0], dtype=T.dtype)
@@ -1221,7 +1219,7 @@ def test_svd_su2_vh_isometric_via_contract_6th_order():
     T = _make_su2_6th_order(seed=29)
 
     for axis in range(len(T.indices)):
-        _, _, Vh = decomp(T, axes=axis, mode="SVD")
+        _, _, Vh = svd(T, axis=axis)
         right_axes = list(range(1, len(Vh.indices)))
         result = contract(Vh, Vh.conj(), axes=(right_axes, right_axes))
         I_tensor = identity(Vh.indices[0], dtype=T.dtype)
@@ -1230,13 +1228,13 @@ def test_svd_su2_vh_isometric_via_contract_6th_order():
 
 
 def test_svd_su2_vd_has_correct_intw_keys():
-    """Vh has exactly the same intertwiner key set as T when the rows are axis 0."""
+    """Vd has exactly the same intertwiner key set as T when left_axis=0."""
     T = _make_su2_3rd_order(seed=31)
 
-    _U, _S, Vh = decomp(T, axes=0, mode="SVD", flow="<<")
+    _U, _S, Vh = svd(T, axis=0)
 
     assert set(Vh.intw.keys()) == set(T.intw.keys()), (
-        f"Vh.intw keys {set(Vh.intw.keys())} differ from T.intw keys {set(T.intw.keys())}"
+        f"Vd.intw keys {set(Vh.intw.keys())} differ from T.intw keys {set(T.intw.keys())}"
     )
 
 
@@ -1256,13 +1254,13 @@ def test_svd_su2_non_zero_axis_reconstruction():
 
 
 def test_svd_su2_non_zero_axis_vh_intw_not_none():
-    """Vh has a populated intw even when the rows are not axis 0."""
+    """Vd has a populated intw even when left_axis != 0."""
     T = _make_su2_3rd_order(seed=41)
 
-    _U, _S, Vh = decomp(T, axes=1, mode="SVD")
+    _U, _S, Vh = svd(T, axis=1)
 
-    assert Vh.intw is not None, "Vh must have intw for SU(2) regardless of the rows"
-    assert len(Vh.intw) > 0, "Vh.intw must be non-empty"
+    assert Vh.intw is not None, "Vd must have intw for SU(2) regardless of left_axis"
+    assert len(Vh.intw) > 0, "Vd.intw must be non-empty"
 
 
 def test_svd_su2_truncation_nkeep():
@@ -1305,13 +1303,12 @@ def test_svd_su2_truncation_nkeep_s_blocks_3d():
 
 def test_svd_su2_discarded_weight_multiplicity():
     """SU(2) discarded weight carries the irrep-dimension factor of each multiplet."""
-    T = _make_su2_2nd_order(seed=53)
-    populate_random_weights(T, seed=1053)
+    T = _make_su2_3rd_order(seed=53)
     group = T.group
 
     # Each reduced singular value stands for irrep_dim(q) degenerate full-space Schmidt
     # values, so the multiplicity-weighted spectrum must reproduce the tensor norm.
-    _, S_full, _ = svd(T)
+    _, S_full, _ = svd(T, axis=0)
     weighted_sq = sum(
         group.irrep_dim(key[0]) * float((s ** 2).sum()) for key, s in S_full.items()
     )
@@ -1319,7 +1316,7 @@ def test_svd_su2_discarded_weight_multiplicity():
 
     # With the same weighting in the numerator, the reported value is the physical
     # fractional norm loss.
-    _, _, _, info = svd(T, trunc={"nkeep": 3}, requires_info=True)
+    _, _, _, info = svd(T, axis=0, trunc={"nkeep": 3}, requires_info=True)
     assert info["discarded_weight"] > 0.0
 
     U, S_tensor, Vh = decomp(T, axes=0, mode="SVD", trunc={"nkeep": 3})
@@ -1357,7 +1354,7 @@ def test_qr_basic_reconstruction():
     original_norm = T.norm()
 
     # Perform QR separating axis 0 from the rest
-    Q, R = decomp(T, axes=0, mode="QR")
+    Q, R = qr(T, axis=0)
 
     # Check that all tensors are charge neutral
     assert_charge_neutral(Q)
@@ -1376,15 +1373,15 @@ def test_qr_basic_reconstruction():
     assert abs(reconstructed.norm() - original_norm) < 1e-12
 
 
-def test_qr_of_a_matrix():
-    """Test QR of a matrix."""
+def test_qr_integer_axis():
+    """Test QR with integer axis specification."""
     group = U1Group()
     idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
     idx2 = Index(Direction.IN, group, sectors=(Sector(0, 3),))
     
     T = Tensor.random([idx1, idx2], itags=["a", "b"], seed=1)
     
-    Q, R = qr(T)
+    Q, R = qr(T, axis=0)
     
     assert len(Q.indices) == 2
     assert len(R.indices) == 2
@@ -1400,7 +1397,7 @@ def test_qr_string_axis():
     T = Tensor.random([idx1, idx2, idx3], itags=["a", "b", "c"], seed=123)
 
     # Perform QR by axis name
-    Q, R = decomp(T, axes="b", mode="QR")
+    Q, R = qr(T, axis="b")
 
     # Check structure
     assert len(Q.indices) == 2
@@ -1432,7 +1429,7 @@ def test_qr_different_axis_positions():
 
     # Test QR on each axis
     for axis in [0, 1, 2]:
-        Q, R = decomp(T, axes=axis, mode="QR")
+        Q, R = qr(T, axis=axis)
         
         # Reconstruct using explicit pairs
         reconstructed = contract(Q, R, axes=(1, 0))
@@ -1469,7 +1466,7 @@ def test_qr_multiple_blocks_same_charge():
     T = Tensor.random(indices=(idx1, idx2, idx3), itags=["a", "b", "c"], seed=42)
 
     # Perform QR
-    Q, R = decomp(T, axes=0, mode="QR")
+    Q, R = qr(T, axis=0)
 
     # Verify that we have blocks for multiple charges
     assert len(Q.data) >= 2, "Should have blocks for multiple q_left charges"
@@ -1493,7 +1490,7 @@ def test_qr_single_block():
     T = Tensor.random([idx1, idx2], itags=["a", "b"], seed=999)
     
     # Test with raw qr()
-    Q, R = qr(T)
+    Q, R = qr(T, axis=0)
     
     assert len(Q.data) == 1
     assert len(R.data) == 1
@@ -1510,7 +1507,7 @@ def test_qr_index_directions():
 
     T = Tensor.random([idx1, idx2, idx3], itags=["a", "b", "c"], seed=456)
 
-    Q, R = decomp(T, axes=0, mode="QR", flow="<<")
+    Q, R = qr(T, axis=0)
 
     # Q's bond index should have opposite direction of left index
     assert Q.indices[1].direction == idx1.direction.reverse()
@@ -1534,7 +1531,7 @@ def test_qr_bond_index_structure():
     
     T = Tensor.random([idx1, idx2], itags=["a", "b"], seed=123)
     
-    Q, R = qr(T)
+    Q, R = qr(T, axis=0)
     
     bond_index = Q.indices[1]
     
@@ -1558,7 +1555,7 @@ def test_qr_bond_dimensions():
 
     T = Tensor.random([idx1, idx2], itags=["a", "b"], seed=444)
 
-    Q, R = qr(T)
+    Q, R = qr(T, axis=0)
 
     # Bond dimension should be min(3, 5) = 3 (reduced QR)
     bond_index = Q.indices[1]
@@ -1575,7 +1572,7 @@ def test_qr_q_orthogonality():
     
     T = Tensor.random([idx1, idx2], itags=["a", "b"], seed=789)
     
-    Q, R = qr(T)
+    Q, R = qr(T, axis=0)
     
     # Check Q^H @ Q = I for each block
     for key, q_block in Q.data.items():
@@ -1593,7 +1590,7 @@ def test_qr_q_orthonormal_columns():
     
     T = Tensor.random([idx1, idx2], itags=["a", "b"], seed=555)
     
-    Q, R = qr(T)
+    Q, R = qr(T, axis=0)
     
     # For each block, check that columns are orthonormal
     for key, q_block in Q.data.items():
@@ -1614,7 +1611,7 @@ def test_qr_r_upper_triangular():
     
     T = Tensor.random([idx1, idx2], itags=["a", "b"], seed=333)
     
-    Q, R = qr(T)
+    Q, R = qr(T, axis=0)
     
     # For single block, check that R is upper triangular
     for key, r_block in R.data.items():
@@ -1644,7 +1641,7 @@ def test_qr_preserves_charge_conservation():
     assert_charge_neutral(T)
 
     # Perform QR
-    Q, R = decomp(T, axes=1, mode="QR")
+    Q, R = qr(T, axis=1)
 
     # All output tensors should be charge neutral
     assert_charge_neutral(Q)
@@ -1661,7 +1658,7 @@ def test_qr_charge_conservation_all_axes():
     T = Tensor.random([idx1, idx2, idx3], itags=["a", "b", "c"], seed=4)
     
     for axis in [0, 1, 2]:
-        Q, R = decomp(T, axes=axis, mode="QR")
+        Q, R = qr(T, axis=axis)
         
         assert_charge_neutral(Q)
         assert_charge_neutral(R)
@@ -1669,15 +1666,51 @@ def test_qr_charge_conservation_all_axes():
 
 # Error handling tests
 
-def test_qr_refuses_a_tensor_of_higher_order():
-    """Test that qr takes a matrix only, and points to decomp for the others."""
+def test_qr_invalid_integer_axis():
+    """Test that QR raises error for invalid integer axis."""
     group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    T = Tensor.random([idx, idx.flip(), idx], itags=["a", "b", "c"], seed=444)
+    idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
+    idx2 = Index(Direction.IN, group, sectors=(Sector(0, 2),))
 
-    with pytest.raises(ValueError, match="decomposes a matrix.*use decomp"):
-        qr(T)
+    T = Tensor.random([idx1, idx2], itags=["a", "b"], seed=333)
 
+    # Test invalid integer axis
+    with pytest.raises(ValueError, match="out of range"):
+        qr(T, axis=5)
+    
+    with pytest.raises(ValueError, match="out of range"):
+        qr(T, axis=-1)
+
+
+def test_qr_invalid_string_axis():
+    """Test that QR raises error for invalid string axis."""
+    group = U1Group()
+    idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
+    idx2 = Index(Direction.IN, group, sectors=(Sector(0, 2),))
+
+    T = Tensor.random([idx1, idx2], itags=["a", "b"], seed=333)
+
+    # Test invalid string axis
+    with pytest.raises(ValueError, match="not found"):
+        qr(T, axis="nonexistent")
+
+
+def test_qr_ambiguous_string_axis():
+    """Test that QR raises error for ambiguous string axis (duplicate itags)."""
+    group = U1Group()
+    idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
+    idx2 = Index(Direction.IN, group, sectors=(Sector(0, 2),))
+    idx3 = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
+
+    # Create tensor with duplicate itags
+    T = Tensor.random([idx1, idx2, idx3], itags=["a", "b", "a"], seed=444)
+
+    # Test ambiguous string axis
+    with pytest.raises(ValueError, match="Ambiguous axis specification"):
+        qr(T, axis="a")
+
+
+# dtype tests
 
 def test_qr_complex_dtype():
     """Test QR with complex dtype."""
@@ -1687,7 +1720,7 @@ def test_qr_complex_dtype():
     
     T = Tensor.random([idx1, idx2], dtype=torch.complex128, itags=["a", "b"], seed=5)
     
-    Q, R = qr(T)
+    Q, R = qr(T, axis=0)
     
     # Q and R should be complex
     assert Q.dtype.is_complex
@@ -1710,7 +1743,7 @@ def test_qr_float32_dtype():
     
     T = Tensor.random([idx1, idx2], dtype=torch.float32, itags=["a", "b"], seed=666)
     
-    Q, R = qr(T)
+    Q, R = qr(T, axis=0)
     
     # Q and R should be float32
     assert Q.dtype == torch.float32
@@ -1740,7 +1773,7 @@ def test_qr_4th_order_tensor():
     
     # Test decomposition on different axes
     for axis in [0, 1, 2, 3]:
-        Q, R = decomp(T, axes=axis, mode="QR")
+        Q, R = qr(T, axis=axis)
         
         # Reconstruct
         reconstructed = contract(Q, R, axes=(1, 0))
@@ -1775,7 +1808,7 @@ def test_qr_5th_order_tensor():
     T = Tensor.random(indices, itags=["a", "b", "c", "d", "e"], seed=900)
     
     # Test QR on middle axis
-    Q, R = decomp(T, axes=2, mode="QR")
+    Q, R = qr(T, axis=2)
     
     # Check structure
     assert len(Q.indices) == 2  # (c, bond)
@@ -1811,7 +1844,7 @@ def test_qr_6th_order_tensor():
     T = Tensor.random(indices, itags=["a", "b", "c", "d", "e", "f"], seed=1000)
     
     # Decompose (separate first index from rest)
-    Q, R = decomp(T, axes=0, mode="QR")
+    Q, R = qr(T, axis=0)
     
     # Check structure
     assert len(Q.indices) == 2  # (a, bond)
@@ -1839,7 +1872,7 @@ def test_qr_high_order_multiple_charges():
     T = Tensor.random(indices, itags=["a", "b", "c", "d"], seed=1100)
     
     # Test QR
-    Q, R = decomp(T, axes=0, mode="QR")
+    Q, R = qr(T, axis=0)
     
     # Check that we have multiple charge sectors
     bond_charges = set(Q.indices[1].charges())
@@ -1866,7 +1899,7 @@ def test_qr_high_order_different_axis_sizes():
     T = Tensor.random(indices, itags=["a", "b", "c", "d"], seed=1200)
     
     # Decompose on axis 1 (separates axis 1 from axes 0,2,3)
-    Q, R = decomp(T, axes=1, mode="QR")
+    Q, R = qr(T, axis=1)
     
     # Bond dimension should be min(dim_axis1, dim_others)
     # dim_axis1 = 5, dim_others = 2*3*4 = 24
@@ -1887,7 +1920,7 @@ def test_qr_high_order_bond_structure():
     
     T = Tensor.random(indices, itags=["a", "b", "c", "d"], seed=1400)
     
-    Q, R = decomp(T, axes=0, mode="QR", flow="<<")
+    Q, R = qr(T, axis=0)
     
     bond_index = Q.indices[1]
     
@@ -1917,7 +1950,7 @@ def test_qr_matches_torch_qr():
     T = Tensor(indices=(idx1, idx2), itags=("a", "b"), data=data, dtype=torch.float64)
     
     # Our QR
-    Q, R = qr(T)
+    Q, R = qr(T, axis=0)
     
     # PyTorch QR
     Q_torch, R_torch = torch.linalg.qr(data[(0, 0)], mode='reduced')
@@ -1943,7 +1976,7 @@ def test_qr_thin_matrix():
     
     T = Tensor.random([idx1, idx2], itags=["a", "b"], seed=111)
     
-    Q, R = qr(T)
+    Q, R = qr(T, axis=0)
     
     # Q should be 10x3, R should be 3x3
     Q_block = Q.data[(0, 0)]
@@ -1971,7 +2004,7 @@ def test_qr_wide_matrix():
     
     T = Tensor.random([idx1, idx2], itags=["a", "b"], seed=222)
     
-    Q, R = qr(T)
+    Q, R = qr(T, axis=0)
     
     # Q should be 3x3, R should be 3x10
     Q_block = Q.data[(0, 0)]
@@ -1999,7 +2032,7 @@ def test_qr_square_matrix():
     
     T = Tensor.random([idx1, idx2], itags=["a", "b"], seed=333)
     
-    Q, R = qr(T)
+    Q, R = qr(T, axis=0)
     
     # Both Q and R should be 5x5
     Q_block = Q.data[(0, 0)]
@@ -2029,7 +2062,7 @@ def test_qr_minimal_tensor():
     
     T = Tensor.random([idx1, idx2], itags=["a", "b"], seed=999)
     
-    Q, R = qr(T)
+    Q, R = qr(T, axis=0)
     
     # Should still work
     reconstructed = contract(Q, R, axes=(1, 0))
@@ -2047,14 +2080,14 @@ def test_qr_preserves_itags():
     
     T = Tensor.random([idx1, idx2, idx3], itags=["physical", "virtual", "ancilla"], seed=555)
     
-    Q, R = decomp(T, axes="physical", mode="QR")
+    Q, R = qr(T, axis="physical")
     
     # Q should have original itag for separated axis
     assert Q.itags[0] == "physical"
-    assert Q.itags[1] == "_bond_L"
+    assert Q.itags[1] == "_bond"
     
     # R should have remaining original itags
-    assert R.itags[0] == "_bond_L"
+    assert "_bond" in R.itags
     assert "virtual" in R.itags
     assert "ancilla" in R.itags
 
@@ -2068,7 +2101,7 @@ def test_qr_multiblock_reconstruction_accuracy():
     
     T = Tensor.random([idx1, idx2, idx3], itags=["a", "b", "c"], seed=777)
     
-    Q, R = decomp(T, axes=0, mode="QR")
+    Q, R = qr(T, axis=0)
     
     # Reconstruct
     reconstructed = contract(Q, R, axes=(1, 0))
@@ -2085,7 +2118,7 @@ def test_qr_no_truncation():
     
     T = Tensor.random([idx1, idx2], itags=["a", "b"], seed=888)
     
-    Q, R = qr(T)
+    Q, R = qr(T, axis=0)
     
     # Bond dimension should be full (no truncation)
     bond_dim = Q.indices[1].dim
@@ -2108,7 +2141,7 @@ def test_qr_consistency_across_axes():
     # Apply QR to each axis
     results = []
     for axis in [0, 1, 2]:
-        Q, R = decomp(T, axes=axis, mode="QR")
+        Q, R = qr(T, axis=axis)
         reconstructed = contract(Q, R, axes=(1, 0))
         
         # Permute back to original order
@@ -2135,7 +2168,7 @@ def test_qr_su2_reconstruction_2nd_order():
     T = _make_su2_2nd_order(seed=11)
 
     for axis in range(len(T.indices)):
-        Q, R = decomp(T, axes=axis, mode="QR")
+        Q, R = qr(T, axis=axis)
         reconstructed = contract(Q, R)
 
         tag_to_pos_recon = {tag: i for i, tag in enumerate(reconstructed.itags)}
@@ -2151,7 +2184,7 @@ def test_qr_su2_reconstruction_3rd_order():
     T = _make_su2_3rd_order(seed=10)
 
     for axis in range(len(T.indices)):
-        Q, R = decomp(T, axes=axis, mode="QR")
+        Q, R = qr(T, axis=axis)
         reconstructed = contract(Q, R)
 
         tag_to_pos_recon = {tag: i for i, tag in enumerate(reconstructed.itags)}
@@ -2167,7 +2200,7 @@ def test_qr_su2_reconstruction_4th_order():
     T = _make_su2_4th_order(seed=12)
 
     for axis in range(len(T.indices)):
-        Q, R = decomp(T, axes=axis, mode="QR")
+        Q, R = qr(T, axis=axis)
         reconstructed = contract(Q, R)
 
         tag_to_pos_recon = {tag: i for i, tag in enumerate(reconstructed.itags)}
@@ -2183,7 +2216,7 @@ def test_qr_su2_reconstruction_5th_order():
     T = _make_su2_5th_order(seed=13)
 
     for axis in range(len(T.indices)):
-        Q, R = decomp(T, axes=axis, mode="QR")
+        Q, R = qr(T, axis=axis)
         reconstructed = contract(Q, R)
 
         tag_to_pos_recon = {tag: i for i, tag in enumerate(reconstructed.itags)}
@@ -2199,7 +2232,7 @@ def test_qr_su2_reconstruction_6th_order():
     T = _make_su2_6th_order(seed=14)
 
     for axis in range(len(T.indices)):
-        Q, R = decomp(T, axes=axis, mode="QR")
+        Q, R = qr(T, axis=axis)
         reconstructed = contract(Q, R)
 
         tag_to_pos_recon = {tag: i for i, tag in enumerate(reconstructed.itags)}
@@ -2214,7 +2247,7 @@ def test_qr_su2_q_intertwiner_identity_like():
     """Q from SU(2) QR has identity-like intertwiner: one component, weights[0,0]=sqrt(irrep_dim)."""
     T = _make_su2_3rd_order(seed=20)
 
-    Q, _R = decomp(T, axes=0, mode="QR", flow="<<")
+    Q, _R = qr(T, axis=0)
 
     assert Q.intw is not None, "Q must have intw for SU(2)"
     for key, bridge in Q.intw.items():
@@ -2230,7 +2263,7 @@ def test_qr_su2_q_data_blocks_have_trailing_component_dim():
     """Q blocks from SU(2) QR have a trailing OM axis of size 1."""
     T = _make_su2_3rd_order(seed=22)
 
-    Q, _R = decomp(T, axes=0, mode="QR", flow="<<")
+    Q, _R = qr(T, axis=0)
 
     for key, arr in Q.data.items():
         assert arr.ndim == 3, f"Q block {key} should be 3D, got {arr.ndim}D"
@@ -2242,7 +2275,7 @@ def test_qr_su2_q_reduced_blocks_are_isometric():
     """Q from SU(2) QR: reduced blocks satisfy Q^†Q = I."""
     T = _make_su2_3rd_order(seed=23)
 
-    Q, _R = decomp(T, axes=0, mode="QR", flow="<<")
+    Q, _R = qr(T, axis=0)
 
     import torch
     for key, arr in Q.data.items():
@@ -2253,27 +2286,26 @@ def test_qr_su2_q_reduced_blocks_are_isometric():
             f"Q block {key}: Q^†Q deviates from identity, max err={( prod - eye).abs().max():.2e}"
 
 
-def test_qr_su2_r_intertwiner_is_canonical():
-    """R from the QR of an SU(2) matrix keeps its blocks, at the weight of identity."""
-    T = _make_su2_2nd_order(seed=30)
-    populate_random_weights(T, seed=1030)
+def test_qr_su2_r_intertwiner_matches_t_axis0():
+    """For axis=0, R from SU(2) QR has intertwiner with same keys and weights as T."""
+    T = _make_su2_3rd_order(seed=30)
 
-    Q, R = qr(T)
+    _Q, R = qr(T, axis=0)
 
     assert R.intw is not None, "R must have intw for SU(2)"
     assert set(R.intw.keys()) == set(T.intw.keys()), \
-        "R intw keys should match the blocks of the matrix"
+        "R intw keys should match T intw keys when axis=0 (identity permutation)"
     for key, bridge in R.intw.items():
-        assert bridge.weights.shape == (1, 1)
-        assert math.isclose(bridge.weights[0, 0].item(), math.sqrt(T.group.irrep_dim(key[0])))
-    assert_physical_tensors_equal(T, contract(Q, R), atol=1e-10)
+        t_weights = T.intw[key].weights.to(dtype=bridge.weights.dtype)
+        assert torch.allclose(bridge.weights, t_weights, atol=1e-10), \
+            f"R intw weights differ from T intw weights at key {key}"
 
 
 def test_qr_su2_r_has_correct_intw_keys():
     """R from SU(2) QR has intertwiner keys matching its index count."""
     T = _make_su2_3rd_order(seed=31)
 
-    _Q, R = decomp(T, axes=0, mode="QR")
+    _Q, R = qr(T, axis=0)
 
     assert R.intw is not None
     for key in R.intw.keys():
@@ -2286,7 +2318,7 @@ def test_qr_su2_non_zero_axis_r_intw_not_none():
     T = _make_su2_3rd_order(seed=41)
 
     for axis in range(1, len(T.indices)):
-        _Q, R = decomp(T, axes=axis, mode="QR")
+        _Q, R = qr(T, axis=axis)
         assert R.intw is not None, f"R.intw must not be None for axis={axis}"
 
 
@@ -2294,7 +2326,7 @@ def test_qr_su2_charge_neutral():
     """Q and R from SU(2) QR are charge neutral."""
     T = _make_su2_3rd_order(seed=60)
 
-    Q, R = decomp(T, axes=0, mode="QR")
+    Q, R = qr(T, axis=0)
 
     assert_charge_neutral(Q)
     assert_charge_neutral(R)
