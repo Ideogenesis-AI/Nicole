@@ -20,29 +20,26 @@
 //! Mirrors `decomp` of `nicole.proto.decomp`, built on the bare
 //! factorizations of [`crate::factorize`]: the singular values as a
 //! diagonal tensor or absorbed into one factor, and the directions of the
-//! bonds chosen by the caller. A tensor is decomposed as a matrix: each side
-//! of more than one axis is merged compactly by [`merge_axes`], and the
-//! factors are split back by [`split_axis`].
+//! bonds chosen by the caller. Rows of more than one axis are merged
+//! compactly by [`merge_axes`], and the first factor is split back by
+//! [`split_axis`]; the columns are never merged, the blocks of each row
+//! sector being stacked along them.
 
 use std::collections::HashMap;
 
 use tch::{Device, Kind};
 
 use super::factorize::{
-    RsvdParams, Svd, SvdEngine, Truncation, axis_index_out_of_range, build_matrix, qr, svd,
-    tagged_axis,
+    RsvdParams, Svd, SvdEngine, Truncation, build_matrix, qr, resolve_axis, svd,
 };
 use super::maneuver::{BOND_TAGS, DIAGONAL_LABEL, capcup};
-use super::reshape::{ReshapeMap, merge_axes, resolve_axes, split_axis};
+use super::reshape::{merge_axes, resolve_axes, split_axis};
 use crate::tensor::{Blocks, DEFAULT_LABEL, Tensor};
 use crate::typing::{Axis, Direction, promote_kinds};
 use crate::{Error, Result};
 
 /// The tag of the merged rows of a decomposition of several axes.
 pub const DECOMP_ROWS_TAG: &str = "_decomp_rows_";
-
-/// The tag of the merged columns of a decomposition.
-pub const DECOMP_COLS_TAG: &str = "_decomp_cols_";
 
 /// The axes a decomposition separates from the others.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -152,16 +149,13 @@ impl Decomposition {
 
 /// Perform a tensor decomposition in one of five forms.
 ///
-/// The axes in `axes` form the rows and all others the columns. The tensor
-/// is viewed as a matrix: each side of more than one axis is merged
-/// compactly by [`merge_axes`], so the matrix has no rows or columns that
-/// are zero by symmetry alone. Merged rows point OUT, tagged
-/// [`DECOMP_ROWS_TAG`], and merged columns against the row index, tagged
-/// [`DECOMP_COLS_TAG`]. The first factor is split back on its first axis,
-/// and the last factor on its second, by [`split_axis`]: the first factor
-/// carries the row axes, in their order in the tensor, followed by the
-/// bond, and the last carries the bond followed by the column axes, in
-/// their order in the tensor.
+/// The axes in `axes` form the rows and all others the columns. Rows of
+/// more than one axis are merged compactly by [`merge_axes`], so no row is
+/// zero by symmetry alone, into an index that points OUT, tagged
+/// [`DECOMP_ROWS_TAG`], and the first factor is split back on its first
+/// axis by [`split_axis`]. The first factor carries the row axes, in their
+/// order in the tensor, followed by the bond, and the last carries the bond
+/// followed by the column axes, in their order in the tensor.
 ///
 /// The SVD of [`svd`] points its bond away from the row index for an
 /// incoming one, `">>"`, and towards it for an outgoing one, `"<<"`; the
@@ -193,14 +187,30 @@ pub fn decomp(
     trunc: &Truncation,
     log: &mut dyn FnMut(&str),
 ) -> Result<Decomposition> {
-    let view = MatrixView::new(tensor, row_positions(tensor, axes)?)?;
-    let decomposition = decompose_matrix(&view.matrix, mode, flow, itags, trunc, log)?;
-    view.restore(decomposition)
+    let rows = row_positions(tensor, axes)?;
+    if let [row] = rows.as_slice() {
+        return decompose_axis(tensor, *row, mode, flow, itags, trunc, log);
+    }
+    let rows: Vec<Axis> = rows.into_iter().map(Axis::Position).collect();
+    let (matrix, row_map) = merge_axes(tensor, &rows, Some(DECOMP_ROWS_TAG), Direction::Out, true)?;
+    let first = Axis::Position(0);
+    Ok(
+        match decompose_axis(&matrix, 0, mode, flow, itags, trunc, log)? {
+            Decomposition::Svd { u, s, vh } => Decomposition::Svd {
+                u: split_axis(&u, &first, &row_map)?,
+                s,
+                vh,
+            },
+            Decomposition::Pair { left, right } => Decomposition::Pair {
+                left: split_axis(&left, &first, &row_map)?,
+                right,
+            },
+        },
+    )
 }
 
 /// The sorted positions of the axes that a decomposition puts on the rows.
 fn row_positions(tensor: &Tensor, axes: &DecompAxes) -> Result<Vec<usize>> {
-    let n = tensor.indices().len();
     let rows = match axes {
         DecompAxes::Many(axes) if axes.len() < 2 => {
             return Err(Error::Value(
@@ -208,13 +218,9 @@ fn row_positions(tensor: &Tensor, axes: &DecompAxes) -> Result<Vec<usize>> {
             ));
         }
         DecompAxes::Many(axes) => resolve_axes(tensor, axes)?,
-        DecompAxes::One(Axis::Tag(tag)) => vec![tagged_axis(tensor, tag)?],
-        DecompAxes::One(Axis::Position(position)) if *position < n => vec![*position],
-        DecompAxes::One(Axis::Position(position)) => {
-            return Err(axis_index_out_of_range(position, n));
-        }
+        DecompAxes::One(one) => vec![resolve_axis(tensor, one)?],
     };
-    if rows.len() == n {
+    if rows.len() == tensor.indices().len() {
         return Err(Error::Value(
             "Cannot decompose over every axis of a tensor: at least one axis must form the \
              columns"
@@ -224,89 +230,10 @@ fn row_positions(tensor: &Tensor, axes: &DecompAxes) -> Result<Vec<usize>> {
     Ok(rows)
 }
 
-/// A tensor viewed as a matrix, with the layouts of its merged rows and
-/// columns, `None` for a side of one axis.
-struct MatrixView {
-    matrix: Tensor,
-    row_map: Option<ReshapeMap>,
-    col_map: Option<ReshapeMap>,
-}
-
-impl MatrixView {
-    /// The view of `tensor` with the axes `rows` on the rows and the others
-    /// on the columns.
-    ///
-    /// The row index is the one at `rows` or, when merged, points OUT; the
-    /// column index points against the row index when merged. The columns
-    /// are merged first, so they come first, followed by the rows.
-    fn new(tensor: &Tensor, rows: Vec<usize>) -> Result<Self> {
-        let n = tensor.indices().len();
-        let cols: Vec<Axis> = (0..n)
-            .filter(|i| !rows.contains(i))
-            .map(Axis::Position)
-            .collect();
-        let row_direction = match rows.as_slice() {
-            [row] => tensor.indices()[*row].direction(),
-            _ => Direction::Out,
-        };
-
-        let (matrix, col_map, rows) = if cols.len() > 1 {
-            let (merged, col_map) = merge_axes(
-                tensor,
-                &cols,
-                Some(DECOMP_COLS_TAG),
-                row_direction.reverse(),
-                true,
-            )?;
-            (merged, Some(col_map), (1..=rows.len()).collect())
-        } else {
-            (tensor.clone(), None, rows)
-        };
-
-        let (matrix, row_map) = match rows.as_slice() {
-            [0] => (matrix, None),
-            [_] => (matrix.permute(&[1, 0])?, None),
-            _ => {
-                let axes: Vec<Axis> = rows.into_iter().map(Axis::Position).collect();
-                let (merged, row_map) =
-                    merge_axes(&matrix, &axes, Some(DECOMP_ROWS_TAG), row_direction, true)?;
-                (merged, Some(row_map))
-            }
-        };
-        Ok(Self {
-            matrix,
-            row_map,
-            col_map,
-        })
-    }
-
-    /// The factors of a decomposition of the matrix, the first split back
-    /// on its rows and the last on its columns.
-    fn restore(&self, decomposition: Decomposition) -> Result<Decomposition> {
-        let split =
-            |factor: Tensor, position: usize, reshape_map: Option<&ReshapeMap>| match reshape_map {
-                Some(reshape_map) => split_axis(&factor, &Axis::Position(position), reshape_map),
-                None => Ok(factor),
-            };
-        let rows = self.row_map.as_ref();
-        let cols = self.col_map.as_ref();
-        Ok(match decomposition {
-            Decomposition::Svd { u, s, vh } => Decomposition::Svd {
-                u: split(u, 0, rows)?,
-                s,
-                vh: split(vh, 1, cols)?,
-            },
-            Decomposition::Pair { left, right } => Decomposition::Pair {
-                left: split(left, 0, rows)?,
-                right: split(right, 1, cols)?,
-            },
-        })
-    }
-}
-
-/// The decomposition of a matrix.
-fn decompose_matrix(
-    matrix: &Tensor,
+/// The decomposition of a tensor with the single axis `axis` on the rows.
+fn decompose_axis(
+    tensor: &Tensor,
+    axis: usize,
     mode: DecompMode,
     flow: Flow,
     itags: Option<[String; 2]>,
@@ -314,7 +241,7 @@ fn decompose_matrix(
     log: &mut dyn FnMut(&str),
 ) -> Result<Decomposition> {
     let [left_tag, right_tag] = itags.unwrap_or_else(|| BOND_TAGS.map(str::to_owned));
-    let natural = if matrix.indices()[0].direction() == Direction::Out {
+    let natural = if tensor.indices()[axis].direction() == Direction::Out {
         Flow::Left
     } else {
         Flow::Right
@@ -322,7 +249,7 @@ fn decompose_matrix(
 
     let engine = match mode {
         DecompMode::Qr => {
-            let (mut q, mut r) = qr(matrix)?;
+            let (mut q, mut r) = qr(tensor, &Axis::Position(axis))?;
             retag_axis(&mut q, 1, &left_tag);
             retag_axis(&mut r, 0, &left_tag);
             if two_factor_flow(flow, Flow::Right) != natural {
@@ -335,13 +262,13 @@ fn decompose_matrix(
     };
     let Svd {
         mut u, s, mut vh, ..
-    } = svd(matrix, trunc, engine, false, log)?;
+    } = svd(tensor, &Axis::Position(axis), trunc, engine, false, log)?;
     retag_axis(&mut u, 1, &left_tag);
     retag_axis(&mut vh, 0, &right_tag);
 
     match mode {
         DecompMode::Ur => {
-            let mut r = absorbed(&vh, &s, 0, matrix.kind())?;
+            let mut r = absorbed(&vh, &s, 0, tensor.kind())?;
             r.retag_axes(&[0], &[left_tag])?;
             if two_factor_flow(flow, Flow::Right) != natural {
                 capcup(&mut u, 1, &mut r, 0)?;
@@ -349,7 +276,7 @@ fn decompose_matrix(
             Ok(Decomposition::Pair { left: u, right: r })
         }
         DecompMode::Lv => {
-            let mut l = absorbed(&u, &s, 1, matrix.kind())?;
+            let mut l = absorbed(&u, &s, 1, tensor.kind())?;
             l.retag_axes(&[1], &[right_tag])?;
             if two_factor_flow(flow, Flow::Left) != natural {
                 capcup(&mut l, 1, &mut vh, 0)?;
@@ -358,8 +285,8 @@ fn decompose_matrix(
         }
         _ => {
             let bond = u.indices()[1].clone();
-            let device = matrix.device().unwrap_or(Device::Cpu);
-            let kind = diagonal_kind(matrix.kind())?;
+            let device = tensor.device().unwrap_or(Device::Cpu);
+            let kind = diagonal_kind(tensor.kind())?;
             let blocks = s
                 .iter()
                 .map(|(key, values)| Ok((key.clone(), values.f_diag(0)?.f_to_kind(kind)?)))
@@ -370,7 +297,6 @@ fn decompose_matrix(
                 blocks,
                 kind,
                 device,
-                None,
             )?;
             s.set_label(DIAGONAL_LABEL);
             // The natural S points from its first index to its second.
