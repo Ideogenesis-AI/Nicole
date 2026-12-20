@@ -24,12 +24,11 @@ With the assistance of various AI coding agents, Nicole reimagines the block-sym
 - **Block-Sparse Tensors**: Memory-efficient representation of tensors with conserved quantum numbers
 - **Abelian Symmetries**: Built-in support for U(1) (particle number, magnetization) and Z₂ (parity), etc.
 - **Non-Abelian SU(2)**: Full SU(2) spin symmetry via Clebsch-Gordan intertwiners powered by [Yuzuha](https://github.com/Ideogenesis-AI/Yuzuha)
-- **Charge Conservation**: Automatic enforcement of selection rules through symmetry-aware indices
-- **PyTorch Backend**: Python implementation using PyTorch for high-performance dense block operations
-- **GPU Acceleration**: Optional GPU support (CUDA/MPS) for accelerated computations on large tensors
+- **Rust Acceleration**: High-performance Rust engine powering diverse block-sparse tensor operations
+- **PyTorch Backend**: Dense block operations built upon PyTorch and its highly optimized kernels
+- **Multi-Device Support**: Execution on CPU, GPU, and other accelerators (e.g. TPU, NPU) via PyTorch
 - **Autograd Control**: Optional automatic gradient tracking for efficient optimization tasks
-- **Tensor Operations**: Essential operations including contraction, decompositions, and more
-- **Type-Safe API**: Modern Python with type hints for better IDE/AI support and fewer runtime errors
+- **Type-Safe API**: Fully typed interfaces for better IDE/AI support and fewer runtime errors
 - **Extensible Design**: Clean abstractions for adding custom symmetry groups (following Yuzuha protocol)
 
 
