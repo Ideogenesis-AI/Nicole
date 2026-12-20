@@ -32,6 +32,13 @@ With the assistance of various AI coding agents, Nicole reimagines the block-sym
 - **Extensible Design**: Clean abstractions for adding custom symmetry groups (following Yuzuha protocol)
 
 
+## Python for Prototyping, Rust for Performance
+
+Nicole adopts a two-language design, using Python for prototyping and Rust for performance. Every feature is first implemented in Python, whose readability, fast iteration, and rich scientific ecosystem make it well suited for exploring new algorithms and verifying correctness. This prototype also serves as the reference specification of the library, and benefits from the strong support of AI coding agents.
+
+Once settled, each feature is reimplemented in Rust, whose compiled performance, memory safety, and strict type system are well suited for production-level computations on large tensor networks. This engine aligns exactly with the prototype and serves as the default backend of the library, while also being available as a standalone Rust crate. AI coding agents keep the two implementations in synchronization at low cost.
+
+
 ## Contributing
 
 We welcome contributions from the community! Whether you're fixing bugs, adding features, implementing new symmetry groups, or improving documentation, your help is appreciated. You can also contribute by requesting new features or reporting performance bottlenecks.
