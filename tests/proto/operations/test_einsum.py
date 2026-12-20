@@ -23,7 +23,9 @@ carries, which inputs are refused and with what message, and how the operands
 are promoted. The second states what an equation computes, over one table of
 permutations, traces and contractions:
 
-- Abelian results equal the blockwise `torch.einsum` of the operands.
+- Abelian results equal the blockwise `torch.einsum` of the operands, and
+  generic results the `torch.einsum` of their dense expansion through the CG
+  bases of `yuzuha`.
 - Generic results are unchanged by reversing the output and permuting back, and
   by reversing the order of the operands.
 
@@ -41,6 +43,7 @@ from ..builders import (
     GENERIC_GROUPS,
     assert_matches_reference,
     blockwise_einsum,
+    dense_einsum,
     inverse,
     operands,
     random_tensor,
@@ -240,6 +243,18 @@ def test_einsum_matches_blockwise_reference(group_name, equation, dtype):
     """An Abelian einsum equals the blockwise `torch.einsum` of its operands."""
     tensors, T = _evaluate(group_name, equation, dtype=dtype, seed=20)
     assert_matches_reference(T, blockwise_einsum(equation, *tensors), **tolerance(dtype))
+
+
+@pytest.mark.parametrize("group_name", GENERIC_GROUPS)
+@pytest.mark.parametrize("equation", EQUATIONS)
+@pytest.mark.parametrize("dtype", [torch.float64, torch.complex128])
+def test_einsum_generic_matches_dense_reference(group_name, equation, dtype):
+    """A generic einsum, expanded to a dense array through the CG bases, is the
+    `torch.einsum` of the dense operands."""
+    tensors, T = _evaluate(group_name, equation, dtype=dtype, seed=20)
+    computed, reference = dense_einsum(equation, T, *tensors)
+    assert reference.abs().max() > 0
+    assert torch.allclose(computed, reference, **tolerance(dtype))
 
 
 @pytest.mark.parametrize("group_name", GENERIC_GROUPS)
