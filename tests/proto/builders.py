@@ -45,6 +45,9 @@ blockwise_einsum:
     Dense reference of an einsum equation over Abelian tensors.
 assert_matches_reference:
     Compare an Abelian tensor with the blocks of a reference.
+dense_einsum:
+    Dense arrays of a computed tensor and of an einsum over its operands, for
+    any group.
 tolerance:
     Comparison tolerances of a dtype.
 align_itags:
@@ -59,6 +62,7 @@ import string
 from typing import TYPE_CHECKING, Dict, List, Optional, Sequence, Tuple, Union
 
 import torch
+import yuzuha
 
 from nicole import Direction, Index, ProductGroup, Sector, SU2Group, Tensor, U1Group, Z2Group
 
@@ -315,6 +319,85 @@ def assert_matches_reference(T: Tensor, reference: Dict[tuple, torch.Tensor],
     for key, expected in reference.items():
         assert torch.allclose(T.data[key], expected.to(T.dtype), rtol=rtol, atol=atol), \
             f"block {key} differs from the reference"
+
+
+def _dense_layout(tensors: Sequence[Tensor]) -> Dict[str, Tuple[Dict[tuple, Tuple[int, int]], int]]:
+    """Dense layout of every itag of `tensors`: the offset and size of each charge,
+    in sorted order, and the total size.
+
+    A tensor drawn at random keeps only the sectors that hold blocks, so the
+    indices that share an itag may carry different sectors. The layout takes the
+    union of them, each sector spanning its dimension times its irrep dimension.
+    """
+    sizes: Dict[str, dict] = {}
+    for T in tensors:
+        for tag, idx in zip(T.itags, T.indices):
+            for s in idx.sectors:
+                sizes.setdefault(tag, {})[s.charge] = s.dim * idx.group.irrep_dim(s.charge)
+    layout = {}
+    for tag, by_charge in sizes.items():
+        offsets, start = {}, 0
+        for q in sorted(by_charge):
+            offsets[q] = (start, by_charge[q])
+            start += by_charge[q]
+        layout[tag] = (offsets, start)
+    return layout
+
+
+def _to_dense(T: Tensor, layout: Dict[str, Tuple[Dict[tuple, Tuple[int, int]], int]]
+              ) -> torch.Tensor:
+    """Dense array of `T` in `layout`.
+
+    A generic block expands as `sum_{k,o} R[a..., k] W[k, o] C[m..., o]`, with `R`
+    the block, `W` the weights of its intertwiner and `C` the canonical basis of
+    its CG specification from `yuzuha`. Each axis interleaves the multiplicity
+    `a` and the magnetic number `m` of a sector, multiplicity first.
+    """
+    if T.is_scalar():
+        return torch.tensor(T.item(), dtype=T.dtype)
+    dense = torch.zeros([layout[tag][1] for tag in T.itags], dtype=T.dtype)
+    order = len(T.indices)
+    reduced = string.ascii_lowercase[:order]
+    magnetic = string.ascii_uppercase[:order]
+    expanded = "".join(a + m for a, m in zip(reduced, magnetic))
+    for key, block in T.data.items():
+        if T.intw is not None:
+            bridge = T.intw[key]
+            basis = torch.as_tensor(yuzuha.canonical_basis(bridge.cgspec).copy())
+            block = torch.einsum(f"{reduced}k,ko,{magnetic}o->{expanded}", block,
+                                 bridge.weights.to(T.dtype), basis.to(T.dtype))
+        spans = [layout[tag][0][q] for tag, q in zip(T.itags, key)]
+        target = tuple(slice(start, start + size) for start, size in spans)
+        dense[target] += block.reshape([size for _, size in spans])
+    return dense
+
+
+def dense_einsum(equation: str, computed: Tensor, *tensors: Tensor
+                 ) -> Tuple[torch.Tensor, torch.Tensor]:
+    """Dense arrays of a computed tensor and of `torch.einsum` over its operands.
+
+    Contracting an incoming edge with an outgoing one sums over the magnetic
+    number, so an einsum of the dense operands is the dense result. The
+    reference holds for every group and is independent of the intertwiner
+    gauge.
+
+    Parameters
+    ----------
+    equation:
+        Equation such as `"abcd,debf->acef"`, with an explicit output.
+    computed:
+        Tensor computed from the operands, with the output letters as itags.
+    tensors:
+        Operands, one per input subscript, with their letters as itags.
+
+    Returns
+    -------
+    Tuple[torch.Tensor, torch.Tensor]
+        The dense array of `computed`, and the dense reference.
+    """
+    layout = _dense_layout([computed, *tensors])
+    reference = torch.einsum(equation, *(_to_dense(T, layout) for T in tensors))
+    return _to_dense(computed, layout), reference
 
 
 def tolerance(dtype: torch.dtype) -> Dict[str, float]:
