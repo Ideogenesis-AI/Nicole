@@ -14,9 +14,9 @@
   <a href="https://pypi.org/project/nicole/"><img src="https://img.shields.io/pypi/status/nicole?color=4b0082" alt="Status"></a>
 </p>
 
-Nicole is a Python library for symmetry-aware tensor computations, specifically designed for quantum many-body physics and tensor network algorithms. It provides efficient block-sparse tensor operations that respect both Abelian (U(1), Z₂) and non-Abelian (SU(2)) symmetries, enabling memory-efficient and computationally optimized tensor network calculations with exact quantum number conservation.
+Nicole is a Python and Rust library for symmetry-aware tensor computations, specifically designed for quantum many-body physics and tensor network algorithms. It provides efficient block-sparse tensor operations that respect both Abelian (U(1), Z₂) and non-Abelian (SU(2)) symmetries, enabling memory-efficient and computationally optimized tensor network calculations with exact quantum number conservation.
 
-With the assistance of various AI coding agents, Nicole reimagines the block-symmetric tensor approach with a Python-native API built upon PyTorch and accelerated by a Rust engine, making it accessible to the broader scientific Python ecosystem while maintaining the mathematical rigor needed for quantum physics applications.
+With the assistance of various AI coding agents, Nicole reimagines the block-symmetric tensor approach through one API in two forms: a PyTorch-based Python prototype, and a libtorch-based Rust engine that powers high-performance computations. This makes Nicole accessible to both the broader scientific Python ecosystem and native Rust applications, while maintaining the mathematical rigor needed for quantum physics applications.
 
 
 ## Key Features
