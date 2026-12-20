@@ -47,9 +47,13 @@ from ..builders import (
     GROUPS,
     align_itags,
     make_group,
+    parametrize_positions,
     random_tensor,
+    swept_tensor,
 )
 from ..utils import assert_charge_neutral, assert_dtype_coherent
+
+pytest_generate_tests = parametrize_positions
 
 # Order of a random tensor and the axis split from the others.
 AXIS_CASES = [
@@ -316,6 +320,18 @@ def test_qr_reconstructs_with_isometric_q_and_triangular_r(group_name, order, ax
         assert_charge_neutral(F)
     for mat in _sector_matrices(R, 0).values():
         assert torch.equal(torch.tril(mat, diagonal=-1), torch.zeros_like(mat))
+
+
+def test_svd_and_qr_reconstruct_at_any_axis_position(axis_case):
+    """The factors of a generic tensor contract back to it wherever the row axis
+    sits in the coupling tree.
+
+    The cases are those of `axis_layouts`, in both direction patterns.
+    """
+    group_name, flip, order, axis = axis_case
+    T = swept_tensor(group_name, order, flip, seed=29)
+    _assert_reconstructs(T, _svd_product(*svd(T, axis)))
+    _assert_reconstructs(T, contract(*qr(T, axis), axes=(1, 0)))
 
 
 @pytest.mark.parametrize("rows, cols", [(10, 3), (3, 10), (5, 5), (1, 1)],
