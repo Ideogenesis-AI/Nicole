@@ -23,7 +23,9 @@ of `axes`, `excl` and `perm` is compared numerically with the explicit form it
 abbreviates, and every refusal is listed in one table. The second states what
 the operation computes, across the Abelian and generic groups of `builders`:
 
-- Abelian results equal the blockwise `torch.einsum` of the operands.
+- Abelian results equal the blockwise `torch.einsum` of the operands, and
+  generic results the `torch.einsum` of their dense expansion through the CG
+  bases of `yuzuha`.
 - Every group obeys the laws that need nothing but contraction and the trusted
   helpers: associativity, neutrality of the identity, symmetry under swapping
   the operands, and the full contraction with a conjugate giving the squared
@@ -57,6 +59,7 @@ from ..builders import (
     GROUPS,
     assert_matches_reference,
     blockwise_einsum,
+    dense_einsum,
     make_group,
     operands,
     random_tensor,
@@ -317,6 +320,23 @@ def test_contract_matches_blockwise_reference(group_name, subscripts, dtype):
     assert_charge_neutral(contracted)
     reference = blockwise_einsum(f"{subscripts}->{out}", A, B)
     assert_matches_reference(contracted, reference, **tolerance(dtype))
+
+
+@pytest.mark.parametrize("group_name", GENERIC_GROUPS)
+@pytest.mark.parametrize("subscripts", LAYOUTS)
+@pytest.mark.parametrize("dtype", [torch.float64, torch.complex128])
+def test_contract_generic_matches_dense_reference(group_name, subscripts, dtype):
+    """A generic contraction, expanded to a dense array through the CG bases, is
+    the `torch.einsum` of the dense operands."""
+    A, B = operands(group_name, subscripts, seed=13, dtype=dtype)
+    axes, out = _explicit_axes(subscripts)
+    contracted = contract(A, B, axes=axes)
+
+    assert contracted.itags == tuple(out)
+    _assert_generic_layout(contracted)
+    computed, reference = dense_einsum(f"{subscripts}->{out}", contracted, A, B)
+    assert reference.abs().max() > 0
+    assert torch.allclose(computed, reference, **tolerance(dtype))
 
 
 @pytest.mark.parametrize("group_name", ["U1", "U1xZ2"])
@@ -621,6 +641,21 @@ def test_trace_matches_blockwise_reference(group_name, subscripts, out, dtype):
     assert_charge_neutral(traced)
     reference = blockwise_einsum(f"{subscripts}->{out}", T)
     assert_matches_reference(traced, reference, **tolerance(dtype))
+
+
+@pytest.mark.parametrize("group_name", GENERIC_GROUPS)
+@pytest.mark.parametrize("subscripts, out", TRACES)
+@pytest.mark.parametrize("dtype", [torch.float64, torch.complex128])
+def test_trace_generic_matches_dense_reference(group_name, subscripts, out, dtype):
+    """A generic trace, expanded to a dense array through the CG bases, is the
+    `torch.einsum` trace of the dense tensor."""
+    (T,) = operands(group_name, subscripts, seed=59, dtype=dtype)
+    traced = trace(T)
+
+    assert traced.itags == tuple(out)
+    computed, reference = dense_einsum(f"{subscripts}->{out}", traced, T)
+    assert reference.abs().max() > 0
+    assert torch.allclose(computed, reference, **tolerance(dtype))
 
 
 @pytest.mark.parametrize("group_name", GENERIC_GROUPS)
