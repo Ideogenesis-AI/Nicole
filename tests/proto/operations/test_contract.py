@@ -62,10 +62,15 @@ from ..builders import (
     dense_einsum,
     make_group,
     operands,
+    paired_subscripts,
+    parametrize_positions,
     random_tensor,
     tolerance,
+    traced_subscripts,
 )
 from ..utils import assert_charge_neutral, assert_dtype_coherent
+
+pytest_generate_tests = parametrize_positions
 
 # Layouts of two operands, as subscripts whose shared letters are contracted.
 LAYOUTS = [
@@ -337,6 +342,22 @@ def test_contract_generic_matches_dense_reference(group_name, subscripts, dtype)
     computed, reference = dense_einsum(f"{subscripts}->{out}", contracted, A, B)
     assert reference.abs().max() > 0
     assert torch.allclose(computed, reference, **tolerance(dtype))
+
+
+def test_contract_matches_dense_reference_at_any_axis_positions(contraction_case):
+    """A generic contraction matches the dense reference wherever its axes sit in
+    the coupling trees of the operands, and in whatever order they are matched.
+
+    The cases are those of `contraction_layouts`, in both direction patterns.
+    """
+    group_name, flip, order_a, order_b, axes_a, axes_b = contraction_case
+    subscripts, out = paired_subscripts(order_a, order_b, (axes_a, axes_b), flip)
+    A, B = operands(group_name, subscripts, seed=17, components=(1, 2), small=True)
+    contracted = contract(A, B, axes=(list(axes_a), list(axes_b)))
+
+    computed, reference = dense_einsum(f"{subscripts}->{out}", contracted, A, B)
+    assert reference.abs().max() > 0
+    assert torch.allclose(computed, reference, **tolerance(torch.float64))
 
 
 @pytest.mark.parametrize("group_name", ["U1", "U1xZ2"])
@@ -656,6 +677,22 @@ def test_trace_generic_matches_dense_reference(group_name, subscripts, out, dtyp
     computed, reference = dense_einsum(f"{subscripts}->{out}", traced, T)
     assert reference.abs().max() > 0
     assert torch.allclose(computed, reference, **tolerance(dtype))
+
+
+def test_trace_matches_dense_reference_at_any_axis_positions(trace_case):
+    """A generic trace matches the dense reference wherever its two axes sit in
+    the coupling tree, and in either order.
+
+    The cases are those of `trace_layouts`, in both direction patterns.
+    """
+    group_name, flip, order, pair = trace_case
+    subscripts, out = traced_subscripts(order, pair, flip)
+    (T,) = operands(group_name, subscripts, seed=19, components=(1, 2), small=True)
+    traced = trace(T, axes=pair)
+
+    computed, reference = dense_einsum(f"{subscripts}->{out}", traced, T)
+    assert reference.abs().max() > 0
+    assert torch.allclose(computed, reference, **tolerance(torch.float64))
 
 
 @pytest.mark.parametrize("group_name", GENERIC_GROUPS)
