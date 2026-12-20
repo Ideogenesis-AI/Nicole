@@ -45,6 +45,13 @@ When the session runs on the Rust engine,
 Every other test runs unchanged, which holds the engine to the prototype's
 behavior.
 
+Position sweeps
+---------------
+The generic contraction and decomposition tests sweep the positions of the
+axes they act on. By default they run a selection that covers every role a
+position plays in the coupling tree; `pytest --exhaustive` runs every choice
+of axes instead.
+
 Suites that need the compiled extension
 ---------------------------------------
 `tests/align/` and `tests/engine/bindings/` exercise `nicole._engine` directly,
@@ -261,7 +268,7 @@ def require_rust_engine() -> ModuleType:
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
-    """Register the `--engine` command-line option."""
+    """Register the `--engine` and `--exhaustive` command-line options."""
     parser.addoption(
         "--engine",
         action="store",
@@ -271,6 +278,16 @@ def pytest_addoption(parser: pytest.Parser) -> None:
             "Nicole engine to run the session on: 'python' for the prototype, "
             f"'rust' for the compiled engine. Defaults to ${ENGINE_ENV_VAR}, "
             "then to the library default."
+        ),
+    )
+    parser.addoption(
+        "--exhaustive",
+        action="store_true",
+        default=False,
+        help=(
+            "Run the axis-position sweeps of the generic contraction and "
+            "decomposition tests over every choice of axes, in place of a "
+            "representative selection. Much slower."
         ),
     )
 
