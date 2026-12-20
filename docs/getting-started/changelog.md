@@ -2,6 +2,179 @@
 
 All notable changes to Nicole will be documented in this file.
 
+## [0.6.2] - 2026-12-21
+
+**Contraction and Decomposition Tests**
+
+The prototype tests of `contract`, `trace`, `einsum`, `decomp`, `svd`, `qr`,
+`eig`, and the isometries now share one set of builders and run over the
+Abelian, generic, and product groups. Each operation file separates how its
+arguments are read from what the operation computes. Abelian results are
+compared with a blockwise `torch.einsum` of the operands, and generic
+results with `torch.einsum` of the dense expansion through the
+Clebsch-Gordan bases of yuzuha. Generic contraction, trace, and
+decomposition also sweep the positions of the axes they act on. The library
+itself is unchanged. On Windows the engine build locates libtorch the way
+torch-sys does and puts the Python import library on the link path of the
+extension. The README presents Nicole as a Python and Rust library and asks
+for a citation with the exact version.
+
+### Builders
+
+- `tests/proto/builders.py` is new. `operands` lays out random tensors from
+  einsum-style subscripts: each letter becomes an itag, the first occurrence
+  creates an index from a per-group palette, and every later occurrence is
+  the flipped copy of that index
+- `random_tensor` builds one tensor of a given order from the same palettes.
+  The palettes cover U(1), Z₂, U(1)×Z₂, SU(2), U(1)×SU(2), and
+  Z₂×SU(2), with a wide palette of many sectors for the charge-indexed
+  pairing of blocks
+- Small palettes of dimension-one sectors keep high-order generic tensors
+  cheap for the position sweeps
+- `blockwise_einsum` is the Abelian reference: blocks whose repeated letters
+  carry equal charges contribute `torch.einsum` of those blocks
+- `dense_einsum` expands every block through its intertwiner weights and the
+  canonical CG basis from yuzuha, then runs `torch.einsum` on the dense
+  operands. The reference holds for every group and does not depend on the
+  intertwiner gauge
+- `contraction_layouts`, `trace_layouts`, `row_layouts`, and `axis_layouts`
+  pick axes by a greedy cover of the roles a position plays in the coupling
+  tree: the first two edges, a middle edge, or the terminal edge. For
+  contraction this keeps 85 of 24355 layouts up to order 6
+- `paired_subscripts` and `traced_subscripts` place shared or repeated
+  letters at given axes, and `swept_tensor` builds a generic tensor from the
+  small palettes
+- `parametrize_positions` is the `pytest_generate_tests` hook of the
+  position sweeps, for every generic group and both direction patterns
+- `tolerance`, `align_itags`, and `inverse` replace the scattered helpers of
+  the old files
+
+### Position sweeps
+
+- The generic contraction and decomposition tests sweep the positions of the
+  axes they act on. By default they run a selection that covers every role a
+  position plays in the coupling tree
+- `pytest --exhaustive` switches those sweeps from the representative
+  selection to every choice of axes. The default selection already covers
+  each role, so the exhaustive run is meant for occasional checks and is not
+  part of the counts below
+- SU(2) tensors are swept up to order 6, and product-group tensors up to
+  order 4, because a product multiplies the sectors of every index
+
+### Operation tests
+
+- Each of `contract` and `trace` has an arguments section that compares
+  every form of `axes`, `excl`, and `perm` with the explicit form it
+  abbreviates, and lists every refusal in one table
+- Abelian contractions and traces equal the blockwise reference over a
+  table of layouts, at real and complex double precision, including layouts
+  with many sectors. Generic contractions and traces equal the dense CG
+  reference over the same layouts, and also at the swept axis positions, in
+  both direction patterns
+- Every group is checked for associativity, neutrality of the identity,
+  symmetry under swapping the operands, and the full contraction with a
+  conjugate giving the squared norm
+- The `einsum` arguments section covers output itags, refusals with their
+  messages, storage sharing of a pure permutation, and dtype promotion of
+  every operand. Abelian and generic results are checked against the two
+  dense references over one table of permutations, traces, and contractions
+- `decomp` puts mode spellings, axes forms, itags, flow, and every refusal
+  in parametrized tables over U(1) and SU(2). Reconstruction and isometry of
+  the factors run over every builder group, a table of row selections, and
+  every mode. Every mode also reconstructs a generic tensor over the swept
+  row layouts, in both direction patterns
+- `svd`, `qr`, and `eig` have an arguments section for return forms, itags,
+  bond conventions, generic layout, dtypes, and refusals. Abelian factors
+  equal a dense torch factorization of each charge sector. For every group
+  the factors reconstruct the input, `U`, `Q`, and `Vh` are isometries, and
+  `R` is upper triangular
+- `svd` and `qr` also reconstruct a generic tensor with the row axis on a
+  first, second, middle, or terminal edge at every swept order
+- The public tests of `engine="random"` move to `test_factorize`.
+  `test_randsvd` keeps the prototype-only checks of the sampling budget,
+  the random generator, the exact fallback, and the private matrix routine
+
+### Integration
+
+- `tests/proto/integration/test_consistency.py` now states agreements
+  between functions: linearity and the sesquilinear inner product,
+  commuting with `permute`, partial contraction followed by `trace`,
+  tracing against identities, `insert_index` at either end, outer products,
+  and `einsum` against its stepwise calls. Every check runs over the
+  builder groups
+- `tests/proto/integration/test_unitarity.py` checks orthonormality of
+  `isometry` for all four direction pairs and of `isometry_n` for every
+  three-input combination plus selected four- and five-input ones, and the
+  fusion round trips and linearity on fused tensors, over all builder
+  groups
+- Cross-function tests left the operation files for the integration suite,
+  and the conjugate-norm checks moved from `test_unitarity` to
+  `test_contract`
+- The seven restructured files keep their names, so `ENGINE_REPLAY_PATHS`
+  is unchanged
+
+### Windows build
+
+- With `LIBTORCH_USE_PYTORCH` set, `engine/build.rs` locates libtorch from
+  the installed `torch` package, as torch-sys does. On Windows that query
+  now runs `python.exe`
+- The Python extension on MSVC puts the `libs` directory of the base
+  interpreter on the link path, so the link finds `pythonXY.lib`
+
+### Documentation
+
+- The README introduction presents Nicole as a Python and Rust library,
+  with one API in two forms: a PyTorch-based Python prototype and a
+  libtorch-based Rust engine
+- Key features cover the Rust engine and multi-device support through
+  PyTorch
+- A new section describes Python for prototyping and Rust for performance:
+  the prototype is the reference specification, and the engine is the
+  default backend
+- The license section asks for a citation that names the exact version
+
+### Test Suite (6191 Python tests, 427 Rust tests)
+
+- Python, on the Python engine: **6183 passed**, 8 skipped (6 CUDA
+  unavailable, 2 where MPS has no `torch.linalg.eig`)
+- Python, on the Rust engine: **5794 passed**, 397 skipped (311 of
+  prototype internals, 78 namespace checks against the prototype, 6 CUDA
+  unavailable, 2 where MPS has no `torch.linalg.eig`)
+- Rust: **427 passed** (246 unit, 174 integration, 7 doc), 0 skipped
+- `tests/proto/builders.py` is new. The seven restructured files keep
+  their names. Cross-function tests left the operation files for the
+  integration suite
+- The default suite runs the representative position sweeps. `pytest
+  --exhaustive` is not part of the counts above
+
+### Statistics
+
+- **25 commits** since v0.6.1
+- **14 files changed**: 3312 insertions, 12184 deletions
+- Source modules touched: `engine/build.rs`
+- Test modules touched: `tests/proto/builders.py` (new),
+  `tests/conftest.py`, `tests/proto/operations/test_contract.py`,
+  `tests/proto/operations/test_decomp.py`,
+  `tests/proto/operations/test_einsum.py`,
+  `tests/proto/operations/test_factorize.py`,
+  `tests/proto/operations/test_randsvd.py`,
+  `tests/proto/integration/test_consistency.py`, and
+  `tests/proto/integration/test_unitarity.py`
+- Documentation touched: `README.md` and
+  `docs/getting-started/changelog.md`
+- Metadata touched: `pyproject.toml`, `Cargo.toml`
+
+### Compatibility
+
+**Breaking Changes:** None. No signature, return structure, or default
+changes. The library itself is unchanged.
+
+**Requirements:** Python ≥ 3.11, PyTorch ≥ 2.5 (the engine is built against
+2.15.0 and loads only beside that release), Yuzuha ≥ 0.3, and Rust ≥ 1.85 to
+build from source.
+
+---
+
 ## [0.6.1] - 2026-12-20
 
 **Direct Axis Merge and Split**
@@ -1921,6 +2094,7 @@ Researchers and students in quantum many-body physics, condensed matter theory, 
 
 ---
 
+[0.6.2]: https://github.com/Ideogenesis-AI/Nicole/releases/tag/v0.6.2
 [0.6.1]: https://github.com/Ideogenesis-AI/Nicole/releases/tag/v0.6.1
 [0.6.0]: https://github.com/Ideogenesis-AI/Nicole/releases/tag/v0.6.0
 [0.5.1]: https://github.com/Ideogenesis-AI/Nicole/releases/tag/v0.5.1

@@ -14,9 +14,9 @@
   <a href="https://pypi.org/project/nicole/"><img src="https://img.shields.io/pypi/status/nicole?color=4b0082" alt="Status"></a>
 </p>
 
-Nicole is a Python library for symmetry-aware tensor computations, specifically designed for quantum many-body physics and tensor network algorithms. It provides efficient block-sparse tensor operations that respect both Abelian (U(1), Z₂) and non-Abelian (SU(2)) symmetries, enabling memory-efficient and computationally optimized tensor network calculations with exact quantum number conservation.
+Nicole is a Python and Rust library for symmetry-aware tensor computations, specifically designed for quantum many-body physics and tensor network algorithms. It provides efficient block-sparse tensor operations that respect both Abelian (U(1), Z₂) and non-Abelian (SU(2)) symmetries, enabling memory-efficient and computationally optimized tensor network calculations with exact quantum number conservation.
 
-With the assistance of various AI coding agents, Nicole reimagines the block-symmetric tensor approach with a Python-native API built upon PyTorch and accelerated by a Rust engine, making it accessible to the broader scientific Python ecosystem while maintaining the mathematical rigor needed for quantum physics applications.
+With the assistance of various AI coding agents, Nicole reimagines the block-symmetric tensor approach through one API in two forms: a PyTorch-based Python prototype, and a libtorch-based Rust engine that powers high-performance computations. This makes Nicole accessible to both the broader scientific Python ecosystem and native Rust applications, while maintaining the mathematical rigor needed for quantum physics applications.
 
 
 ## Key Features
@@ -24,13 +24,19 @@ With the assistance of various AI coding agents, Nicole reimagines the block-sym
 - **Block-Sparse Tensors**: Memory-efficient representation of tensors with conserved quantum numbers
 - **Abelian Symmetries**: Built-in support for U(1) (particle number, magnetization) and Z₂ (parity), etc.
 - **Non-Abelian SU(2)**: Full SU(2) spin symmetry via Clebsch-Gordan intertwiners powered by [Yuzuha](https://github.com/Ideogenesis-AI/Yuzuha)
-- **Charge Conservation**: Automatic enforcement of selection rules through symmetry-aware indices
-- **PyTorch Backend**: Python implementation using PyTorch for high-performance dense block operations
-- **GPU Acceleration**: Optional GPU support (CUDA/MPS) for accelerated computations on large tensors
+- **Rust Acceleration**: High-performance Rust engine powering diverse block-sparse tensor operations
+- **PyTorch Backend**: Dense block operations built upon PyTorch and its highly optimized kernels
+- **Multi-Device Support**: Execution on CPU, GPU, and other accelerators (e.g. TPU, NPU) via PyTorch
 - **Autograd Control**: Optional automatic gradient tracking for efficient optimization tasks
-- **Tensor Operations**: Essential operations including contraction, decompositions, and more
-- **Type-Safe API**: Modern Python with type hints for better IDE/AI support and fewer runtime errors
+- **Type-Safe API**: Fully typed interfaces for better IDE/AI support and fewer runtime errors
 - **Extensible Design**: Clean abstractions for adding custom symmetry groups (following Yuzuha protocol)
+
+
+## Python for Prototyping, Rust for Performance
+
+Nicole adopts a two-language design, using Python for prototyping and Rust for performance. Every feature is first implemented in Python, whose readability, fast iteration, and rich scientific ecosystem make it well suited for exploring new algorithms and verifying correctness. This prototype also serves as the reference specification of the library, and benefits from the strong support of AI coding agents.
+
+Once settled, each feature is reimplemented in Rust, whose compiled performance, memory safety, and strict type system are well suited for production-level computations on large tensor networks. This engine aligns exactly with the prototype and serves as the default backend of the library, while also being available as a standalone Rust crate. AI coding agents keep the two implementations in synchronization at low cost.
 
 
 ## Contributing
@@ -59,6 +65,12 @@ Nicole is created and maintained by [Changkai Zhang](https://chx-zh.cc) as part 
 Nicole is inspired by the [QSpace](https://bitbucket.org/qspace4u/) tensor library developed for MATLAB. While QSpace excels in complex symmetries (e.g. SU(N), Sp(N), SO(N)) with a C++ backend, Nicole focuses on providing a Python implementation supporting both Abelian (U(1), Z₂) and non-Abelian (SU(2)) symmetries, with an emphasis on clarity, extensibility, and integration with the scientific Python ecosystem.
 
 
-## License
+## License & Citation
 
-Nicole is licensed under the **GNU General Public License v3.0 (GPL-3.0)**. This means you are free to use, modify, and distribute this software under the terms of the GPL-3.0 license. We encourage you to share any improvements you make back to the community, helping Nicole grow and benefit all users. See the [LICENSE](LICENSE) file for the full license text. For more information about GPL-3.0, visit https://www.gnu.org/licenses/gpl-3.0.html
+Nicole is licensed under the **GNU General Public License v3.0 (GPL-3.0)**. This means you are free to use, modify, and distribute this software under the terms of the GPL-3.0 license. See the [LICENSE](LICENSE) file for the full license text. For more information about GPL-3.0, visit https://www.gnu.org/licenses/gpl-3.0.html
+
+If Nicole contributes to your research, you are advised to provide proper citations in your publications, together with the exact version(s) involved; if your work relies on a customized version of Nicole, please cite the release from which your modifications are derived:
+
+> C. Zhang, *Nicole: A Symmetry-Aware Tensor Library*, open source software, version x.x.x (YYYY), https://github.com/Ideogenesis-AI/Nicole
+
+Citing the library acknowledges the effort behind its development, and helps other researchers discover the tools and reproduce your findings. If you have tailored Nicole for your research, we also encourage you to make the customized source code publicly available, so that the community can benefit from and build upon your work.
