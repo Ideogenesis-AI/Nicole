@@ -65,6 +65,12 @@ Nicole is created and maintained by [Changkai Zhang](https://chx-zh.cc) as part 
 Nicole is inspired by the [QSpace](https://bitbucket.org/qspace4u/) tensor library developed for MATLAB. While QSpace excels in complex symmetries (e.g. SU(N), Sp(N), SO(N)) with a C++ backend, Nicole focuses on providing a Python implementation supporting both Abelian (U(1), Z₂) and non-Abelian (SU(2)) symmetries, with an emphasis on clarity, extensibility, and integration with the scientific Python ecosystem.
 
 
-## License
+## License & Citation
 
-Nicole is licensed under the **GNU General Public License v3.0 (GPL-3.0)**. This means you are free to use, modify, and distribute this software under the terms of the GPL-3.0 license. We encourage you to share any improvements you make back to the community, helping Nicole grow and benefit all users. See the [LICENSE](LICENSE) file for the full license text. For more information about GPL-3.0, visit https://www.gnu.org/licenses/gpl-3.0.html
+Nicole is licensed under the **GNU General Public License v3.0 (GPL-3.0)**. This means you are free to use, modify, and distribute this software under the terms of the GPL-3.0 license. See the [LICENSE](LICENSE) file for the full license text. For more information about GPL-3.0, visit https://www.gnu.org/licenses/gpl-3.0.html
+
+If Nicole contributes to your research, you are advised to provide proper citations in your publications, together with the exact version(s) involved; if your work relies on a customized version of Nicole, please cite the release from which your modifications are derived:
+
+> C. Zhang, *Nicole: A Symmetry-Aware Tensor Library*, open source software, version x.x.x (YYYY), https://github.com/Ideogenesis-AI/Nicole
+
+Citing the library acknowledges the effort behind its development, and helps other researchers discover the tools and reproduce your findings. If you have tailored Nicole for your research, we also encourage you to make the customized source code publicly available, so that the community can benefit from and build upon your work.
