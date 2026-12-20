@@ -38,8 +38,10 @@ import torch
 
 from nicole import Direction, Index, Sector, Tensor, U1Group, allclose, contract, decomp, identity
 
-from ..builders import GROUPS, align_itags, random_tensor
+from ..builders import GROUPS, align_itags, parametrize_positions, random_tensor, swept_tensor
 from ..utils import assert_charge_neutral, assert_dtype_coherent
+
+pytest_generate_tests = parametrize_positions
 
 MODES = ["SVD", "RSVD", "UR", "LV", "QR"]
 FLOWS = ["><", ">>", "<<"]
@@ -318,6 +320,18 @@ def test_decomp_reconstructs_with_isometric_factors(group_name, order, axes, mod
         _assert_isometry(factors[0], list(range(n_rows)))
     if mode in ("SVD", "RSVD", "LV"):
         _assert_isometry(factors[-1], list(range(1, order - n_rows + 1)))
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_decomp_reconstructs_at_any_row_positions(row_case, mode):
+    """The factors of a generic tensor contract back to it wherever its rows sit
+    in the coupling tree.
+
+    The cases are those of `row_layouts`, in both direction patterns.
+    """
+    group_name, flip, order, rows = row_case
+    T = swept_tensor(group_name, order, flip, seed=23)
+    _assert_reconstructs(T, _decomp(T, list(rows) if len(rows) > 1 else rows[0], mode))
 
 
 @pytest.mark.parametrize("group_name", GROUPS)
