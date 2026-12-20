@@ -39,6 +39,19 @@ operands:
 random_tensor:
     A single random tensor of a given order.
 
+Axis positions
+--------------
+contraction_layouts, trace_layouts, row_layouts, axis_layouts:
+    Axes of a contraction, a trace or a decomposition, either a selection that
+    covers every role the positions play in the coupling tree or all of them.
+paired_subscripts, traced_subscripts:
+    Subscripts that place shared or repeated letters at given axes.
+swept_tensor:
+    A random generic tensor of a given order for a position sweep.
+parametrize_positions:
+    The `pytest_generate_tests` hook of the position sweeps, for every generic
+    group and both direction patterns.
+
 References and helpers
 ----------------------
 blockwise_einsum:
@@ -58,9 +71,12 @@ inverse:
 
 from __future__ import annotations
 
+import functools
+import itertools
 import string
-from typing import TYPE_CHECKING, Dict, List, Optional, Sequence, Tuple, Union
+from typing import TYPE_CHECKING, Callable, Dict, Iterable, List, Optional, Sequence, Tuple, Union
 
+import pytest
 import torch
 import yuzuha
 
@@ -153,18 +169,33 @@ _WIDE_PALETTES: Dict[str, Tuple[tuple, tuple]] = {
     "Z2xSU2": (tuple((p, s) for p in (0, 1) for s in range(6)), (1,) * 12),
 }
 
+# Palettes of the generic groups with sectors of dimension one and few spins per
+# index, for sweeps over axis positions whose cost lies in the recoupling.
+_SMALL_SU2 = [(1, 2), (0, 1), (1, 2), (0, 1, 2), (1, 2), (0, 1)]
+_SMALL_PALETTES: Dict[str, List[Tuple[tuple, tuple]]] = {
+    "SU2": [(spins, (1,) * len(spins)) for spins in _SMALL_SU2],
+    "U1xSU2": [(grid, (1,) * len(grid)) for grid in (
+        tuple((x, s) for x in small for s in spins)
+        for small, spins in zip(_SMALL_U1, _SMALL_SU2))],
+    "Z2xSU2": [(grid, (1,) * len(grid)) for grid in (
+        tuple((x, s) for x in small for s in spins)
+        for small, spins in zip(_SMALL_Z2, _SMALL_SU2))],
+}
+
 
 def make_group(group_name: str):
     """Return a fresh instance of the group named `group_name`."""
     return _FACTORIES[group_name]()
 
 
-def _make_index(group_name: str, letter: str, direction: Direction, wide: bool) -> Index:
+def _make_index(group_name: str, letter: str, direction: Direction, wide: bool,
+                small: bool) -> Index:
     """Index of the palette entry of `letter`."""
     if wide:
         charges, dims = _WIDE_PALETTES[group_name]
     else:
-        charges, dims = _PALETTES[group_name][string.ascii_lowercase.index(letter) % 6]
+        palette = _SMALL_PALETTES[group_name] if small else _PALETTES[group_name]
+        charges, dims = palette[string.ascii_lowercase.index(letter) % 6]
     sectors = tuple(Sector(q, d) for q, d in zip(charges, dims))
     return Index(direction, make_group(group_name), sectors=sectors)
 
@@ -186,6 +217,7 @@ def operands(
     dtype: torch.dtype = torch.float64,
     wide: Union[bool, str] = False,
     components: Optional[Tuple[int, int]] = (1, 4),
+    small: bool = False,
 ) -> List[Tensor]:
     """Random tensors laid out by comma-separated einsum subscripts.
 
@@ -209,6 +241,9 @@ def operands(
         Range of components per block of a generic tensor, as accepted by
         `populate_random_weights`, or `None` to keep the single component that
         `Tensor.random` draws.
+    small:
+        Draw the indices of a generic group from palettes of dimension-one
+        sectors with few spins each, for tensors of high order.
 
     Returns
     -------
@@ -226,7 +261,7 @@ def operands(
                 parity = string.ascii_lowercase.index(letter) % 2
                 direction = Direction.OUT if parity == 0 else Direction.IN
                 is_wide = wide is True or (isinstance(wide, str) and letter in wide)
-                created[letter] = _make_index(group_name, letter, direction, is_wide)
+                created[letter] = _make_index(group_name, letter, direction, is_wide, small)
                 indices.append(created[letter])
         T = Tensor.random(indices, seed=seed + i, dtype=dtype, itags=list(letters))
         if T.intw is not None and components is not None:
@@ -247,6 +282,223 @@ def random_tensor(
     directions, as laid out by `operands`."""
     return operands(group_name, string.ascii_lowercase[:order], seed, dtype,
                     components=components)[0]
+
+
+def _position_class(position: int, order: int) -> str:
+    """Role of an edge in the coupling tree of `order` edges.
+
+    The first two edges couple first, the middle edges join one at a time, and
+    the terminal edge carries the total spin.
+    """
+    if position == order - 1:
+        return "terminal"
+    if position < 2:
+        return ("first", "second")[position]
+    return "middle"
+
+
+def _matching(positions: Sequence[int]) -> str:
+    """Whether `positions` keep their order, reverse it, or cross otherwise."""
+    pairs = list(itertools.pairwise(positions))
+    if all(p < q for p, q in pairs):
+        return "kept"
+    if all(p > q for p, q in pairs):
+        return "reversed"
+    return "crossed"
+
+
+def _cover(candidates: Iterable[tuple], features: Callable[..., set], exhaustive: bool
+           ) -> List[tuple]:
+    """Every candidate when `exhaustive`, else a greedy selection in which every
+    feature of a candidate appears at least once."""
+    if exhaustive:
+        return list(candidates)
+    pool = [(c, features(*c)) for c in candidates]
+    covered: set = set()
+    picked = []
+    while pool:
+        best, new = max(pool, key=lambda item: len(item[1] - covered))
+        if not new - covered:
+            break
+        covered |= new
+        picked.append(best)
+    return picked
+
+
+def _contraction_features(order_a: int, order_b: int, axes_a: tuple, axes_b: tuple) -> set:
+    """The orders and number of pairs, the matching, the classes of each
+    contracted pair, and those of each two consecutive pairs."""
+    k = len(axes_a)
+    pairs = list(zip(axes_a, axes_b))
+    found = {("shape", order_a, order_b, k), ("matching", k, _matching(axes_b))}
+    for i, j in pairs:
+        found.add(("pair", k, _position_class(i, order_a), _position_class(j, order_b)))
+    for (i1, j1), (i2, j2) in itertools.pairwise(pairs):
+        found.add(("neighbors", _position_class(i1, order_a), _position_class(i2, order_a),
+                   _position_class(j1, order_b), _position_class(j2, order_b), j1 < j2))
+    return found
+
+
+@functools.cache
+def contraction_layouts(max_order: int, max_result: int, exhaustive: bool = False
+                        ) -> List[Tuple[int, int, Tuple[int, ...], Tuple[int, ...]]]:
+    """Contractions `(order_a, order_b, axes_a, axes_b)` between operands of
+    orders 2 to `max_order` whose result has 0 or 2 to `max_result` indices.
+
+    Representative layouts are chosen so that every pair of operand orders and
+    number of contracted pairs occurs, and so does every combination of the
+    classes of a contracted pair, of two consecutive pairs, and of the matching
+    keeping, reversing or crossing the order of the axes. Exhaustive layouts are
+    every choice and matching of the contracted axes.
+    """
+    candidates = (
+        (order_a, order_b, axes_a, axes_b)
+        for order_a in range(2, max_order + 1)
+        for order_b in range(2, max_order + 1)
+        for k in range(min(order_a, order_b) + 1)
+        if order_a + order_b - 2 * k in range(2, max_result + 1) or order_a + order_b == 2 * k
+        for axes_a in itertools.combinations(range(order_a), k)
+        for axes_b in itertools.permutations(range(order_b), k)
+    )
+    return _cover(candidates, _contraction_features, exhaustive)
+
+
+@functools.cache
+def trace_layouts(max_order: int, exhaustive: bool = False) -> List[Tuple[int, Tuple[int, int]]]:
+    """Traces `(order, pair)` of tensors of orders 2 to `max_order` that leave 0
+    or at least 2 indices, covering every order and every combination of the
+    classes, the adjacency and the order of the two axes, or exhaustive."""
+    candidates = ((order, pair) for order in range(2, max_order + 1) if order != 3
+                  for pair in itertools.permutations(range(order), 2))
+    return _cover(
+        candidates,
+        lambda order, pair: {
+            ("shape", order),
+            ("pair", _position_class(pair[0], order), _position_class(pair[1], order),
+             abs(pair[0] - pair[1]) == 1, pair[0] < pair[1]),
+        },
+        exhaustive,
+    )
+
+
+@functools.cache
+def row_layouts(max_order: int, exhaustive: bool = False) -> List[Tuple[int, Tuple[int, ...]]]:
+    """Rows `(order, rows)` of a decomposition of tensors of orders 2 to
+    `max_order`, covering every order and number of rows and every combination
+    of the classes of two consecutive rows and their adjacency, or exhaustive."""
+    candidates = ((order, rows) for order in range(2, max_order + 1) for k in range(1, order)
+                  for rows in itertools.combinations(range(order), k))
+
+    def features(order, rows):
+        found = {("shape", order, len(rows))}
+        found |= {("row", _position_class(r, order)) for r in rows}
+        found |= {("neighbors", _position_class(r, order), _position_class(s, order), s == r + 1)
+                  for r, s in itertools.pairwise(rows)}
+        return found
+
+    return _cover(candidates, features, exhaustive)
+
+
+def axis_layouts(max_order: int, exhaustive: bool = False) -> List[Tuple[int, int]]:
+    """Single axes `(order, axis)` of tensors of orders 2 to `max_order`, one of
+    each class per order, or all of them."""
+    layouts = []
+    for order in range(2, max_order + 1):
+        classes = set()
+        for axis in range(order):
+            position = _position_class(axis, order)
+            if exhaustive or position not in classes:
+                classes.add(position)
+                layouts.append((order, axis))
+    return layouts
+
+
+# Highest operand order of the position sweeps, by group, and the most indices
+# a swept contraction may leave. Product groups multiply the sectors of every
+# index, so they stop earlier than pure SU(2).
+_SWEEP_ORDERS = {"SU2": 6, "U1xSU2": 4, "Z2xSU2": 4}
+_SWEEP_RESULT = 6
+
+
+def _join(axes: Sequence[int]) -> str:
+    """Axes written for a test id."""
+    return ".".join(map(str, axes)) or "none"
+
+
+def parametrize_positions(metafunc: pytest.Metafunc) -> None:
+    """Parametrize the position sweeps of a test module, as its
+    `pytest_generate_tests` hook.
+
+    A test that takes `contraction_case`, `trace_case`, `row_case` or
+    `axis_case` receives `(group_name, flip, order..., axes...)` for every
+    generic group, with representative axes unless `--exhaustive` is given.
+    """
+    exhaustive = metafunc.config.getoption("exhaustive")
+    for name in ("contraction_case", "trace_case", "row_case", "axis_case"):
+        if name not in metafunc.fixturenames:
+            continue
+        cases = []
+        for group_name, top in _SWEEP_ORDERS.items():
+            if name == "contraction_case":
+                layouts = [
+                    ((order_a, order_b, axes_a, axes_b),
+                     f"{order_a}x{order_b}-{_join(axes_a)}-{_join(axes_b)}")
+                    for order_a, order_b, axes_a, axes_b
+                    in contraction_layouts(top, _SWEEP_RESULT, exhaustive)]
+            elif name == "trace_case":
+                layouts = [((order, pair), f"{order}-{_join(pair)}")
+                           for order, pair in trace_layouts(top + 1, exhaustive)]
+            elif name == "row_case":
+                layouts = [((order, rows), f"{order}-{_join(rows)}")
+                           for order, rows in row_layouts(top, exhaustive)]
+            else:
+                layouts = [((order, axis), f"{order}-{axis}")
+                           for order, axis in axis_layouts(top, exhaustive)]
+            cases += [
+                pytest.param((group_name, flip, *layout),
+                             id=f"{group_name}-{stem}{'-flip' if flip else ''}")
+                for layout, stem in layouts for flip in (False, True)
+            ]
+        metafunc.parametrize(name, cases)
+
+
+def swept_tensor(group_name: str, order: int, flip: bool, seed: int) -> Tensor:
+    """Random generic tensor of `order` for a position sweep, from the small
+    palettes, with `flip` as in `paired_subscripts`."""
+    letters = string.ascii_lowercase[int(flip):int(flip) + order]
+    return operands(group_name, letters, seed, components=(1, 2), small=True)[0]
+
+
+def paired_subscripts(order_a: int, order_b: int, axes: Tuple[Sequence[int], Sequence[int]],
+                      flip: bool = False) -> Tuple[str, str]:
+    """Subscripts of two operands whose shared letters sit at `axes`, and the
+    letters of their contraction.
+
+    With `flip`, the letters start one place later in the alphabet, which
+    reverses the direction of every index and moves it to the next palette
+    entry.
+    """
+    pool = iter(string.ascii_lowercase[int(flip):])
+    first = [next(pool) for _ in range(order_a)]
+    second: List[Optional[str]] = [None] * order_b
+    for i, j in zip(*axes):
+        second[j] = first[i]
+    second = [letter or next(pool) for letter in second]
+    letters = first + second
+    out = "".join(x for x in letters if letters.count(x) == 1)
+    return f"{''.join(first)},{''.join(second)}", out
+
+
+def traced_subscripts(order: int, pair: Tuple[int, int], flip: bool = False
+                      ) -> Tuple[str, str]:
+    """Subscript of a tensor of `order` that repeats a letter at `pair`, and
+    the letters left by tracing it, with `flip` as in `paired_subscripts`."""
+    pool = iter(string.ascii_lowercase[int(flip):])
+    letters: List[Optional[str]] = [None] * order
+    letters[pair[0]] = letters[pair[1]] = next(pool)
+    letters = [letter or next(pool) for letter in letters]
+    out = "".join(x for x in letters if letters.count(x) == 1)
+    return "".join(letters), out
 
 
 def blockwise_einsum(equation: str, *tensors: Tensor) -> Dict[tuple, torch.Tensor]:
