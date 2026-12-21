@@ -88,8 +88,9 @@ def seeded(seed: int, *shape: int, dtype: torch.dtype = torch.float64) -> torch.
     return torch.randn(*shape, generator=generator, dtype=torch.float64).to(dtype)
 
 
-# Keys
-
+# =======================================================
+#                           keys
+# =======================================================
 
 @given(index_families(min_size=0))
 def test_iter_admissible_keys(family):
@@ -145,8 +146,9 @@ def test_validate_blocks(family, seed):
     assert_same_outcome(recipe)
 
 
-# Bridges
-
+# =======================================================
+#                         bridges
+# =======================================================
 
 @few
 @given(bridge_specs(), seeds, num_components, num_components)
