@@ -75,8 +75,9 @@ PROMOTED = (
 )
 
 
-# Tensors
-
+# =======================================================
+#                         tensors
+# =======================================================
 
 def small_charges(spec: Spec) -> st.SearchStrategy:
     """Valid charges of a spec, few enough that random indices share many."""
@@ -198,8 +199,9 @@ def assert_same(recipe: Callable[[ModuleType], Any], ordered: bool = True) -> No
     assert_same_tensor(prototype, engine, ordered)
 
 
-# Construction
-
+# =======================================================
+#                       construction
+# =======================================================
 
 @few
 @given(families(min_size=0), seeds, st.sampled_from(DTYPES))
@@ -313,8 +315,9 @@ def test_sum_promotes_as_torch(left):
         assert_same_outcome(recipe)
 
 
-# Norm and display
-
+# =======================================================
+#                     norm and display
+# =======================================================
 
 @few
 @given(families(), seeds, st.sampled_from(DTYPES))
@@ -388,8 +391,9 @@ def test_show(family, seed):
     assert_same_outcome(recipe)
 
 
-# Arithmetic
-
+# =======================================================
+#                        arithmetic
+# =======================================================
 
 @few
 @given(families(), seeds, seeds, st.sampled_from(DTYPES), st.sampled_from(DTYPES))
@@ -450,8 +454,9 @@ def test_equality(family, seed_a, seed_b):
     assert_same_outcome(recipe)
 
 
-# Structure
-
+# =======================================================
+#                        structure
+# =======================================================
 
 @few
 @given(families(), seeds, st.sampled_from(DTYPES))
