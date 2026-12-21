@@ -115,7 +115,11 @@ def _assert_generic_layout(T):
         assert block.shape[-1] == T.intw[key].num_components
 
 
-# contract: arguments and errors
+# =======================================================
+#                   contract: arguments
+# =======================================================
+
+# forms of axes, excl and perm
 
 @pytest.mark.parametrize("group_name", GROUPS)
 @pytest.mark.parametrize("dtype", [torch.float64, torch.complex128])
@@ -207,6 +211,8 @@ def test_contract_explicit_axes_resolve_ambiguity(group_name):
     assert allclose(contracted, contract(A, B_retagged), **tolerance(A.dtype))
 
 
+# refusals
+
 def _error_operands(case, group_name):
     """Operands and keyword arguments of one refused contraction."""
     T = random_tensor(group_name, 2, seed=11)
@@ -279,37 +285,11 @@ def test_contract_rejects_mismatched_groups():
         contract(A, B, axes=(0, 0))
 
 
-def _sectors(charges, dims):
-    """Sectors of parallel charges and dims."""
-    return tuple(Sector(q, d) for q, d in zip(charges, dims))
+# =======================================================
+#                  contract: correctness
+# =======================================================
 
-
-@pytest.mark.parametrize("group_name", ["U1", "SU2"])
-@pytest.mark.parametrize("mismatch", ["dimension", "charge", "many-disjoint-charges"])
-def test_contract_without_compatible_blocks_is_empty(group_name, mismatch):
-    """Paired sectors that differ in dimension or charge contribute nothing, so
-    contracting operands that both hold blocks gives no block at all."""
-    group = make_group(group_name)
-    q0, q1 = _CHARGES[group_name]
-    if mismatch == "dimension":
-        mid_a, mid_b = _sectors([q0], [3]), _sectors([q0], [4])
-    elif mismatch == "charge":
-        mid_a, mid_b = _sectors([q1], [2]), _sectors([q0], [2])
-    else:
-        mid_a = _sectors([q * q1 for q in range(0, 20, 2)], [1] * 10)
-        mid_b = _sectors([q * q1 for q in range(1, 21, 2)], [1] * 10)
-    A = Tensor.random([Index(Direction.OUT, group, sectors=mid_a),
-                       Index(Direction.IN, group, sectors=mid_a)], itags=["L", "M"], seed=1)
-    B = Tensor.random([Index(Direction.OUT, group, sectors=mid_b),
-                       Index(Direction.IN, group, sectors=mid_b)], itags=["M", "R"], seed=2)
-    assert A.data and B.data
-
-    contracted = contract(A, B)
-    assert contracted.itags == ("L", "R")
-    assert contracted.data == {}
-
-
-# contract: correctness
+# references
 
 @pytest.mark.parametrize("group_name", ABELIAN_GROUPS)
 @pytest.mark.parametrize("subscripts", LAYOUTS)
@@ -344,6 +324,53 @@ def test_contract_generic_matches_dense_reference(group_name, subscripts, dtype)
     assert torch.allclose(computed, reference, **tolerance(dtype))
 
 
+@pytest.mark.parametrize("group_name", ["U1", "U1xZ2"])
+@pytest.mark.parametrize(
+    "subscripts, wide",
+    [("ab,bc", True), ("abcd,debf", "bd"), ("abcde,efcbg", "b")],
+    ids=["matrix", "two-crossed-pairs", "three-pairs"],
+)
+def test_contract_many_sectors_matches_blockwise_reference(group_name, subscripts, wide):
+    """With many sectors on the contracted indices, only a few block pairs are
+    compatible, and the charge-indexed pairing finds exactly those."""
+    A, B = operands(group_name, subscripts, seed=17, wide=wide)
+    axes, out = _explicit_axes(subscripts)
+    reference = blockwise_einsum(f"{subscripts}->{out}", A, B)
+    assert_matches_reference(contract(A, B, axes=axes), reference, **tolerance(A.dtype))
+
+
+def _sectors(charges, dims):
+    """Sectors of parallel charges and dims."""
+    return tuple(Sector(q, d) for q, d in zip(charges, dims))
+
+
+@pytest.mark.parametrize("group_name", ["U1", "SU2"])
+@pytest.mark.parametrize("mismatch", ["dimension", "charge", "many-disjoint-charges"])
+def test_contract_without_compatible_blocks_is_empty(group_name, mismatch):
+    """Paired sectors that differ in dimension or charge contribute nothing, so
+    contracting operands that both hold blocks gives no block at all."""
+    group = make_group(group_name)
+    q0, q1 = _CHARGES[group_name]
+    if mismatch == "dimension":
+        mid_a, mid_b = _sectors([q0], [3]), _sectors([q0], [4])
+    elif mismatch == "charge":
+        mid_a, mid_b = _sectors([q1], [2]), _sectors([q0], [2])
+    else:
+        mid_a = _sectors([q * q1 for q in range(0, 20, 2)], [1] * 10)
+        mid_b = _sectors([q * q1 for q in range(1, 21, 2)], [1] * 10)
+    A = Tensor.random([Index(Direction.OUT, group, sectors=mid_a),
+                       Index(Direction.IN, group, sectors=mid_a)], itags=["L", "M"], seed=1)
+    B = Tensor.random([Index(Direction.OUT, group, sectors=mid_b),
+                       Index(Direction.IN, group, sectors=mid_b)], itags=["M", "R"], seed=2)
+    assert A.data and B.data
+
+    contracted = contract(A, B)
+    assert contracted.itags == ("L", "R")
+    assert contracted.data == {}
+
+
+# position sweeps
+
 def test_contract_matches_dense_reference_at_any_axis_positions(contraction_case):
     """A generic contraction matches the dense reference wherever its axes sit in
     the coupling trees of the operands, and in whatever order they are matched.
@@ -360,20 +387,7 @@ def test_contract_matches_dense_reference_at_any_axis_positions(contraction_case
     assert torch.allclose(computed, reference, **tolerance(torch.float64))
 
 
-@pytest.mark.parametrize("group_name", ["U1", "U1xZ2"])
-@pytest.mark.parametrize(
-    "subscripts, wide",
-    [("ab,bc", True), ("abcd,debf", "bd"), ("abcde,efcbg", "b")],
-    ids=["matrix", "two-crossed-pairs", "three-pairs"],
-)
-def test_contract_many_sectors_matches_blockwise_reference(group_name, subscripts, wide):
-    """With many sectors on the contracted indices, only a few block pairs are
-    compatible, and the charge-indexed pairing finds exactly those."""
-    A, B = operands(group_name, subscripts, seed=17, wide=wide)
-    axes, out = _explicit_axes(subscripts)
-    reference = blockwise_einsum(f"{subscripts}->{out}", A, B)
-    assert_matches_reference(contract(A, B, axes=axes), reference, **tolerance(A.dtype))
-
+# laws
 
 @pytest.mark.parametrize("group_name", GROUPS)
 @pytest.mark.parametrize("subscripts", CHAINS)
@@ -471,6 +485,8 @@ def test_contract_with_conjugate_gives_squared_norm(group_name, perm, dtype):
         assert abs(value.imag) < 1e-10 * squared_norm
 
 
+# dtypes
+
 @pytest.mark.parametrize("group_name", GROUPS)
 @pytest.mark.parametrize("dtype", [torch.float32, torch.float64, torch.complex64,
                                    torch.complex128])
@@ -506,7 +522,11 @@ def test_contract_promotes_dtype(group_name, dtype_a, dtype_b):
         assert_dtype_coherent(contracted)
 
 
-# trace: arguments and errors
+# =======================================================
+#                     trace: arguments
+# =======================================================
+
+# forms of axes and excl
 
 # A 6th-order tensor whose itags pair `a` at axes 0 and 4, and `b` at 1 and 5.
 _TRACE_SUBSCRIPTS = "abcdab"
@@ -577,6 +597,8 @@ def test_detect_trace_pairs_defaults_to_no_exclusions():
     assert _detect_trace_pairs(T) == [(0, 1)]
 
 
+# refusals
+
 def _trace_error_tensor(case, group_name):
     """Tensor and keyword arguments of one refused trace."""
     if case == "ambiguous":
@@ -618,23 +640,11 @@ def test_trace_rejects(group_name, case, error, match):
         trace(T, **kwargs)
 
 
-@pytest.mark.parametrize("group_name", ["U1", "SU2"])
-def test_trace_skips_blocks_whose_paired_axes_have_unequal_dims(group_name):
-    """A block whose paired axes share a charge but not a dimension contributes
-    nothing to the trace."""
-    group = make_group(group_name)
-    q0, _ = _CHARGES[group_name]
-    left = Index(Direction.IN, group, sectors=(Sector(q0, 2),))
-    right = Index(Direction.OUT, group, sectors=(Sector(q0, 3),))
-    T = Tensor.random([left, right], itags=["a", "a"], seed=3)
-    assert T.data
+# =======================================================
+#                    trace: correctness
+# =======================================================
 
-    traced = trace(T, axes=(0, 1))
-    assert traced.is_scalar()
-    assert traced.data == {}
-
-
-# trace: correctness
+# references
 
 # Traced tensors, as subscripts whose repeated letters pair up, and the letters
 # left over.
@@ -679,6 +689,24 @@ def test_trace_generic_matches_dense_reference(group_name, subscripts, out, dtyp
     assert torch.allclose(computed, reference, **tolerance(dtype))
 
 
+@pytest.mark.parametrize("group_name", ["U1", "SU2"])
+def test_trace_skips_blocks_whose_paired_axes_have_unequal_dims(group_name):
+    """A block whose paired axes share a charge but not a dimension contributes
+    nothing to the trace."""
+    group = make_group(group_name)
+    q0, _ = _CHARGES[group_name]
+    left = Index(Direction.IN, group, sectors=(Sector(q0, 2),))
+    right = Index(Direction.OUT, group, sectors=(Sector(q0, 3),))
+    T = Tensor.random([left, right], itags=["a", "a"], seed=3)
+    assert T.data
+
+    traced = trace(T, axes=(0, 1))
+    assert traced.is_scalar()
+    assert traced.data == {}
+
+
+# position sweeps
+
 def test_trace_matches_dense_reference_at_any_axis_positions(trace_case):
     """A generic trace matches the dense reference wherever its two axes sit in
     the coupling tree, and in either order.
@@ -694,6 +722,8 @@ def test_trace_matches_dense_reference_at_any_axis_positions(trace_case):
     assert reference.abs().max() > 0
     assert torch.allclose(computed, reference, **tolerance(torch.float64))
 
+
+# order of the pairs
 
 @pytest.mark.parametrize("group_name", GENERIC_GROUPS)
 @pytest.mark.parametrize("subscripts", ["abab", "abba", "abcdab", "cabdba", "acbdab"])
