@@ -119,6 +119,7 @@ def _su2_out_index() -> Index:
 
 
 def _su2_bond_index() -> Index:
+    """The incoming counterpart of `_su2_out_index`."""
     group = SU2Group()
     return Index(Direction.IN, group, sectors=(Sector(0, 1), Sector(2, 2)))
 
