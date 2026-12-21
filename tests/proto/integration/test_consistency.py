@@ -160,8 +160,8 @@ def test_trace_equals_contracting_with_identities(group_name, subscripts):
     for letter in sorted({x for x in subscripts if subscripts.count(x) == 2}):
         first = stepwise.itags.index(letter)
         second = stepwise.itags.index(letter, first + 1)
-        I = identity(stepwise.indices[first].flip(), itags=(letter, letter))
-        stepwise = contract(stepwise, I, axes=([first, second], [0, 1]))
+        ident = identity(stepwise.indices[first].flip(), itags=(letter, letter))
+        stepwise = contract(stepwise, ident, axes=([first, second], [0, 1]))
 
     assert stepwise.itags == traced.itags
     assert allclose(stepwise, traced, **tolerance(T.dtype))
