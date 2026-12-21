@@ -1014,12 +1014,13 @@ impl Tensor {
     /// Canonicalize the intertwiners of a generic tensor, absorbing the
     /// difference into the blocks, then drop linearly dependent components.
     ///
-    /// A tensor of two indices rescales each component so that its weight
-    /// becomes `sqrt(irrep_dim(q))` for the charge `q` of its first index,
-    /// sharing one bridge of those weights per key by [`canonical_bridge`].
-    /// A tensor of more indices normalizes each row of the weights to unit
-    /// norm. Each block is then compressed by [`block_compress`] with
-    /// `cutoff`. A tensor without intertwiners is left alone.
+    /// A tensor of two indices folds the components of each block into one
+    /// whose weight is `sqrt(irrep_dim(q))` for the charge `q` of its first
+    /// index, sharing one bridge of that weight per key by
+    /// [`canonical_bridge`]. A tensor of more indices normalizes each row of
+    /// the weights to unit norm, and each block is then compressed by
+    /// [`block_compress`] with `cutoff`. Either way a second call changes
+    /// nothing up to rounding. A tensor without intertwiners is left alone.
     ///
     /// # Errors
     ///
@@ -1037,6 +1038,11 @@ impl Tensor {
         let kind = self.kind;
         let mut data = shallow(&self.data);
         let mut intw = intw.clone();
+        // An intertwiner without its block marks a malformed tensor; reject it
+        // before any block is rescaled.
+        if let Some(key) = intw.keys().find(|key| !data.contains_key(*key)) {
+            return Err(Error::Key(tuple_repr(key)));
+        }
 
         for (key, block) in &mut data {
             let Some(bridge) = intw.get_mut(key) else {
@@ -1053,11 +1059,12 @@ impl Tensor {
                 )]
                 let target = (group.irrep_dim(charge)? as f64).sqrt();
                 let factors = weights.f_select(1, 0)?.f_div_scalar(target)?;
-                let num_components = sizes(&[bridge.num_components()])?[0];
                 // A shared canonical bridge, never written to, in place of
                 // writing into this one.
-                *bridge = canonical_bridge(bridge.cgspec(), target, num_components, kind, device)?;
-                *block = block.f_mul(&factors)?;
+                *bridge = canonical_bridge(bridge.cgspec(), target, 1, kind, device)?;
+                *block = block
+                    .f_mul(&factors)?
+                    .f_sum_dim_intlist(-1_i64, true, None::<Kind>)?;
             } else {
                 // The moduli leave the norms unchanged, and MPS has no
                 // complex kernel for the norm.
@@ -1071,16 +1078,10 @@ impl Tensor {
                 let normalized = weights.f_div(&safe_norms.f_unsqueeze(1)?)?;
                 *bridge = Bridge::new(bridge.cgspec().clone(), normalized)?;
                 *block = block.f_mul(&norms)?;
-            }
-        }
-
-        for (key, bridge) in &mut intw {
-            let block = data
-                .get_mut(key)
-                .ok_or_else(|| Error::Key(tuple_repr(key)))?;
-            if let Some((compressed, reduced)) = block_compress(block, bridge, cutoff)? {
-                *block = compressed;
-                *bridge = reduced;
+                if let Some((compressed, reduced)) = block_compress(block, bridge, cutoff)? {
+                    *block = compressed;
+                    *bridge = reduced;
+                }
             }
         }
         self.data = data;
