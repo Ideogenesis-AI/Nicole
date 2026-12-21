@@ -50,8 +50,9 @@ def doublet_pair():
     return Bridge.from_block(engine.SU2Group(), (1, 1), [Direction.IN, Direction.OUT])
 
 
-# Module
-
+# =======================================================
+#                          module
+# =======================================================
 
 def test_module_is_importable_by_its_path():
     """The submodule is registered in `sys.modules` under its full name."""
@@ -78,8 +79,9 @@ def test_block_key_is_a_tuple_of_charges():
     assert blocks.BlockKey == typing.Tuple[engine.Charge, ...]
 
 
-# Keys
-
+# =======================================================
+#                           keys
+# =======================================================
 
 def test_iter_admissible_keys_is_a_lazy_iterator():
     """The keys come one at a time, as tuples, the last index varying fastest."""
@@ -147,8 +149,9 @@ def test_validate_blocks_accepts_bridges_of_the_engine():
         BlockSchema.validate_blocks([u1_index()], {(0,): torch.ones(2, 1)}, {(0,): 1})
 
 
-# Bridges
-
+# =======================================================
+#                         bridges
+# =======================================================
 
 def test_bridge_collinear_gives_a_float_or_a_complex():
     """The factor is a `float` for real weights and a `complex` for complex ones."""
