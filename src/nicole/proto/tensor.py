@@ -1334,16 +1334,16 @@ class Tensor:
 
             physical block  =  R_new  ×  sqrt(irrep_dim(q))
 
-        Both branches use a row-normalization strategy, differing only in target:
+        The two branches differ in how they treat the components:
 
         - **2nd-order**: By Schur's lemma `om = 1`, so each weight row is a
-          single scalar `W[i, 0]`. The factor is absorbed into the
-          corresponding data component so that the canonical positive value
-          `sqrt(irrep_dim(q))` is enforced:
+          single scalar `W[i, 0]`, and all components share one CG tensor.
+          They are folded into a single component carrying the canonical
+          positive weight `sqrt(irrep_dim(q))`:
 
                 factor[i] = W[i, 0] / sqrt(irrep_dim(q))
-                W_new[i, 0] = sqrt(irrep_dim(q))
-                R_new[..., i] = R[..., i] * factor[i]
+                W_new[0, 0] = sqrt(irrep_dim(q))
+                R_new[..., 0] = sum_i R[..., i] * factor[i]
 
         - **Higher-order**: each row is normalized to unit norm, with the
           norm absorbed into the data:
@@ -1352,20 +1352,20 @@ class Tensor:
                 W_new[i, :] = W[i, :] / norms[i]
                 R_new[..., i] = R[..., i] * norms[i]
 
-        After normalization, linearly dependent components are removed via
-        `BlockSchema.block_compress`: an SVD is applied to the (now well-scaled)
-        weight matrix and rows whose singular values fall below `cutoff` are
-        discarded. For 2nd-order tensors this step is always a no-op because
-        Schur's lemma forces `om = 1` and therefore `num_components == 1`
-        should always hold per block.
+          Linearly dependent components are then removed via
+          `BlockSchema.block_compress`: an SVD is applied to the (now
+          well-scaled) weight matrix and rows whose singular values fall
+          below `cutoff` are discarded.
 
-        Has no effect on Abelian tensors or tensors without an intertwiner.
+        Either branch reaches its canonical form in one call, so a second call
+        changes nothing up to rounding. Has no effect on Abelian tensors or
+        tensors without an intertwiner.
 
         Parameters
         ----------
         cutoff : float, optional
-            Singular value threshold forwarded to `BlockSchema.block_compress`.
-            Default: 1e-14.
+            Singular value threshold forwarded to `BlockSchema.block_compress`
+            for higher-order tensors. Default: 1e-14.
         """
         if self.intw is None:
             return
@@ -1373,25 +1373,26 @@ class Tensor:
         group = self.indices[0].group
         dtype, device = self.dtype, self.device
         _sp_eps = torch.finfo(torch.float32).eps
+        # An intertwiner without its block marks a malformed tensor; reject it
+        # before any block is rescaled.
+        missing = next((key for key in self.intw if key not in self.data), None)
+        if missing is not None:
+            raise KeyError(missing)
 
         if len(self.indices) == 2:
-            # 2nd order (matrix): normalize each weight to sqrt(irrep_dim(q))
+            # 2nd order (matrix): fold the components into one of weight sqrt(irrep_dim(q))
             for key, arr in self.data.items():
                 bridge = self.intw.get(key)
                 if bridge is None:
                     continue
 
-                # Use sqrt(irrep_dim(q)) as the target weight.
                 target = sqrt(group.irrep_dim(key[0]))
-                # Compute the factor to normalize the weight to the target.
                 factors = bridge.weights[:, 0] / target         # (k,) signed ratio
                 # Take a shared canonical Bridge instead of writing into this
                 # one: the weight storage can be shared with another tensor, and
                 # an in-place write would also reject a dtype change.
-                self.intw[key] = dg.canonical_bridge(
-                    bridge.cgspec, target, bridge.num_components, dtype, device
-                )
-                self.data[key] = arr * factors                  # (..., k) * (k,)
+                self.intw[key] = dg.canonical_bridge(bridge.cgspec, target, 1, dtype, device)
+                self.data[key] = (arr * factors).sum(dim=-1, keepdim=True)
         else:
             # Higher-order: row-normalize Bridge weight matrix.
             # norms[i] = ‖W[i,:]‖; absorbed into the trailing component axis of R.
@@ -1412,12 +1413,12 @@ class Tensor:
                 )
                 self.data[key] = arr * norms                # (..., k) * (k,)
 
-        # Remove linearly dependent components after normalization so the SVD
-        # cutoff operates on well-scaled rows.
-        for key in list(self.intw.keys()):
-            self.data[key], self.intw[key] = BlockSchema.block_compress(
-                self.data[key], self.intw[key], cutoff=cutoff
-            )
+            # Remove linearly dependent components after normalization so the
+            # SVD cutoff operates on well-scaled rows.
+            for key in list(self.intw.keys()):
+                self.data[key], self.intw[key] = BlockSchema.block_compress(
+                    self.data[key], self.intw[key], cutoff=cutoff
+                )
 
     # ------------------------------------------------------------
     #   Tensor operations: conj, permute, transpose
