@@ -16,1104 +16,343 @@
 # along with Nicole. If not, see <https://www.gnu.org/licenses/>.
 
 
-"""Tests for identity and isometry tensor construction."""
+"""Tests for `identity`, `isometry` and `isometry_n`.
+
+Each function has an arguments section, with its itags, dtype, directions and
+refusals, and a correctness section built on dense references over every group
+of `builders`. In the dense form, `identity` is the identity matrix on the
+states of its index, and `isometry` and `isometry_n` are square unitary matrices
+from the product of their unfused indices to the fused one. Generic blocks carry
+one component whose weight is the square root of the irrep dimension of the
+fused charge, which makes those dense forms orthonormal.
+"""
 
 import math
-import torch
+
 import pytest
+import torch
 
-from nicole import Direction, Tensor, Index, Sector
-from nicole import identity, isometry, isometry_n, contract, merge_axes, allclose
-from nicole import U1Group, Z2Group, SU2Group, ProductGroup
-from ..utils import assert_charge_neutral
+from nicole import Direction, Index, Sector, SU2Group, Tensor, U1Group, Z2Group
+from nicole import contract, identity, isometry, isometry_n
 
+from ..builders import ABELIAN_GROUPS, GENERIC_GROUPS, GROUPS, dense, make_index, tolerance
 
-# Identity tensor tests
+OUT, IN = Direction.OUT, Direction.IN
 
-def test_identity_basic():
-    """Test basic identity tensor construction."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 3), Sector(1, 2)))
-    ident = identity(idx, itags=("p", "p_dual"))
-
-    # Identity should have matching charges on both indices
-    for (q_left, q_right), block in ident.data.items():
-        assert q_left == q_right
-        assert torch.allclose(block, torch.eye(block.shape[0], dtype=block.dtype))
+DTYPES = [torch.float32, torch.float64, torch.complex64, torch.complex128]
 
 
-def test_identity_default_itags():
-    """Test identity tensor with default itags."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
+def _parts(group_name, count, directions=(OUT, IN, OUT, IN)):
+    """`count` palette indices of `group_name` with the given directions."""
+    return [make_index(group_name, letter, direction)
+            for letter, direction in zip("abcd", directions[:count])]
+
+
+def _assert_unitary(T, tol):
+    """The dense form of `T`, with every axis but the last flattened, is a
+    square unitary matrix."""
+    (array,) = dense(T)
+    matrix = array.reshape(-1, array.shape[-1])
+    assert matrix.shape[0] == matrix.shape[1]
+    eye = torch.eye(matrix.shape[1], dtype=matrix.dtype)
+    assert torch.allclose(matrix.mH @ matrix, eye, **tol)
+    assert torch.allclose(matrix @ matrix.mH, eye, **tol)
+
+
+def _assert_unit_weights(T):
+    """Each generic block has one component of weight `sqrt(irrep_dim)` of its
+    last charge."""
+    group = T.indices[0].group
+    for key, bridge in T.intw.items():
+        assert bridge.num_components == 1
+        assert T.data[key].shape[-1] == 1
+        assert math.isclose(bridge.weights[0, 0].real.item(),
+                            math.sqrt(group.irrep_dim(key[-1])), rel_tol=1e-6)
+
+
+def _u1(*sectors, direction=OUT):
+    """U(1) index with sectors given as `(charge, dim)` pairs."""
+    return Index(direction, U1Group(), tuple(Sector(q, d) for q, d in sectors))
+
+
+# =======================================================
+#                   identity: arguments
+# =======================================================
+
+@pytest.mark.parametrize("group_name", GROUPS)
+@pytest.mark.parametrize("direction", [OUT, IN])
+def test_identity_pairs_the_index_with_its_flip(group_name, direction):
+    """The axes are the index and its flip, tagged `_init_` by default."""
+    idx = make_index(group_name, "a", direction)
     ident = identity(idx)
-    
-    assert ident.itags[0] == "_init_"
-    assert ident.itags[1] == "_init_"
+    assert ident.indices == (idx, idx.flip())
+    assert ident.itags == ("_init_", "_init_")
+    assert identity(idx, itags=("p", "p_dual")).itags == ("p", "p_dual")
 
 
-def test_identity_dtype():
-    """Test identity tensor with different dtypes."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    
-    # float32
-    ident_f32 = identity(idx, dtype=torch.float32)
-    assert ident_f32.dtype == torch.float32
-    
-    # complex128
-    ident_c128 = identity(idx, dtype=torch.complex128)
-    assert ident_c128.dtype == torch.complex128
+@pytest.mark.parametrize("group_name", ["U1", "SU2"])
+@pytest.mark.parametrize("dtype", DTYPES)
+def test_identity_dtype(group_name, dtype):
+    """Blocks and weights take the requested dtype."""
+    ident = identity(make_index(group_name, "a"), dtype=dtype)
+    assert ident.dtype == dtype
+    assert all(block.dtype == dtype for block in ident.data.values())
+    if ident.intw is not None:
+        assert all(bridge.weights.dtype == dtype for bridge in ident.intw.values())
 
 
 def test_identity_accepts_an_explicit_device():
-    """Test that identity honours an explicitly supplied device."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 2)))
-
-    ident = identity(idx, device="cpu")
-
+    """An explicit device holds every block."""
+    ident = identity(_u1((0, 2), (1, 2)), device="cpu")
     assert ident.device == torch.device("cpu")
     assert all(block.device.type == "cpu" for block in ident.data.values())
 
 
-def test_identity_directions():
-    """Test that identity has flipped directions."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
+# =======================================================
+#                  identity: correctness
+# =======================================================
+
+@pytest.mark.parametrize("group_name", GROUPS)
+@pytest.mark.parametrize("direction", [OUT, IN])
+@pytest.mark.parametrize("dtype", [torch.float64, torch.complex128])
+def test_identity_is_the_dense_identity(group_name, direction, dtype):
+    """In the dense form, `identity` is the identity matrix on every state, so
+    its squared norm counts the states."""
+    idx = make_index(group_name, "a", direction, wide=True)
+    ident = identity(idx, dtype=dtype, itags=("a", "b"))
+    (array,) = dense(ident)
+    assert torch.allclose(array, torch.eye(idx.num_states, dtype=dtype))
+    assert math.isclose(ident.norm() ** 2, idx.num_states, rel_tol=1e-12)
+
+
+@pytest.mark.parametrize("group_name", GROUPS)
+def test_identity_blocks(group_name):
+    """One diagonal block per sector holds the identity matrix; generic blocks
+    add one component of weight `sqrt(irrep_dim)`."""
+    idx = make_index(group_name, "a", wide=True)
     ident = identity(idx)
-    
-    assert ident.indices[0].direction == Direction.OUT
-    assert ident.indices[1].direction == Direction.IN
+    assert set(ident.data) == {(q, q) for q in idx.charges()}
+    for (q, _), block in ident.data.items():
+        eye = torch.eye(idx.sector_dim_map()[q], dtype=block.dtype)
+        assert torch.equal(block, eye if ident.intw is None else eye.unsqueeze(-1))
+    if group_name in GENERIC_GROUPS:
+        assert all(bridge.om_dimension == 1 for bridge in ident.intw.values())
+        _assert_unit_weights(ident)
+    else:
+        assert ident.intw is None
 
 
-def test_identity_blocks_are_identity_matrices():
-    """Test that all identity blocks are identity matrices."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3), Sector(-1, 4)))
-    ident = identity(idx)
-    
-    for (q_left, q_right), block in ident.data.items():
-        assert q_left == q_right
-        expected = torch.eye(block.shape[0], dtype=ident.dtype)
-        assert torch.allclose(block, expected)
+@pytest.mark.parametrize("group_name", GROUPS)
+def test_identity_is_neutral_under_contraction(group_name):
+    """Contracting a tensor with `identity` on one axis leaves it unchanged."""
+    a, b = _parts(group_name, 2)
+    T = Tensor.random([a, b], seed=1, itags=["a", "b"])
+    applied = contract(T, identity(b.flip(), itags=("b", "c")))
+    applied.retag({"c": "b"})
+    computed, expected = dense(applied, T)
+    assert torch.allclose(computed, expected)
 
 
-def test_identity_charge_neutral():
-    """Test that identity tensor is charge neutral."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
-    ident = identity(idx)
-    
-    assert_charge_neutral(ident)
+@pytest.mark.parametrize(
+    "group, sectors, norm_squared",
+    [
+        (SU2Group(), ((1, 2),), 2 * 2),
+        (SU2Group(), ((0, 1),), 1),
+        (SU2Group(), ((1, 2), (2, 3), (3, 4)), 2 * 2 + 3 * 3 + 4 * 4),
+    ],
+    ids=["spin-half", "spin-zero", "several-spins"],
+)
+def test_identity_norm_examples(group, sectors, norm_squared):
+    """Worked examples of the squared norm, the sum of `dim * irrep_dim`."""
+    idx = Index(OUT, group, tuple(Sector(q, d) for q, d in sectors))
+    assert math.isclose(identity(idx).norm() ** 2, norm_squared, rel_tol=1e-12)
 
 
-def test_identity_with_z2():
-    """Test identity tensor with Z2 symmetry."""
-    group = Z2Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
-    ident = identity(idx)
-    
-    assert set(ident.data.keys()) == {(0, 0), (1, 1)}
-    for key, block in ident.data.items():
-        assert torch.allclose(block, torch.eye(block.shape[0], dtype=block.dtype))
+# =======================================================
+#                   isometry: arguments
+# =======================================================
+
+def test_isometry_itags():
+    """Itags default to `_init_` and are kept when given."""
+    a, b = _parts("U1", 2)
+    assert isometry(a, b).itags == ("_init_",) * 3
+    assert isometry(a, b, itags=("a", "b", "ab")).itags == ("a", "b", "ab")
 
 
-def test_identity_contraction_preserves_tensor():
-    """Test that contracting with identity preserves the tensor."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
-    
-    # Create tensor with two indices that can be connected by identity
-    T = Tensor.random([idx, idx.flip()], seed=1, itags=["a", "b"])
-    # Identity connects two indices with opposite directions
-    ident = identity(idx, itags=("b", "c"))
-    
-    # Contract T's second index (IN, tag="b") with ident's first index (OUT, tag="b")
-    # They have opposite directions and matching tags
-    result = contract(T, ident)
-    
-    # Result should have two indices left: T's first and ident's second
-    assert len(result.indices) == 2
-    # Check that it's charge neutral
-    assert_charge_neutral(result)
+@pytest.mark.parametrize("group_name", ["U1", "SU2"])
+@pytest.mark.parametrize("dtype", DTYPES)
+def test_isometry_dtype(group_name, dtype):
+    """Blocks and weights take the requested dtype."""
+    V = isometry(*_parts(group_name, 2), dtype=dtype)
+    assert V.dtype == dtype
+    assert all(block.dtype == dtype for block in V.data.values())
+    if V.intw is not None:
+        assert all(bridge.weights.dtype == dtype for bridge in V.intw.values())
 
 
-# Identity tensor tests - SU(2)
-
-def test_identity_su2_basic():
-    """Test identity tensor construction for SU(2)."""
-    group = SU2Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    ident = identity(idx, itags=("p", "p_dual"))
-    
-    # Should have intw populated
-    assert ident.intw is not None
-    assert len(ident.intw) == 1
-    
-    # Block shape should be (dim, dim, 1)
-    key = (1, 1)
-    assert key in ident.data
-    assert ident.data[key].shape == (2, 2, 1)
-    
-    # Reduced tensor should be identity matrix with trailing dimension
-    expected = torch.eye(2, dtype=torch.float64).unsqueeze(-1)
-    assert torch.allclose(ident.data[key], expected)
-    
-    # Bridge should exist
-    assert key in ident.intw
-    bridge = ident.intw[key]
-    assert bridge.num_components == 1
-    assert bridge.om_dimension == 1  # 2 edges: no OM (n-2=0)
-    
-    # Weights should be √(2j+1)
-    # Charge q=1 means 2j=1, so irrep_dim = 2j+1 = 2
-    expected_weight = math.sqrt(2)
-    assert math.isclose(bridge.weights[0, 0].item(), expected_weight, rel_tol=1e-12)
+@pytest.mark.parametrize("group_name", GROUPS)
+@pytest.mark.parametrize("first", [OUT, IN])
+def test_isometry_fused_direction(group_name, first):
+    """The fused index points opposite to the first index by default, or as given,
+    and the unfused indices are kept."""
+    a, b = _parts(group_name, 2, (first, IN))
+    assert isometry(a, b).indices[2].direction == first.reverse()
+    for direction in (OUT, IN):
+        V = isometry(a, b, fused_direction=direction)
+        assert V.indices[:2] == (a, b)
+        assert V.indices[2].direction == direction
 
 
-def test_identity_su2_multiple_sectors():
-    """Test identity tensor with multiple SU(2) sectors."""
-    group = SU2Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(1, 2), Sector(2, 3), Sector(3, 4)))
-    
-    ident = identity(idx, itags=("a", "b"))
-    
-    # Should have 3 diagonal blocks
-    assert len(ident.data) == 3
-    assert len(ident.intw) == 3
-    
-    # Check each block
-    for sector in idx.sectors:
-        q = sector.charge
-        dim = sector.dim
-        key = (q, q)
-        
-        # Block shape
-        assert ident.data[key].shape == (dim, dim, 1)
-        
-        # Reduced tensor is identity
-        expected = torch.eye(dim, dtype=ident.dtype).unsqueeze(-1)
-        assert torch.allclose(ident.data[key], expected)
-        
-        # Weights normalization: √(2j+1) where q = 2j
-        bridge = ident.intw[key]
-        irrep_dim = q + 1  # 2j + 1
-        expected_weight = math.sqrt(irrep_dim)
-        assert math.isclose(bridge.weights[0, 0].item(), expected_weight, rel_tol=1e-12)
-
-
-def test_identity_su2_direction_in():
-    """Test identity tensor with Direction.IN."""
-    group = SU2Group()
-    idx = Index(Direction.IN, group, sectors=(Sector(1, 2),))
-    
-    ident = identity(idx)
-    
-    # First index should be IN, second should be OUT (flipped)
-    assert ident.indices[0].direction == Direction.IN
-    assert ident.indices[1].direction == Direction.OUT
-    
-    # Bridge should have correct directions
-    key = (1, 1)
-    bridge = ident.intw[key]
-    assert bridge.num_external == 2
-
-
-def test_identity_su2_dtype_complex():
-    """Test identity tensor with complex dtype for SU(2)."""
-    group = SU2Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    ident = identity(idx, dtype=torch.complex128)
-    
-    assert ident.dtype == torch.complex128
-    key = (1, 1)
-    assert ident.data[key].dtype == torch.complex128
-    
-    # Weights should also be complex
-    assert ident.intw[key].weights.dtype == torch.complex128
-
-
-def test_identity_su2_charge_neutral():
-    """Test that SU(2) identity tensor is charge neutral."""
-    group = SU2Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(1, 2), Sector(2, 3)))
-    
-    ident = identity(idx)
-    
-    # Identity should be charge neutral
-    assert_charge_neutral(ident)
-
-
-def test_identity_su2_norm_single_sector():
-    """Test norm of SU(2) identity with single sector."""
-    group = SU2Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    ident = identity(idx)
-    
-    # norm² = sector.dim * irrep_dim = 2 * 2 = 4
-    # norm = 2
-    assert math.isclose(ident.norm(), 2.0, rel_tol=1e-12)
-
-
-def test_identity_su2_norm_multiple_sectors():
-    """Test norm of SU(2) identity with multiple sectors."""
-    group = SU2Group()
-    idx = Index(Direction.OUT, group, sectors=(
-        Sector(1, 2),   # spin-1/2, dim=2, irrep_dim=2
-        Sector(2, 3),   # spin-1, dim=3, irrep_dim=3
-        Sector(3, 4),   # spin-3/2, dim=4, irrep_dim=4
-    ))
-    
-    ident = identity(idx)
-    
-    # norm² = Σ (sector.dim * irrep_dim) = 2*2 + 3*3 + 4*4 = 4 + 9 + 16 = 29
-    expected_norm = math.sqrt(29)
-    assert math.isclose(ident.norm(), expected_norm, rel_tol=1e-12)
-
-
-def test_identity_su2_norm_spin_0():
-    """Test norm of SU(2) identity for spin-0."""
-    group = SU2Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 1),))
-    
-    ident = identity(idx)
-    
-    # norm² = sector.dim * irrep_dim = 1 * 1 = 1
-    # norm = 1
-    assert math.isclose(ident.norm(), 1.0, rel_tol=1e-12)
-
-
-def test_identity_product_group_su2_norm():
-    """Test norm of identity with ProductGroup containing SU(2)."""
-    group = ProductGroup([U1Group(), SU2Group()])
-    idx = Index(Direction.OUT, group, sectors=(
-        Sector((0, 1), 2),   # U1=0, spin-1/2: dim=2, irrep_dim=1*2=2
-        Sector((1, 2), 3),   # U1=1, spin-1: dim=3, irrep_dim=1*3=3
-    ))
-    
-    ident = identity(idx)
-    
-    # norm² = 2*2 + 3*3 = 4 + 9 = 13
-    expected_norm = math.sqrt(13)
-    assert math.isclose(ident.norm(), expected_norm, rel_tol=1e-12)
-
-
-def test_identity_product_group_with_su2():
-    """Test identity with ProductGroup containing SU(2)."""
-    group = ProductGroup([U1Group(), SU2Group()])
-    idx = Index(Direction.OUT, group, sectors=(
-        Sector((0, 1), 2),
-        Sector((1, 2), 3),
-    ))
-    
-    ident = identity(idx)
-    
-    # Should have intw (non-Abelian due to SU(2))
-    assert ident.intw is not None
-    assert len(ident.data) == 2
-    
-    # Check blocks
-    for sector in idx.sectors:
-        q = sector.charge
-        dim = sector.dim
-        key = (q, q)
-        
-        assert ident.data[key].shape == (dim, dim, 1)
-        assert key in ident.intw
-        
-        # Weights normalization: √(irrep_dim)
-        irrep_dim = group.irrep_dim(q)
-        expected_weight = math.sqrt(irrep_dim)
-        assert math.isclose(ident.intw[key].weights[0, 0].item(), expected_weight, rel_tol=1e-12)
-
-
-# Isometry tensor tests
-
-def test_isometry_basic():
-    """Test basic isometry tensor construction."""
-    group = U1Group()
-    idx_a = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
-    idx_b = Index(Direction.OUT, group, sectors=(Sector(0, 1), Sector(-1, 2)))
-    
-    fused_tensor = isometry(idx_a, idx_b, itags=("a", "b", "ab"))
-    
-    assert len(fused_tensor.indices) == 3
-    assert fused_tensor.itags == ("a", "b", "ab")
-
-
-def test_isometry_fused_charges():
-    """Test that isometry has correct fused charges."""
-    group = U1Group()
-    idx_a = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
-    idx_b = Index(Direction.OUT, group, sectors=(Sector(0, 1), Sector(-1, 2)))
-    
-    fused_tensor = isometry(idx_a, idx_b, itags=("a", "b", "ab"))
-
-    # Check fused index metadata
-    fused_index = fused_tensor.indices[2]
-    fused_charges = {sector.charge for sector in fused_index.sectors}
-    expected_charges = {idx_a.group.fuse_unique(sa.charge, sb.charge)
-        for sa in idx_a.sectors for sb in idx_b.sectors}
-    assert fused_charges == expected_charges
-
-
-def test_isometry_structure():
-    """Test that isometry has correct selection structure."""
-    group = U1Group()
-    idx_a = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
-    idx_b = Index(Direction.OUT, group, sectors=(Sector(0, 1), Sector(-1, 2)))
-    
-    fused_tensor = isometry(idx_a, idx_b, itags=("a", "b", "ab"))
-
-    # Check selection structure: each product multiplet maps to at most one fused multiplet
-    for key, block in fused_tensor.data.items():
-        reshaped = block.reshape(block.shape[0] * block.shape[1], block.shape[2])
-        mask = torch.abs(reshaped) > 1e-12
-        # Each product basis row contributes to at most one fused column
-        assert torch.all(mask.sum(axis=1) <= 1)
-        # Each fused column receives either zero or one contributions (no superposition for U(1))
-        assert torch.all((mask.sum(axis=0) == 0) | (mask.sum(axis=0) == 1))
-        # Values should be exactly 0 or 1
-        assert torch.all((torch.abs(reshaped) < 1e-12) | (torch.abs(reshaped - 1.0) < 1e-12))
-
-
-def test_isometry_default_itags():
-    """Test isometry with default itags."""
-    group = U1Group()
-    idx_a = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    idx_b = Index(Direction.OUT, group, sectors=(Sector(0, 1),))
-    
-    fused_tensor = isometry(idx_a, idx_b)
-    
-    assert fused_tensor.itags == ("_init_", "_init_", "_init_")
-
-
-def test_isometry_dtype():
-    """Test isometry with different dtypes."""
-    group = U1Group()
-    idx_a = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    idx_b = Index(Direction.OUT, group, sectors=(Sector(0, 1),))
-    
-    # float32
-    iso_f32 = isometry(idx_a, idx_b, dtype=torch.float32)
-    assert iso_f32.dtype == torch.float32
-    
-    # complex128
-    iso_c128 = isometry(idx_a, idx_b, dtype=torch.complex128)
-    assert iso_c128.dtype == torch.complex128
-
-
-def test_isometry_fused_direction():
-    """Test isometry with custom fused direction."""
-    group = U1Group()
-    idx_a = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    idx_b = Index(Direction.OUT, group, sectors=(Sector(0, 1),))
-    
-    # Default should be dual of first
-    iso_default = isometry(idx_a, idx_b)
-    assert iso_default.indices[2].direction == Direction.IN
-    
-    # Custom direction
-    iso_custom = isometry(idx_a, idx_b, fused_direction=Direction.OUT)
-    assert iso_custom.indices[2].direction == Direction.OUT
-
-
-def test_isometry_charge_neutral():
-    """Test that isometry tensor is charge neutral."""
-    group = U1Group()
-    idx_a = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
-    idx_b = Index(Direction.OUT, group, sectors=(Sector(0, 1), Sector(-1, 2)))
-    
-    fused_tensor = isometry(idx_a, idx_b)
-    
-    assert_charge_neutral(fused_tensor)
-
-
-def test_isometry_dimensions():
-    """Test that isometry has correct dimensions."""
-    group = U1Group()
-    idx_a = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
-    idx_b = Index(Direction.OUT, group, sectors=(Sector(0, 4), Sector(-1, 5)))
-    
-    fused_tensor = isometry(idx_a, idx_b)
-    
-    # Fused dimension should be sum of products
-    fused_index = fused_tensor.indices[2]
-    # Total fused dim = 2*4 + 2*5 + 3*4 + 3*5 = 8 + 10 + 12 + 15 = 45
-    assert fused_index.dim == 2*4 + 2*5 + 3*4 + 3*5
-
-
-def test_isometry_different_groups_raises():
-    """Test that isometry raises error for different groups."""
-    u1 = U1Group()
-    z2 = Z2Group()
-    idx_u1 = Index(Direction.OUT, u1, sectors=(Sector(0, 2),))
-    idx_z2 = Index(Direction.OUT, z2, sectors=(Sector(0, 2),))
-    
+def test_isometry_rejects_different_groups():
+    """Both indices must have the same group."""
+    a = _u1((0, 2))
+    b = Index(OUT, Z2Group(), (Sector(0, 2),))
     with pytest.raises(ValueError, match="same symmetry group"):
-        isometry(idx_u1, idx_z2)
+        isometry(a, b)
 
 
-def test_isometry_z2():
-    """Test isometry with Z2 symmetry."""
-    group = Z2Group()
-    idx_a = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
-    idx_b = Index(Direction.OUT, group, sectors=(Sector(0, 1), Sector(1, 2)))
-    
-    fused_tensor = isometry(idx_a, idx_b)
-    
-    # Z2: 0+0=0, 0+1=1, 1+0=1, 1+1=0
-    fused_index = fused_tensor.indices[2]
-    fused_charges = {sector.charge for sector in fused_index.sectors}
-    assert fused_charges == {0, 1}
+# =======================================================
+#                  isometry: correctness
+# =======================================================
+
+@pytest.mark.parametrize("group_name", GROUPS)
+@pytest.mark.parametrize("directions", [(OUT, OUT), (OUT, IN), (IN, IN)])
+@pytest.mark.parametrize("fused", [OUT, IN])
+def test_isometry_is_unitary(group_name, directions, fused):
+    """The dense isometry is a square unitary matrix from the product of the two
+    indices to the fused one."""
+    a, b = _parts(group_name, 2, directions)
+    V = isometry(a, b, itags=("a", "b", "f"), fused_direction=fused)
+    _assert_unitary(V, tolerance(V.dtype))
+    assert math.isclose(V.norm() ** 2, a.num_states * b.num_states, rel_tol=1e-12)
 
 
-def test_isometry_positive_norm():
-    """Test that isometry is successfully constructed with non-zero norm."""
-    group = U1Group()
-    idx_a = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
-    idx_b = Index(Direction.OUT, group, sectors=(Sector(0, 1), Sector(-1, 1)))
-
-    iso = isometry(idx_a, idx_b, itags=("a", "b", "ab"))
-
-    assert iso.norm() > 0
-
-
-def test_isometry_orthonormality():
-    """Test that isometry columns are orthonormal."""
-    group = U1Group()
-    idx_a = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    idx_b = Index(Direction.OUT, group, sectors=(Sector(0, 1),))
-    
-    iso = isometry(idx_a, idx_b)
-    
-    # For each block, columns should be orthonormal
-    for key, block in iso.data.items():
-        reshaped = block.reshape(block.shape[0] * block.shape[1], block.shape[2])
-        # Compute Gram matrix
-        gram = reshaped.T @ reshaped
-        # Should be identity (columns are orthonormal)
-        assert torch.allclose(gram, torch.eye(gram.shape[0], dtype=gram.dtype), atol=1e-12)
+@pytest.mark.parametrize("group_name", GROUPS)
+def test_isometry_blocks_select_rows(group_name):
+    """Each block holds zeros and ones, and sends each product multiplet to one
+    multiplet of the fused index; generic blocks have unit weights."""
+    V = isometry(*_parts(group_name, 2))
+    for block in V.data.values():
+        matrix = block.reshape(block.shape[0] * block.shape[1], -1)
+        assert torch.all((matrix == 0) | (matrix == 1))
+        assert torch.all(matrix.sum(dim=1) == 1)
+        assert torch.all(matrix.sum(dim=0) <= 1)
+    if group_name in GENERIC_GROUPS:
+        _assert_unit_weights(V)
 
 
-def test_identity_and_isometry_consistent():
-    """Test that identity is consistent with isometry for single index."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
-    
-    # Identity should behave like isometry with one index
-    ident = identity(idx, itags=("a", "b"))
-    
-    # Check structure
-    assert len(ident.indices) == 2
-    assert ident.indices[0] == idx
-    assert ident.indices[1] == idx.flip()
+@pytest.mark.parametrize(
+    "first, second, keys",
+    [
+        (((1, 2),), ((1, 2),), {(1, 1, 0), (1, 1, 2)}),
+        (((1, 2), (2, 3)), ((1, 2), (2, 3)),
+         {(1, 1, 0), (1, 1, 2), (1, 2, 1), (1, 2, 3), (2, 1, 1), (2, 1, 3),
+          (2, 2, 0), (2, 2, 2), (2, 2, 4)}),
+    ],
+    ids=["half-half", "shared-channels"],
+)
+def test_isometry_su2_examples(first, second, keys):
+    """Every fusion channel has a block, and pairs fusing to the same spin share
+    its fused sector."""
+    a = Index(IN, SU2Group(), tuple(Sector(q, d) for q, d in first))
+    b = Index(IN, SU2Group(), tuple(Sector(q, d) for q, d in second))
+    V = isometry(a, b)
+    assert set(V.data) == keys
+    fused = V.indices[2].sector_dim_map()
+    for (qa, qb, qf), block in V.data.items():
+        assert block.shape == (a.sector_dim_map()[qa], b.sector_dim_map()[qb], fused[qf], 1)
 
 
-# Isometry tensor tests - SU(2)
-
-def test_isometry_su2_basic():
-    """Test basic SU(2) isometry construction."""
-    group = SU2Group()
-    idx1 = Index(Direction.IN, group, sectors=(Sector(1, 2),))  # spin-1/2
-    idx2 = Index(Direction.IN, group, sectors=(Sector(1, 2),))  # spin-1/2
-    
-    iso = isometry(idx1, idx2, itags=("a", "b", "fused"))
-    
-    # Should have 3 indices
-    assert len(iso.indices) == 3
-    assert iso.itags == ("a", "b", "fused")
-    
-    # Should have intw populated
-    assert iso.intw is not None
-    
-    # Fusion of 1/2 ⊗ 1/2 → 0, 2 (spin-0 and spin-1)
-    # Should have 2 blocks: (1,1,0) and (1,1,2)
-    assert (1, 1, 0) in iso.data
-    assert (1, 1, 2) in iso.data
-    
-    # Check block shapes: (dim1, dim2, dim_fused, 1)
-    # The fused dimension is from combine_indices, which accumulates dims
-    # Just check trailing dimension is 1
-    assert iso.data[(1, 1, 0)].shape[-1] == 1
-    assert iso.data[(1, 1, 2)].shape[-1] == 1
-    assert iso.data[(1, 1, 0)].shape[:2] == (2, 2)
-    assert iso.data[(1, 1, 2)].shape[:2] == (2, 2)
-    
-    # Check bridges exist
-    assert (1, 1, 0) in iso.intw
-    assert (1, 1, 2) in iso.intw
-    
-    # Weights should be √(irrep_dim(qf))
-    # For qf=0: irrep_dim=1, weight=1
-    assert math.isclose(iso.intw[(1, 1, 0)].weights[0, 0].item(), 1.0, rel_tol=1e-12)
-    # For qf=2: irrep_dim=3, weight=√3
-    assert math.isclose(iso.intw[(1, 1, 2)].weights[0, 0].item(), math.sqrt(3), rel_tol=1e-12)
+def test_isometry_u1_dimensions():
+    """The fused U(1) index holds every product state."""
+    V = isometry(_u1((0, 2), (1, 3)), _u1((0, 4), (-1, 5)))
+    assert V.indices[2].dim == 2 * 4 + 2 * 5 + 3 * 4 + 3 * 5
 
 
-def test_isometry_su2_multiple_sectors():
-    """Test SU(2) isometry with multiple sectors and fusion channels."""
-    group = SU2Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(1, 2), Sector(2, 3)))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    iso = isometry(idx1, idx2)
-    
-    # Should have multiple blocks from different fusion channels
-    # 1⊗1 → 0,2
-    # 2⊗1 → 1,3
-    assert len(iso.data) >= 4
-    assert iso.intw is not None
-    
-    # All blocks should have trailing dimension of 1
-    for key, block in iso.data.items():
-        assert block.shape[-1] == 1
-        assert key in iso.intw
+# =======================================================
+#                  isometry_n: arguments
+# =======================================================
+
+def test_isometry_n_itags():
+    """Itags default to `_init_`, and must count every axis when given."""
+    parts = _parts("U1", 3)
+    assert isometry_n(parts).itags == ("_init_",) * 4
+    assert isometry_n(parts, itags=("a", "b", "c", "f")).itags == ("a", "b", "c", "f")
+    for itags in (("a", "b"), ("a", "b", "c", "d", "e")):
+        with pytest.raises(ValueError, match="itags must have length 4"):
+            isometry_n(parts, itags=itags)
 
 
-def test_isometry_su2_charge_neutral():
-    """Test that SU(2) isometry is charge neutral."""
-    group = SU2Group()
-    idx1 = Index(Direction.IN, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.IN, group, sectors=(Sector(1, 2),))
-    
-    iso = isometry(idx1, idx2)
-    
-    assert_charge_neutral(iso)
-
-
-def test_isometry_su2_dtype_complex():
-    """Test SU(2) isometry with complex dtype."""
-    group = SU2Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    iso = isometry(idx1, idx2, dtype=torch.complex128)
-    
-    assert iso.dtype == torch.complex128
-    for key, block in iso.data.items():
-        assert block.dtype == torch.complex128
-        assert iso.intw[key].weights.dtype == torch.complex128
-
-
-def test_isometry_su2_fused_direction():
-    """Test SU(2) isometry with specified fused direction."""
-    group = SU2Group()
-    idx1 = Index(Direction.IN, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.IN, group, sectors=(Sector(1, 2),))
-    
-    # Specify fused direction as OUT
-    iso = isometry(idx1, idx2, fused_direction=Direction.OUT)
-    
-    # Fused index should have OUT direction
-    assert iso.indices[2].direction == Direction.OUT
-
-
-def test_isometry_su2_norm():
-    """Test norm of SU(2) isometry."""
-    group = SU2Group()
-    idx1 = Index(Direction.IN, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.IN, group, sectors=(Sector(1, 2),))
-    
-    iso = isometry(idx1, idx2)
-    
-    # Calculate expected norm: norm² = Σ_blocks (sector_dims × irrep_dim(qf))
-    # For each block (qa, qb, qf), contribution is:
-    # dim_a × dim_b × dim_fused × irrep_dim(qf)
-    # But with identity-like structure, effectively: contribution per block element
-    
-    # Let me compute manually for fusion 1⊗1→0,2:
-    # Block (1,1,0): shape (2,2,1,1), weight=√1=1, reduced is identity-like
-    # Block (1,1,2): shape (2,2,3,1), weight=√3, reduced is identity-like
-    
-    # Actually, with identity-like reduced tensor:
-    # norm² = Σ (number of 1's in reduced) × weight²
-    # For each block: da*db ones, each contributes weight²
-    # (1,1,0): 2*2=4 ones, weight²=1, contribution = 4
-    # (1,1,2): 2*2=4 ones, weight²=3, contribution = 12
-    # Total norm² = 4 + 12 = 16, norm = 4
-    expected_norm = 4.0
-    assert math.isclose(iso.norm(), expected_norm, rel_tol=1e-12)
-
-
-def test_isometry_product_group_with_su2():
-    """Test isometry with ProductGroup containing SU(2)."""
-    group = ProductGroup([U1Group(), SU2Group()])
-    idx1 = Index(Direction.OUT, group, sectors=(Sector((0, 1), 2),))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector((0, 1), 2),))
-    
-    iso = isometry(idx1, idx2)
-    
-    # Should have intw
-    assert iso.intw is not None
-    
-    # U1 part: 0⊗0→0, SU(2) part: 1⊗1→0,2
-    # Should have blocks for (0,1)⊗(0,1)→(0,0) and (0,1)⊗(0,1)→(0,2)
-    assert ((0, 1), (0, 1), (0, 0)) in iso.data
-    assert ((0, 1), (0, 1), (0, 2)) in iso.data
-
-
-def test_isometry_su2_multiple_pairs_same_fused():
-    """Test SU(2) isometry where multiple sector pairs fuse to same charge.
-    
-    This tests the offset mechanism: 1/2⊗1/2→0 and 1⊗1→0 both fuse to spin-0.
-    The fused dimension should accumulate contributions from both pairs.
-    """
-    group = SU2Group()
-    # Create indices with spin-1/2 and spin-1 sectors
-    idx1 = Index(Direction.IN, group, sectors=(Sector(1, 2), Sector(2, 3)))
-    idx2 = Index(Direction.IN, group, sectors=(Sector(1, 2), Sector(2, 3)))
-    
-    iso = isometry(idx1, idx2)
-    
-    # Check that blocks exist for both pairs fusing to spin-0
-    # 1⊗1→0 (spin-1/2 ⊗ spin-1/2 → spin-0)
-    assert (1, 1, 0) in iso.data
-    assert (1, 1, 0) in iso.intw
-    
-    # 2⊗2→0 (spin-1 ⊗ spin-1 → spin-0)
-    assert (2, 2, 0) in iso.data
-    assert (2, 2, 0) in iso.intw
-    
-    # Verify weights are √(irrep_dim(0)) = √1 = 1 for both
-    assert math.isclose(iso.intw[(1, 1, 0)].weights[0, 0].item(), 1.0, rel_tol=1e-12)
-    assert math.isclose(iso.intw[(2, 2, 0)].weights[0, 0].item(), 1.0, rel_tol=1e-12)
-    
-    # Check fused dimension includes contributions from both pairs
-    # The fused index for charge 0 should have accumulated dimension from:
-    # - (1,1,0): contributes 2*2 = 4
-    # - (2,2,0): contributes 3*3 = 9
-    # Total dimension for fused charge 0 should be at least 4+9 = 13
-    fused_idx = iso.indices[2]
-    for sector in fused_idx.sectors:
-        if sector.charge == 0:
-            assert sector.dim >= 13, f"Expected fused dim >= 13 for charge 0, got {sector.dim}"
-    
-    # Verify block shapes reflect the accumulated dimension
-    # Both blocks should map to the same fused dimension
-    fused_dim_0 = iso.data[(1, 1, 0)].shape[2]
-    assert iso.data[(2, 2, 0)].shape[2] == fused_dim_0
-
-
-def test_isometry_su2_norm_multiple_fused_charges():
-    """Test norm calculation with multiple pairs fusing to various charges."""
-    group = SU2Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(1, 2), Sector(2, 3)))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    iso = isometry(idx1, idx2)
-    
-    # Calculate expected norm manually
-    # norm² = Σ_blocks (number of 1's in reduced tensor) × weight²
-    # For identity-like reduced tensor: da*db ones per block
-    
-    expected_norm_sq = 0.0
-    for key, block in iso.data.items():
-        qa, qb, qf = key
-        da, db = block.shape[0], block.shape[1]
-        num_ones = da * db
-        weight = iso.intw[key].weights[0, 0].item()
-        expected_norm_sq += num_ones * (weight ** 2)
-    
-    expected_norm = math.sqrt(expected_norm_sq)
-    actual_norm = iso.norm()
-    
-    assert math.isclose(actual_norm, expected_norm, rel_tol=1e-10)
-
-
-def test_isometry_su2_three_sectors_comprehensive():
-    """Comprehensive test with 3 sectors creating many fusion channels."""
-    group = SU2Group()
-    # Spin-1/2, spin-1, and spin-3/2
-    idx1 = Index(Direction.OUT, group, sectors=(
-        Sector(1, 2),   # spin-1/2
-        Sector(2, 3),   # spin-1
-        Sector(3, 4),   # spin-3/2
-    ))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))  # spin-1/2
-    
-    iso = isometry(idx1, idx2)
-    
-    # Verify charge conservation
-    assert_charge_neutral(iso)
-    
-    # Check that multiple blocks exist
-    # 1⊗1 → 0,2
-    # 2⊗1 → 1,3
-    # 3⊗1 → 2,4
-    assert len(iso.data) >= 6
-    assert len(iso.intw) == len(iso.data)
-    
-    # Verify all weights follow √(irrep_dim(qf)) pattern
-    for key, bridge in iso.intw.items():
-        qa, qb, qf = key
-        expected_weight = math.sqrt(group.irrep_dim(qf))
-        assert math.isclose(bridge.weights[0, 0].item(), expected_weight, rel_tol=1e-12)
-    
-    # Verify norm is computed correctly
-    expected_norm_sq = 0.0
-    for key, block in iso.data.items():
-        qa, qb, qf = key
-        # Get sector dims from original indices
-        da = next(s.dim for s in idx1.sectors if s.charge == qa)
-        db = next(s.dim for s in idx2.sectors if s.charge == qb)
-        num_ones = da * db
-        weight_sq = iso.intw[key].weights[0, 0].item() ** 2
-        expected_norm_sq += num_ones * weight_sq
-    
-    expected_norm = math.sqrt(expected_norm_sq)
-    assert math.isclose(iso.norm(), expected_norm, rel_tol=1e-10)
-
-
-# Isometry_n tensor tests
-
-def test_isometry_n_basic():
-    """Test basic isometry_n construction with 3 indices."""
-    group = U1Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(0, 1), Sector(-1, 2)))
-    idx3 = Index(Direction.OUT, group, sectors=(Sector(0, 3), Sector(1, 1)))
-    
-    iso = isometry_n([idx1, idx2, idx3], itags=("a", "b", "c", "fused"))
-    
-    # Should have 4 indices (3 unfused + 1 fused)
-    assert len(iso.indices) == 4
-    assert iso.itags == ("a", "b", "c", "fused")
-
-
-def test_isometry_n_minimum_indices():
-    """Test isometry_n with minimum 2 indices."""
-    group = U1Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(0, 1),))
-    
-    iso = isometry_n([idx1, idx2])
-    
-    # Should have 3 indices (2 unfused + 1 fused)
-    assert len(iso.indices) == 3
-    # All default tags
-    assert all(tag == "_init_" for tag in iso.itags)
-
-
-def test_isometry_n_too_few_indices_raises():
-    """Test that isometry_n raises error with fewer than 2 indices."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    
+@pytest.mark.parametrize("parts", [[], [_u1((0, 2))]], ids=["none", "one"])
+def test_isometry_n_rejects_fewer_than_two_indices(parts):
+    """At least two indices are fused."""
     with pytest.raises(ValueError, match="at least 2 indices"):
-        isometry_n([idx])
-    
-    with pytest.raises(ValueError, match="at least 2 indices"):
-        isometry_n([])
+        isometry_n(parts)
 
 
-def test_isometry_n_direction_opposite():
-    """Test that isometry_n creates indices with opposite directions."""
-    group = U1Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    idx2 = Index(Direction.IN, group, sectors=(Sector(0, 1),))
-    idx3 = Index(Direction.OUT, group, sectors=(Sector(0, 3),))
-    
-    iso = isometry_n([idx1, idx2, idx3])
-    
-    # First 3 indices should have opposite directions to inputs
-    assert iso.indices[0].direction == Direction.IN  # Opposite of idx1 (OUT)
-    assert iso.indices[1].direction == Direction.OUT  # Opposite of idx2 (IN)
-    assert iso.indices[2].direction == Direction.IN  # Opposite of idx3 (OUT)
-    # Last index should be the fused index with default direction OUT
-    assert iso.indices[3].direction == Direction.OUT
-
-
-def test_isometry_n_fused_direction_parameter():
-    """Test that fused direction parameter works correctly."""
-    group = U1Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(0, 1),))
-    idx3 = Index(Direction.OUT, group, sectors=(Sector(0, 3),))
-    
-    # Test with Direction.OUT (default)
-    iso_out = isometry_n([idx1, idx2, idx3], direction=Direction.OUT)
-    assert iso_out.indices[3].direction == Direction.OUT
-    
-    # Test with Direction.IN
-    iso_in = isometry_n([idx1, idx2, idx3], direction=Direction.IN)
-    assert iso_in.indices[3].direction == Direction.IN
-
-
-def test_isometry_n_different_groups_raises():
-    """Test that isometry_n raises error for different groups."""
-    u1 = U1Group()
-    z2 = Z2Group()
-    idx_u1 = Index(Direction.OUT, u1, sectors=(Sector(0, 2),))
-    idx_z2 = Index(Direction.OUT, z2, sectors=(Sector(0, 2),))
-    
+def test_isometry_n_rejects_different_groups():
+    """Every index must have the same group."""
     with pytest.raises(ValueError, match="same symmetry group"):
-        isometry_n([idx_u1, idx_z2])
+        isometry_n([_u1((0, 2)), Index(OUT, Z2Group(), (Sector(0, 2),))])
 
 
-def test_isometry_n_itags_validation():
-    """Test that itags length validation works."""
-    group = U1Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(0, 1),))
-    idx3 = Index(Direction.OUT, group, sectors=(Sector(0, 3),))
-    
-    # Too few tags
-    with pytest.raises(ValueError, match="itags must have length 4"):
-        isometry_n([idx1, idx2, idx3], itags=("a", "b"))
-    
-    # Too many tags
-    with pytest.raises(ValueError, match="itags must have length 4"):
-        isometry_n([idx1, idx2, idx3], itags=("a", "b", "c", "d", "e"))
-    
-    # Correct number of tags should work
-    iso = isometry_n([idx1, idx2, idx3], itags=("a", "b", "c", "fused"))
-    assert iso.itags == ("a", "b", "c", "fused")
+@pytest.mark.parametrize("dtype", DTYPES)
+def test_isometry_n_dtype(dtype):
+    """Blocks take the requested dtype."""
+    assert isometry_n(_parts("U1", 2), dtype=dtype).dtype == dtype
 
 
-def test_isometry_n_charge_neutral():
-    """Test that isometry_n tensor is charge neutral."""
-    group = U1Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(0, 1), Sector(-1, 2)))
-    idx3 = Index(Direction.IN, group, sectors=(Sector(0, 3), Sector(1, 1)))
-    
-    iso = isometry_n([idx1, idx2, idx3])
-    
-    assert_charge_neutral(iso)
+@pytest.mark.parametrize("group_name", GROUPS)
+@pytest.mark.parametrize("count", [2, 3])
+def test_isometry_n_directions(group_name, count):
+    """Unfused axes flip the given indices, and the fused axis points as asked,
+    outward by default."""
+    parts = _parts(group_name, count)
+    assert isometry_n(parts).indices[-1].direction == OUT
+    for direction in (OUT, IN):
+        W = isometry_n(parts, direction=direction)
+        assert W.indices[:count] == tuple(index.flip() for index in parts)
+        assert W.indices[-1].direction == direction
 
 
-def test_isometry_n_dtype():
-    """Test isometry_n with different dtypes."""
-    group = U1Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(0, 1),))
-    
-    # float32
-    iso_f32 = isometry_n([idx1, idx2], dtype=torch.float32)
-    assert iso_f32.dtype == torch.float32
-    
-    # complex128
-    iso_c128 = isometry_n([idx1, idx2], dtype=torch.complex128)
-    assert iso_c128.dtype == torch.complex128
+# =======================================================
+#                 isometry_n: correctness
+# =======================================================
+
+@pytest.mark.parametrize("group_name", GROUPS)
+@pytest.mark.parametrize("count", [2, 3])
+@pytest.mark.parametrize("direction", [OUT, IN])
+def test_isometry_n_is_unitary(group_name, count, direction):
+    """The dense isometry is a square unitary matrix from the product of the
+    indices to the fused one."""
+    parts = _parts(group_name, count)
+    W = isometry_n(parts, itags=tuple("abc"[:count]) + ("f",), direction=direction)
+    _assert_unitary(W, tolerance(W.dtype))
+    assert math.isclose(W.norm() ** 2, math.prod(p.num_states for p in parts), rel_tol=1e-12)
 
 
-def test_isometry_n_z2_symmetry():
-    """Test isometry_n with Z2 symmetry."""
-    group = Z2Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(0, 1), Sector(1, 2)))
-    idx3 = Index(Direction.OUT, group, sectors=(Sector(0, 3), Sector(1, 1)))
-    
-    iso = isometry_n([idx1, idx2, idx3])
-    
-    # Check structure
-    assert len(iso.indices) == 4
-    assert_charge_neutral(iso)
-    
-    # Fused index should have both Z2 charges
-    fused_index = iso.indices[3]
-    fused_charges = {sector.charge for sector in fused_index.sectors}
-    assert 0 in fused_charges or 1 in fused_charges  # Should have at least one charge
+@pytest.mark.parametrize("group_name", ABELIAN_GROUPS)
+def test_isometry_n_of_four_abelian_indices_is_unitary(group_name):
+    """Abelian isometries fuse any number of indices."""
+    W = isometry_n(_parts(group_name, 4), itags=("a", "b", "c", "d", "f"))
+    _assert_unitary(W, tolerance(W.dtype))
 
 
-def test_isometry_n_product_group():
-    """Test isometry_n with ProductGroup."""
-    u1 = U1Group()
-    z2 = Z2Group()
-    group = ProductGroup([u1, z2])
-    
-    idx1 = Index(Direction.OUT, group, sectors=(Sector((0, 0), 2), Sector((1, 1), 1)))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector((0, 0), 1), Sector((-1, 1), 2)))
-    
-    iso = isometry_n([idx1, idx2])
-    
-    # Check structure
-    assert len(iso.indices) == 3
-    assert_charge_neutral(iso)
+@pytest.mark.parametrize("group_name", GROUPS)
+def test_isometry_n_of_two_indices_is_the_isometry_of_their_flips(group_name):
+    """With two indices, `isometry_n` matches `isometry` of the flipped indices."""
+    a, b = _parts(group_name, 2)
+    W = isometry_n([a, b], itags=("a", "b", "f"))
+    V = isometry(a.flip(), b.flip(), itags=("a", "b", "f"), fused_direction=OUT)
+    assert W.indices == V.indices
+    computed, expected = dense(W, V)
+    assert torch.allclose(computed, expected)
 
 
-def test_isometry_n_contraction_with_tensor():
-    """Test that isometry_n can contract with a tensor to fuse indices."""
-    group = U1Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(0, 1), Sector(-1, 1)))
-    idx3 = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
-    idx_extra = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    
-    # Create a random tensor with 4 indices (extra one to avoid 1-index tensor after contraction)
-    T = Tensor.random([idx1, idx2, idx3, idx_extra], seed=42, itags=["a", "b", "c", "extra"])
-    
-    # Create isometry to fuse first 3 indices
-    iso = isometry_n([idx1, idx2, idx3], itags=["a", "b", "c", "fused"])
-    
-    # Contract - should automatically match on opposite directions and tags
-    result = contract(T, iso)
-    
-    # Result should have the fused index and the extra index
-    assert len(result.indices) == 2
-    assert "fused" in result.itags
-    assert "extra" in result.itags
-    
-    # Should be charge neutral
-    assert_charge_neutral(result)
-    
-    # Check dimension makes sense
-    # Fused dimension should be product of all input dimensions
-    expected_total_dim = idx1.dim * idx2.dim * idx3.dim
-    fused_idx = result.indices[0] if result.itags[0] == "fused" else result.indices[1]
-    # Result fused index dimension should be <= expected (due to symmetry constraints)
-    assert fused_idx.dim <= expected_total_dim
-
-
-def test_isometry_n_fuses_in_given_order():
-    """Test that isometry_n lays out the fused index in the given order of
-    indices, the first one slowest, whatever their dimensions."""
-    group = U1Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 3),))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    idx3 = Index(Direction.OUT, group, sectors=(Sector(0, 1), Sector(1, 2)))
-
-    iso = isometry_n([idx1, idx2, idx3])
-    assert_charge_neutral(iso)
-    assert [idx.direction for idx in iso.indices] == [Direction.IN] * 3 + [Direction.OUT]
-
-    # Row (i, j, k) of the charge-0 sector of the fused index is i * 2 + j for k
-    # in the charge-0 sector of idx3, whose dimension is 1.
-    block = iso.data[(0, 0, 0, 0)]
+def test_isometry_n_fuses_in_the_given_order():
+    """Rows of the fused index run over the indices in their given order, the
+    first slowest, whatever their dimensions."""
+    W = isometry_n([_u1((0, 3)), _u1((0, 2)), _u1((0, 1), (1, 2))])
+    block = W.data[(0, 0, 0, 0)]
     assert block.shape == (3, 2, 1, 6)
-    expected = torch.eye(6, dtype=block.dtype).reshape(3, 2, 1, 6)
-    assert torch.equal(block, expected)
-
-
-def test_isometry_n_matches_merge_axes():
-    """Test that contracting with isometry_n gives what merge_axes returns."""
-    group = U1Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
-    idx2 = Index(Direction.IN, group, sectors=(Sector(0, 1), Sector(1, 2)))
-    idx3 = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(-1, 1)))
-    idx_extra = Index(Direction.IN, group, sectors=(Sector(0, 2), Sector(1, 1), Sector(-1, 1)))
-    T = Tensor.random([idx1, idx2, idx3, idx_extra], seed=7, itags=["a", "b", "c", "x"])
-
-    for direction in (Direction.OUT, Direction.IN):
-        merged, _ = merge_axes(T, ["a", "b", "c"], merged_tag="m", direction=direction)
-        iso = isometry_n([idx1, idx2, idx3], itags=("a", "b", "c", "m"), direction=direction)
-        assert allclose(contract(iso, T), merged, rtol=0, atol=0)
-
-
-def test_isometry_n_4th_order():
-    """Test isometry_n with 4 indices."""
-    group = U1Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(0, 1),))
-    idx3 = Index(Direction.IN, group, sectors=(Sector(0, 3),))
-    idx4 = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    
-    iso = isometry_n([idx1, idx2, idx3, idx4], itags=["a", "b", "c", "d", "fused"])
-    
-    # Should have 5 indices (4 unfused + 1 fused)
-    assert len(iso.indices) == 5
-    assert iso.itags == ("a", "b", "c", "d", "fused")
-    
-    # Check directions are opposite
-    assert iso.indices[0].direction == Direction.IN
-    assert iso.indices[1].direction == Direction.IN
-    assert iso.indices[2].direction == Direction.OUT
-    assert iso.indices[3].direction == Direction.IN
-    assert iso.indices[4].direction == Direction.OUT  # fused
-
-
-def test_isometry_n_orthonormality():
-    """Test that isometry_n has orthonormal columns when viewed as a matrix."""
-    group = U1Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(0, 1),))
-    
-    iso = isometry_n([idx1, idx2])
-    
-    # For each block, when reshaped to matrix form, columns should be orthonormal
-    for key, block in iso.data.items():
-        # Reshape to (product of first n dims, last dim)
-        matrix_form = block.reshape(-1, block.shape[-1])
-        
-        # Compute Gram matrix (should be identity)
-        gram = matrix_form.T @ matrix_form
-        
-        # Should be identity matrix (columns are orthonormal)
-        assert torch.allclose(gram, torch.eye(gram.shape[0], dtype=gram.dtype), atol=1e-10)
-
-
-def test_isometry_n_5th_order():
-    """Test isometry_n with 5 indices to verify scalability."""
-    group = U1Group()
-    indices = [
-        Index(Direction.OUT, group, sectors=(Sector(0, 2),)),
-        Index(Direction.IN, group, sectors=(Sector(0, 1),)),
-        Index(Direction.OUT, group, sectors=(Sector(0, 3),)),
-        Index(Direction.OUT, group, sectors=(Sector(0, 2),)),
-        Index(Direction.IN, group, sectors=(Sector(0, 1),)),
-    ]
-    
-    iso = isometry_n(indices)
-    
-    # Should have 6 indices (5 unfused + 1 fused)
-    assert len(iso.indices) == 6
-    
-    # Check directions are opposite to inputs
-    for i in range(5):
-        assert iso.indices[i].direction == indices[i].direction.reverse()
-    
-    # Fused index should have default OUT direction
-    assert iso.indices[5].direction == Direction.OUT
-    
-    # Should be charge neutral
-    assert_charge_neutral(iso)
-
-
-def test_isometry_n_mixed_sectors():
-    """Test isometry_n with indices having multiple sectors."""
-    group = U1Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3), Sector(-1, 1)))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(0, 1), Sector(1, 2), Sector(-1, 1)))
-    idx3 = Index(Direction.IN, group, sectors=(Sector(0, 3), Sector(1, 1)))
-    
-    iso = isometry_n([idx1, idx2, idx3])
-    
-    # Should have 4 indices
-    assert len(iso.indices) == 4
-    
-    # Should be charge neutral
-    assert_charge_neutral(iso)
-    
-    # Fused index should have some sectors
-    fused_index = iso.indices[3]
-    assert len(fused_index.sectors) > 0
-
-
-def test_isometry_n_consistency_with_isometry():
-    """Test that isometry_n with 2 indices is consistent with isometry."""
-    group = U1Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(0, 1), Sector(-1, 2)))
-    
-    # Create with isometry_n
-    iso_n = isometry_n([idx1, idx2], itags=("a", "b", "fused"))
-    
-    # Create with regular isometry (with flipped indices for opposite directions)
-    iso = isometry(idx1.flip(), idx2.flip(), itags=("a", "b", "fused"))
-    
-    # They should have same structure
-    assert len(iso_n.indices) == len(iso.indices)
-    assert iso_n.itags == iso.itags
-    
-    # Directions should match
-    for i in range(len(iso_n.indices)):
-        assert iso_n.indices[i].direction == iso.indices[i].direction
-    
-    # Both should be charge neutral
-    assert_charge_neutral(iso_n)
-    assert_charge_neutral(iso)
+    assert torch.equal(block, torch.eye(6, dtype=block.dtype).reshape(3, 2, 1, 6))
