@@ -115,6 +115,23 @@ def _assert_generic_layout(T):
         assert block.shape[-1] == T.intw[key].num_components
 
 
+def _generic_cases(layouts, costly):
+    """Cases `(group_name, *layout, dtype)` of a generic reference, at real and
+    complex double precision.
+
+    Z2xSU2 has the most blocks at high order, so its `costly` layouts run at
+    complex precision only. The real dtype still meets those layouts in SU2 and
+    U1xSU2, and Z2xSU2 at lower orders.
+    """
+    dtypes = {"float64": torch.float64, "complex128": torch.complex128}
+    return [
+        pytest.param(group_name, *layout.values, dtype, id=f"{name}-{layout.id}-{group_name}")
+        for group_name in GENERIC_GROUPS for layout in layouts
+        for name, dtype in dtypes.items()
+        if not (group_name == "Z2xSU2" and layout.id in costly and not dtype.is_complex)
+    ]
+
+
 # =======================================================
 #                   contract: arguments
 # =======================================================
@@ -307,9 +324,8 @@ def test_contract_matches_blockwise_reference(group_name, subscripts, dtype):
     assert_matches_reference(contracted, reference, **tolerance(dtype))
 
 
-@pytest.mark.parametrize("group_name", GENERIC_GROUPS)
-@pytest.mark.parametrize("subscripts", LAYOUTS)
-@pytest.mark.parametrize("dtype", [torch.float64, torch.complex128])
+@pytest.mark.parametrize("group_name, subscripts, dtype",
+                         _generic_cases(LAYOUTS, {"asymmetric", "three-pairs"}))
 def test_contract_generic_matches_dense_reference(group_name, subscripts, dtype):
     """A generic contraction, expanded to a dense array through the CG bases, is
     the `torch.einsum` of the dense operands."""
@@ -674,9 +690,10 @@ def test_trace_matches_blockwise_reference(group_name, subscripts, out, dtype):
     assert_matches_reference(traced, reference, **tolerance(dtype))
 
 
-@pytest.mark.parametrize("group_name", GENERIC_GROUPS)
-@pytest.mark.parametrize("subscripts, out", TRACES)
-@pytest.mark.parametrize("dtype", [torch.float64, torch.complex128])
+@pytest.mark.parametrize(
+    "group_name, subscripts, out, dtype",
+    _generic_cases(TRACES, {"leading-pairs", "nested-pairs", "interleaved-pairs"}),
+)
 def test_trace_generic_matches_dense_reference(group_name, subscripts, out, dtype):
     """A generic trace, expanded to a dense array through the CG bases, is the
     `torch.einsum` trace of the dense tensor."""
