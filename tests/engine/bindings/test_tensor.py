@@ -116,6 +116,8 @@ def test_match_args_are_the_dataclass_fields():
     match Tensor.from_scalar(2.0):
         case Tensor(indices, itags, data):
             assert indices == () and itags == () and len(data) == 1
+        case _:
+            pytest.fail("the pattern did not match")
 
 
 @pytest.mark.parametrize(
