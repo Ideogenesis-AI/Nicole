@@ -47,15 +47,12 @@ from nicole import (
     U1Group,
     Z2Group,
     allclose,
-    conj,
     contract,
     decomp,
     deserialize,
     identity,
     oplus,
-    permute,
     serialize,
-    transpose,
 )
 
 from ..utils import assert_charge_neutral, assert_dtype_coherent
@@ -185,7 +182,7 @@ def test_clone_equals_the_original(tensor: Tensor):
 def test_permuting_by_the_inverse_order_restores_the_tensor(case):
     """Permuting axes and then applying the inverse permutation is the identity."""
     tensor, order = case
-    restored = permute(permute(tensor, order), _invert(order))
+    restored = tensor.permute(order).permute(_invert(order))
 
     assert restored.itags == tensor.itags
     assert restored.indices == tensor.indices
@@ -196,7 +193,7 @@ def test_permuting_by_the_inverse_order_restores_the_tensor(case):
 @given(tensors())
 def test_transpose_is_an_involution(tensor: Tensor):
     """Reversing every axis twice returns the original tensor."""
-    restored = transpose(transpose(tensor))
+    restored = tensor.transpose().transpose()
 
     assert restored.itags == tensor.itags
     assert allclose(restored, tensor, **_tolerance(tensor.dtype))
@@ -206,7 +203,7 @@ def test_transpose_is_an_involution(tensor: Tensor):
 @given(tensors())
 def test_conjugation_is_an_involution(tensor: Tensor):
     """Conjugating twice restores both the data and the index directions."""
-    restored = conj(conj(tensor))
+    restored = tensor.conj().conj()
 
     assert restored.indices == tensor.indices
     assert allclose(restored, tensor, **_tolerance(tensor.dtype))
@@ -235,7 +232,7 @@ def test_serialization_round_trip_preserves_the_tensor(tensor: Tensor):
 def test_permutation_preserves_the_norm(case):
     """Reordering axes moves data without changing the Frobenius norm."""
     tensor, order = case
-    permuted = permute(tensor, order)
+    permuted = tensor.permute(order)
 
     assert permuted.norm() == pytest.approx(tensor.norm(), rel=1e-5)
 
