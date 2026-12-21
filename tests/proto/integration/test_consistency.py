@@ -27,6 +27,7 @@ Each test states an agreement between two routes through different functions:
 - Scalars produced by contraction support arithmetic.
 - `insert_index` at the far end equals inserting in front and permuting, and an
   outer product equals a contraction over inserted trivial indices.
+- `contract` distributes over `oplus` on an axis that is not merged.
 - `einsum` equals the stepwise `contract`, `trace` and `permute` it stands for.
 
 Each operation on its own is tested under `tests/proto/operations`.
@@ -37,13 +38,14 @@ import math
 import pytest
 import torch
 
-from nicole import Direction, allclose, contract, einsum, identity, trace
+from nicole import Direction, allclose, contract, einsum, identity, oplus, trace
 
 from ..builders import (
     ABELIAN_GROUPS,
     GENERIC_GROUPS,
     GROUPS,
     align_itags,
+    dense,
     operands,
     random_tensor,
     tolerance,
@@ -235,6 +237,24 @@ def test_outer_product_equals_contraction_over_trivial_indices(group_name, subsc
     for X in (outer, mediated):
         assert_charge_neutral(X)
     assert allclose(outer, mediated, **tolerance(A.dtype))
+
+
+# =======================================================
+#                    oplus and contract
+# =======================================================
+
+@pytest.mark.parametrize("group_name", GROUPS)
+@pytest.mark.parametrize("subscripts", ["ab,bc", "abc,bd"])
+def test_contract_distributes_over_oplus(group_name, subscripts):
+    """Contracting a direct sum over an axis that is not merged equals the direct
+    sum of the contractions."""
+    A, D = operands(group_name, subscripts, seed=23)
+    (B,) = operands(group_name, subscripts.split(",")[0], seed=24, wide="a")
+    summed = contract(oplus(A, B, axes="a"), D)
+    separate = oplus(contract(A, D), contract(B, D), axes="a")
+    assert summed.itags == separate.itags
+    computed, expected = dense(summed, separate)
+    assert torch.allclose(computed, expected, **tolerance(A.dtype))
 
 
 # =======================================================
