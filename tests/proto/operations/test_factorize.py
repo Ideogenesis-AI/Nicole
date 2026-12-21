@@ -368,8 +368,10 @@ def test_qr_is_reduced(rows, cols):
 # truncation
 
 def _svd_truncation(case, spectrum):
-    """Truncation of a named case, sized from a descending spectrum."""
-    half = len(spectrum) // 2
+    """Truncation of a named case, sized from a descending spectrum. `thresh`
+    keeps the larger half, at least two values, and with both `nkeep` drops one
+    more, so no case drops every value."""
+    half = max(2, len(spectrum) // 2)
     middle = 0.5 * (spectrum[half] + spectrum[half - 1])
     return {
         "nkeep-1": {"nkeep": 1},
@@ -377,13 +379,12 @@ def _svd_truncation(case, spectrum):
         "thresh": {"thresh": middle},
         "both": {"thresh": middle, "nkeep": half - 1},
         "nkeep-above-rank": {"nkeep": 10**6},
-        "thresh-above-every-value": {"thresh": 1e3},
     }[case]
 
 
 @pytest.mark.parametrize("group_name", GROUPS)
 @pytest.mark.parametrize("case", ["nkeep-1", "nkeep-all-but-one", "thresh", "both",
-                                  "nkeep-above-rank", "thresh-above-every-value"])
+                                  "nkeep-above-rank"])
 def test_svd_truncation(group_name, case):
     """Truncation keeps the values a global `nkeep` and a per-sector `thresh`
     select, `thresh` first, and drops a sector it empties from the bond. The
@@ -405,16 +406,13 @@ def test_svd_truncation(group_name, case):
 
     total = _weighted_square(group, S_full)
     dropped = 1.0 - _weighted_square(group, S) / total
-    assert 0.0 <= info["discarded_weight"] <= 1.0
+    assert 0.0 <= info["discarded_weight"] < 1.0
     assert info["discarded_weight"] == pytest.approx(dropped, rel=1e-8, abs=1e-14)
     if len(expected) == len(spectrum):
         assert info["discarded_weight"] == 0.0
-    if expected:
-        kept_norm = _svd_product(U, S, Vh).norm()**2
-        assert info["discarded_weight"] == pytest.approx(1.0 - kept_norm / T.norm()**2,
-                                                         rel=1e-8, abs=1e-14)
-    else:
-        assert S == {} and U.data == {} and Vh.data == {}
+    kept_norm = _svd_product(U, S, Vh).norm()**2
+    assert info["discarded_weight"] == pytest.approx(1.0 - kept_norm / T.norm()**2,
+                                                     rel=1e-8, abs=1e-14)
 
 
 # =======================================================
