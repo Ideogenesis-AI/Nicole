@@ -57,6 +57,7 @@ from nicole import (
     serialize,
     transpose,
 )
+
 from ..utils import assert_charge_neutral, assert_dtype_coherent
 
 
@@ -146,9 +147,9 @@ _SETTINGS = settings(
 )
 
 
-# ------------------------------------------------------------
-#   Structural invariants
-# ------------------------------------------------------------
+# =======================================================
+#                  structural invariants
+# =======================================================
 
 @_SETTINGS
 @given(tensors())
@@ -175,9 +176,9 @@ def test_clone_equals_the_original(tensor: Tensor):
     assert allclose(copy, tensor, **_tolerance(tensor.dtype))
 
 
-# ------------------------------------------------------------
-#   Involutions and round trips
-# ------------------------------------------------------------
+# =======================================================
+#               involutions and round trips
+# =======================================================
 
 @_SETTINGS
 @given(tensor_and_permutation())
@@ -225,9 +226,9 @@ def test_serialization_round_trip_preserves_the_tensor(tensor: Tensor):
         assert set(restored.intw) == set(tensor.intw)
 
 
-# ------------------------------------------------------------
-#   Norm and scale invariants
-# ------------------------------------------------------------
+# =======================================================
+#                     norm invariants
+# =======================================================
 
 @_SETTINGS
 @given(tensor_and_permutation())
@@ -250,9 +251,9 @@ def test_trimming_zero_blocks_preserves_the_norm(tensor: Tensor):
     assert trimmed.norm() == pytest.approx(before, rel=1e-5)
 
 
-# ------------------------------------------------------------
-#   Operation invariants
-# ------------------------------------------------------------
+# =======================================================
+#                   operation invariants
+# =======================================================
 
 @_SETTINGS
 @given(tensors())
