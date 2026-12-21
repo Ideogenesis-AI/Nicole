@@ -123,7 +123,11 @@ def _weighted_square(group, blocks):
     return sum(group.irrep_dim(key[0]) * float((s**2).sum()) for key, s in blocks.items())
 
 
-# svd and qr: arguments and outputs
+# =======================================================
+#                  svd and qr: arguments
+# =======================================================
+
+# outputs
 
 def test_svd_returns_singular_values_by_key():
     """`svd` returns U, a dict of 1D singular values keyed `(q, q)`, and Vh, and
@@ -191,6 +195,8 @@ def test_factors_have_the_generic_layout(group_name):
         assert svd(T, axis)[2].intw and qr(T, axis)[1].intw
 
 
+# refusals
+
 def _axis_error_tensor(case, group_name):
     """Tensor and axis of one refused `svd` or `qr`."""
     T = random_tensor(group_name, 3, seed=4)
@@ -240,6 +246,8 @@ def test_svd_rejects(kwargs, match):
         svd(T, 0, **kwargs)
 
 
+# dtypes
+
 @pytest.mark.parametrize("dtype, value_dtype", [
     (torch.float32, torch.float32), (torch.float64, torch.float64),
     (torch.complex64, torch.float32), (torch.complex128, torch.float64),
@@ -259,7 +267,11 @@ def test_factor_dtypes(group_name, dtype, value_dtype):
     _assert_reconstructs(T, contract(Q, R, axes=(1, 0)), dtype)
 
 
-# svd and qr: correctness
+# =======================================================
+#                 svd and qr: correctness
+# =======================================================
+
+# reconstruction
 
 @pytest.mark.parametrize("group_name", ABELIAN_GROUPS)
 @pytest.mark.parametrize("order, axis", AXIS_CASES)
@@ -322,6 +334,8 @@ def test_qr_reconstructs_with_isometric_q_and_triangular_r(group_name, order, ax
         assert torch.equal(torch.tril(mat, diagonal=-1), torch.zeros_like(mat))
 
 
+# position sweeps
+
 def test_svd_and_qr_reconstruct_at_any_axis_position(axis_case):
     """The factors of a generic tensor contract back to it wherever the row axis
     sits in the coupling tree.
@@ -333,6 +347,8 @@ def test_svd_and_qr_reconstruct_at_any_axis_position(axis_case):
     _assert_reconstructs(T, _svd_product(*svd(T, axis)))
     _assert_reconstructs(T, contract(*qr(T, axis), axes=(1, 0)))
 
+
+# reduced qr
 
 @pytest.mark.parametrize("rows, cols", [(10, 3), (3, 10), (5, 5), (1, 1)],
                          ids=["thin", "wide", "square", "minimal"])
@@ -348,6 +364,8 @@ def test_qr_is_reduced(rows, cols):
     assert R.data[(0, 0)].shape == (rank, cols)
     _assert_reconstructs(T, contract(Q, R, axes=(1, 0)))
 
+
+# truncation
 
 def _svd_truncation(case, spectrum):
     """Truncation of a named case, sized from a descending spectrum."""
@@ -399,7 +417,9 @@ def test_svd_truncation(group_name, case):
         assert S == {} and U.data == {} and Vh.data == {}
 
 
-# The randomized engine
+# =======================================================
+#                  svd: randomized engine
+# =======================================================
 
 def _graded_tensor(seed=7):
     """3rd-order U(1) tensor whose sectors have comfortably different sizes."""
@@ -524,7 +544,11 @@ def test_random_engine_is_differentiable():
                for block in T.data.values())
 
 
-# eig: arguments and outputs
+# =======================================================
+#                      eig: arguments
+# =======================================================
+
+# itags
 
 def _square(group_name, seed, dtype=torch.float64, hermitian=False):
     """Random square matrix of a group, Hermitian on request."""
@@ -558,6 +582,8 @@ def test_eig_itags():
     assert eig(T, itag="eig_bond")[0].itags == ("i", "eig_bond")
 
 
+# refusals
+
 def _eig_error_tensor(case):
     """Tensor and arguments of one refused `eig`."""
     T = _square("U1", seed=21)
@@ -590,6 +616,8 @@ def test_eig_rejects(case, match):
     with pytest.raises(ValueError, match=match):
         eig(T, **kwargs)
 
+
+# dtypes and layout
 
 @pytest.mark.parametrize("group_name", ["U1", "SU2"])
 @pytest.mark.parametrize(
@@ -631,7 +659,11 @@ def test_eig_has_the_generic_layout(group_name, trunc):
                             math.sqrt(T.group.irrep_dim(key[0])), rel_tol=1e-6)
 
 
-# eig: correctness
+# =======================================================
+#                     eig: correctness
+# =======================================================
+
+# eigenvalue equation
 
 def _reduced(T, key):
     """Matrix of a block, without the trailing component axis of a generic one."""
@@ -697,6 +729,8 @@ def test_eig_reconstructs_through_the_tensor_api():
     product.retag(reference.itags)
     assert allclose(product, reference, rtol=1e-8, atol=1e-8)
 
+
+# truncation and order
 
 _SPECTRA = {0: [-2.0, 0.0, 5.0], 1: [-3.0, 1.0]}
 
