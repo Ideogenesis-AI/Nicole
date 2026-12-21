@@ -16,7 +16,13 @@
 # along with Nicole. If not, see <https://www.gnu.org/licenses/>.
 
 
-"""Tests for display module functions."""
+"""Tests for display module functions.
+
+The private formatting helpers are checked against tables of exact output. The
+summaries of tensors and indices are checked against worked examples, first for
+Abelian groups, then for the generic groups, whose blocks show their reduced
+multiplicity and a sign suffix.
+"""
 
 import pytest
 import torch
@@ -35,143 +41,70 @@ from nicole.proto.display import (
 )
 
 
-# Helper function tests
+# =======================================================
+#                    formatting helpers
+# =======================================================
+
+# _format_bytes
 
 @pytest.mark.proto_only
-def test_format_bytes_small():
-    """Test _format_bytes with small values."""
-    assert _format_bytes(0) == "0 B"
-    assert _format_bytes(100) == "100 B"
-    assert _format_bytes(1023) == "1023 B"
+@pytest.mark.parametrize("size, text", [
+    (0, "0 B"), (100, "100 B"), (1023, "1023 B"),
+    (1024, "1 kB"), (1536, "1.5 kB"), (2048, "2 kB"),
+    (1024 ** 2, "1 MB"), (5 * 1024 ** 2, "5 MB"), (1024 ** 3, "1 GB"),
+])
+def test_format_bytes(size, text):
+    """Sizes take binary prefixes and drop a trailing zero decimal."""
+    assert _format_bytes(size) == text
 
 
-@pytest.mark.proto_only
-def test_format_bytes_kilobytes():
-    """Test _format_bytes with kilobyte values."""
-    assert _format_bytes(1024) == "1 kB"
-    assert _format_bytes(2048) == "2 kB"
-    assert _format_bytes(1536) == "1.5 kB"
-
+# _format_single_value
 
 @pytest.mark.proto_only
-def test_format_bytes_megabytes():
-    """Test _format_bytes with megabyte values."""
-    assert _format_bytes(1024 * 1024) == "1 MB"
-    assert _format_bytes(5 * 1024 * 1024) == "5 MB"
+@pytest.mark.parametrize("value, text", [(3.14159, "3.142"), (2.0 + 3.0j, "2+3i"),
+                                         (1.0 - 2.0j, "1-2i")])
+def test_format_single_value(value, text):
+    assert _format_single_value(torch.tensor([[value]])) == text
 
 
-@pytest.mark.proto_only
-def test_format_bytes_gigabytes():
-    """Test _format_bytes with gigabyte values."""
-    assert _format_bytes(1024 * 1024 * 1024) == "1 GB"
-
+# _format_count_list
 
 @pytest.mark.proto_only
-def test_format_single_value_real():
-    """Test _format_single_value with real numbers."""
-    arr = torch.tensor([[3.14159]])
-    result = _format_single_value(arr)
-    assert "3.142" in result
+@pytest.mark.parametrize("counts, text", [([5], "5"), ([2, 3, 5], "2 x 3 x 5"),
+                                          ([1, 10, 100], "1 x 10 x 100"), ([], "0")])
+def test_format_count_list(counts, text):
+    assert _format_count_list(counts) == text
 
 
-@pytest.mark.proto_only
-def test_format_single_value_complex():
-    """Test _format_single_value with complex numbers."""
-    arr = torch.tensor([[2.0 + 3.0j]])
-    result = _format_single_value(arr)
-    assert "2" in result
-    assert "3" in result
-    assert "i" in result
-
+# _charge_components
 
 @pytest.mark.proto_only
-def test_format_single_value_negative_imaginary():
-    """Test _format_single_value with negative imaginary part."""
-    arr = torch.tensor([[1.0 - 2.0j]])
-    result = _format_single_value(arr)
-    assert "1" in result
-    assert "2" in result
-    assert "-" in result
+@pytest.mark.parametrize("charge, components", [(5, (5,)), (0, (0,)), ((1, 2, 3), (1, 2, 3)),
+                                                ([1, 2], (1, 2))])
+def test_charge_components(charge, components):
+    assert _charge_components(charge) == components
+
+
+# _group_signature
+
+@pytest.mark.proto_only
+@pytest.mark.parametrize("count, signature", [(1, "A"), (3, "A,A,A")])
+def test_group_signature(count, signature):
+    """An Abelian component reads `A`, once per charge component."""
+    index = Index(Direction.OUT, U1Group(), sectors=(Sector(0, 2),))
+    assert _group_signature([index], count) == signature
 
 
 @pytest.mark.proto_only
-def test_format_count_list_single():
-    """Test _format_count_list with single element."""
-    assert _format_count_list([5]) == "5"
+def test_group_signature_without_indices_is_empty():
+    assert _group_signature([], 0) == ""
 
 
-@pytest.mark.proto_only
-def test_format_count_list_multiple():
-    """Test _format_count_list with multiple elements."""
-    result = _format_count_list([2, 3, 5])
-    assert "2" in result
-    assert "3" in result
-    assert "5" in result
-    assert "x" in result
+# =======================================================
+#                      tensor_summary
+# =======================================================
 
-
-@pytest.mark.proto_only
-def test_format_count_list_padding():
-    """Test _format_count_list with different widths."""
-    result = _format_count_list([1, 10, 100])
-    # Three elements should be joined by two "x" separators
-    assert result.count("x") == 2
-
-
-@pytest.mark.proto_only
-def test_format_count_list_empty():
-    """Test _format_count_list with empty list."""
-    assert _format_count_list([]) == "0"
-
-
-@pytest.mark.proto_only
-def test_charge_components_scalar():
-    """Test _charge_components with scalar charge."""
-    assert _charge_components(5) == (5,)
-    assert _charge_components(0) == (0,)
-
-
-@pytest.mark.proto_only
-def test_charge_components_tuple():
-    """Test _charge_components with tuple charge."""
-    assert _charge_components((1, 2, 3)) == (1, 2, 3)
-
-
-@pytest.mark.proto_only
-def test_charge_components_list():
-    """Test _charge_components with list charge."""
-    assert _charge_components([1, 2]) == (1, 2)
-
-
-@pytest.mark.proto_only
-def test_group_signature_abelian():
-    """Test _group_signature with Abelian group."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    
-    sig = _group_signature([idx], 1)
-    assert "A" in sig
-
-
-@pytest.mark.proto_only
-def test_group_signature_multiple_components():
-    """Test _group_signature with multiple charge components."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    
-    sig = _group_signature([idx], 3)
-    assert sig.count("A") == 3
-    assert sig.count(",") == 2
-
-
-@pytest.mark.proto_only
-def test_group_signature_empty():
-    """Test _group_signature with empty indices."""
-    sig = _group_signature([], 0)
-    assert sig == ""
-
-
-# tensor_summary tests
+# header and blocks
 
 def test_tensor_summary_basic():
     """Test tensor_summary with basic tensor."""
@@ -252,7 +185,7 @@ def test_tensor_summary_multiple_blocks():
     
     # Should list blocks (at most 9 shown)
     lines = summary.split("\n")
-    block_lines = [l for l in lines if l.strip().startswith(("1.", "2.", "3."))]
+    block_lines = [line for line in lines if line.strip().startswith(("1.", "2.", "3."))]
     assert len(block_lines) > 0
 
 
@@ -284,6 +217,8 @@ def test_tensor_summary_truncates_many_blocks():
     if len(tensor.data) > 9:
         assert "more" in summary
 
+
+# scalars and empty tensors
 
 def test_tensor_summary_scalar_block():
     """Test tensor_summary with scalar (1x1) blocks."""
@@ -335,6 +270,8 @@ def test_tensor_summary_empty_scalar():
     assert "0 B" in summary
 
 
+# dtype, label and order
+
 def test_tensor_summary_complex_dtype():
     """Test tensor_summary with complex dtype."""
     group = U1Group()
@@ -380,7 +317,8 @@ def test_tensor_summary_custom_label():
     idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
     
     data = {(0, 0): torch.zeros((2, 2))}
-    tensor = Tensor(indices=(idx, idx.flip()), itags=("a", "b"), data=data, dtype=torch.float64, label="MyTensor")
+    tensor = Tensor(indices=(idx, idx.flip()), itags=("a", "b"), data=data,
+                    dtype=torch.float64, label="MyTensor")
     
     summary = str(tensor)
     
@@ -400,6 +338,8 @@ def test_tensor_summary_formatting_consistent():
     # Should be identical
     assert summary1 == summary2
 
+
+# group signature
 
 def test_tensor_summary_signature_product_group():
     """Test that a ProductGroup tensor reports its joined component name."""
@@ -427,7 +367,11 @@ def test_tensor_summary_signature_su2_group():
     assert "having 'SU2'" in summary
 
 
-# SU2 tensor_summary tests
+# =======================================================
+#              tensor_summary: generic groups
+# =======================================================
+
+# blocks and multiplicities
 
 def test_tensor_summary_su2_identity():
     """Test tensor_summary with SU2 identity tensor."""
@@ -537,7 +481,7 @@ def test_tensor_summary_su2_trims_reduced_multiplicity():
             assert not re.search(r'2x2x\d+x\d+', line), f"Found 4-D shape in: {line}"
 
 
-# Sign suffix tests
+# sign suffix
 
 def test_tensor_summary_su2_sign_suffix_positive_scalar_block():
     """Test that {+} is appended for a scalar SU(2) block with positive single weight.
@@ -598,7 +542,9 @@ def test_tensor_summary_su2_sign_suffix_absent_for_abelian():
     assert "{-}" not in summary
 
 
-# Tensor.show tests
+# =======================================================
+#                       Tensor.show
+# =======================================================
 
 def test_tensor_show_single_block_id(capsys):
     """Test that Tensor.show accepts a bare integer and prints that one block."""
@@ -638,7 +584,11 @@ def test_tensor_show_ignores_the_default_line_limit(capsys):
     assert len(block_lines) == len(block_ids) > 9
 
 
-# index_summary tests
+# =======================================================
+#                      index_summary
+# =======================================================
+
+# directions and sectors
 
 def test_index_summary_u1_out():
     """Test index_summary for a U1/OUT index: group name and direction character."""
@@ -685,6 +635,8 @@ def test_index_summary_multiple_sectors():
         assert str(dim) in summary
 
 
+# group names
+
 def test_index_summary_z2_group_name():
     """Test that Z2Group is identified by name 'Z2' in the header."""
     group = Z2Group()
@@ -716,6 +668,8 @@ def test_index_summary_product_group():
     assert "(0, 0)" in summary
     assert "(1, 1)" in summary
 
+
+# column widths and indentation
 
 def test_index_summary_column_width_charge():
     """Test that a charge string wider than 'Charge' (6 chars) widens the column."""
@@ -767,6 +721,8 @@ def test_index_summary_indentation_product():
     assert len(data_lines) == 1
     assert data_lines[0].startswith("      (0, 0)")
 
+
+# str and repr
 
 def test_index_summary_str_repr_equal():
     """Test that str(index) and repr(index) return identical strings."""
