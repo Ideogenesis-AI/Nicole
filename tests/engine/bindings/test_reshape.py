@@ -106,6 +106,8 @@ def test_slots_are_tuples_of_named_fields():
             assert isinstance(charges, tuple) and isinstance(path, tuple)
             assert isinstance(dims, tuple) and isinstance(fused_charge, int)
             assert offset == 0 and component == 0
+        case _:
+            pytest.fail("the pattern did not match")
     assert slot.rows == dims[0] * dims[1]
     assert slot == reshape_map.slots_of(slot.charges)[0]
     assert hash(slot) == hash(reshape_map.slots_of(slot.charges)[0])
