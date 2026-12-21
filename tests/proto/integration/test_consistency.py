@@ -55,7 +55,9 @@ from ..utils import assert_charge_neutral
 CONTRACTIONS = ["ab,bc", "abc,bcd", "abcde,bdf"]
 
 
-# Linearity of contract
+# =======================================================
+#                  linearity of contract
+# =======================================================
 
 @pytest.mark.parametrize("group_name", GROUPS)
 @pytest.mark.parametrize("subscripts", CONTRACTIONS)
@@ -101,7 +103,9 @@ def test_inner_product_is_sesquilinear(group_name, order):
     assert abs(combined - separate) <= 1e-10 * max(1.0, abs(separate))
 
 
-# contract and permute
+# =======================================================
+#                   contract and permute
+# =======================================================
 
 @pytest.mark.parametrize("group_name", GROUPS)
 @pytest.mark.parametrize(
@@ -123,7 +127,9 @@ def test_contract_commutes_with_permute(group_name, subscripts, perm):
     assert allclose(align_itags(permuted, direct.itags), direct, **tolerance(A.dtype))
 
 
-# contract and trace
+# =======================================================
+#                    contract and trace
+# =======================================================
 
 @pytest.mark.parametrize("group_name", GROUPS)
 @pytest.mark.parametrize("subscripts", ["abc,bcd", "abcde,bcdfg"])
@@ -161,7 +167,9 @@ def test_trace_equals_contracting_with_identities(group_name, subscripts):
     assert allclose(stepwise, traced, **tolerance(T.dtype))
 
 
-# Scalars
+# =======================================================
+#                         scalars
+# =======================================================
 
 @pytest.mark.parametrize("group_name", ["U1", "SU2"])
 def test_scalar_results_support_arithmetic(group_name):
@@ -176,7 +184,9 @@ def test_scalar_results_support_arithmetic(group_name):
         assert math.isclose(combined.item(), expected, rel_tol=1e-10, abs_tol=1e-12)
 
 
-# insert_index
+# =======================================================
+#                insert_index and contract
+# =======================================================
 
 @pytest.mark.parametrize("group_name", GENERIC_GROUPS)
 @pytest.mark.parametrize("order", [2, 3, 4, 6])
@@ -227,7 +237,9 @@ def test_outer_product_equals_contraction_over_trivial_indices(group_name, subsc
     assert allclose(outer, mediated, **tolerance(A.dtype))
 
 
-# einsum against the stepwise operations
+# =======================================================
+#            einsum and the stepwise operations
+# =======================================================
 
 def _outer(A, B):
     return contract(A, B, axes=([], []))
