@@ -191,6 +191,8 @@ def test_sector_supports_pattern_matching():
     match Sector(3, 4):
         case Sector(charge, dim):
             assert (charge, dim) == (3, 4)
+        case _:
+            pytest.fail("the pattern did not match")
 
 
 def test_sector_survives_pickle_and_copies():
