@@ -422,9 +422,10 @@ def _expected_kept(spectrum, trunc):
 
 def _truncations(spectrum):
     """A `nkeep` that drops the smallest value, a `thresh` that keeps the larger
-    half, and both at once, so that each cuts something different."""
+    half, at least two values, and both at once, where `nkeep` drops one more,
+    so that each cuts something different and none drops every value."""
     values = [v for v, _ in spectrum]
-    half = len(values) // 2
+    half = max(2, len(values) // 2)
     middle = 0.5 * (values[half] + values[half - 1])
     return [{"nkeep": len(values) - 1}, {"thresh": middle},
             {"thresh": middle, "nkeep": half - 1}]
