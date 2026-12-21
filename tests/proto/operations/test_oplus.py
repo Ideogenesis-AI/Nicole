@@ -16,1364 +16,374 @@
 # along with Nicole. If not, see <https://www.gnu.org/licenses/>.
 
 
-"""Tests for oplus (direct sum) operation."""
+"""Tests for oplus (direct sum) operation.
 
-import torch
+The arguments section pins down the forms of `axes` that agree, what the output
+inherits from its operands, and every refusal. The correctness section checks
+the direct sum against a block-diagonal reference: on a merged axis, each sector
+of the dense output holds the part of the first operand followed by the part of
+the second, and on an axis that is not merged, both operands share the sectors.
+The reference runs across the Abelian and generic groups of `builders`, with
+operands whose merged axes carry different sectors. Laws follow: the squared
+norms add, and the direct sum is associative.
+"""
+
+import math
+
 import pytest
+import torch
 
-from nicole import Direction, Index, Sector, Tensor, U1Group, Z2Group, SU2Group
-from nicole import contract, oplus
-from nicole.symmetry.product import ProductGroup
-from nicole.proto.symmetry import delegate as dg
-from ..utils import assert_charge_neutral
+from nicole import Direction, Index, ProductGroup, Sector, Tensor, U1Group, oplus
+
+from ..builders import (
+    GENERIC_GROUPS,
+    GROUPS,
+    dense,
+    make_group,
+    operands,
+    random_tensor,
+    tolerance,
+)
+from ..utils import assert_charge_neutral, assert_dtype_coherent
+
+# Merged axes of each order, by position, with `None` for every axis. A merged
+# axis of the second operand draws from the wide palette, so order 4 merges two
+# axes only.
+MERGES = [
+    pytest.param(2, None, id="2-all"),
+    pytest.param(2, [1], id="2-last"),
+    pytest.param(3, None, id="3-all"),
+    pytest.param(3, [0], id="3-first"),
+    pytest.param(3, [0, 2], id="3-outer"),
+    pytest.param(4, [1, 3], id="4-alternate"),
+]
 
 
-# ============================================================================
-# Basic functionality tests
-# ============================================================================
+def _summands(group_name, order, merged, dtype=torch.float64, seed=0):
+    """Two random tensors that `oplus` accepts over `merged`, the second with
+    the wide palette on the merged axes."""
+    letters = "abcd"[:order]
+    wide = letters if merged is None else "".join(letters[i] for i in merged)
+    (A,) = operands(group_name, letters, seed=seed, dtype=dtype)
+    (B,) = operands(group_name, letters, seed=seed + 50, dtype=dtype, wide=wide)
+    return A, B
 
-def test_oplus_all_axes_default():
-    """Test that default behavior merges all axes."""
-    group = U1Group()
-    
-    # Tensor A with sectors [(0, 2), (1, 3)]
-    idx_A0 = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
-    idx_A1 = Index(Direction.IN, group, sectors=(Sector(0, 3), Sector(1, 2)))
-    A = Tensor.random([idx_A0, idx_A1], seed=1, itags=['i', 'j'])
-    
-    # Tensor B with sectors [(0, 1), (2, 2)]
-    idx_B0 = Index(Direction.OUT, group, sectors=(Sector(0, 1), Sector(2, 2)))
-    idx_B1 = Index(Direction.IN, group, sectors=(Sector(0, 2), Sector(2, 1)))
-    B = Tensor.random([idx_B0, idx_B1], seed=2, itags=['i', 'j'])
-    
-    # Default: merge all axes
+
+def _matrix(sectors_a, sectors_b, blocks):
+    """U(1) matrix of row sectors `sectors_a` and column sectors `sectors_b`,
+    holding `blocks` by charge."""
+    group = make_group("U1")
+    rows = Index(Direction.OUT, group, sectors=tuple(Sector(q, d) for q, d in sectors_a))
+    cols = Index(Direction.IN, group, sectors=tuple(Sector(q, d) for q, d in sectors_b))
+    data = {(q, q): block.to(torch.float64) for q, block in blocks.items()}
+    return Tensor(indices=(rows, cols), itags=("i", "j"), data=data, dtype=torch.float64)
+
+
+# =======================================================
+#                     oplus: arguments
+# =======================================================
+
+# forms of axes
+
+@pytest.mark.parametrize("group_name", ["U1", "SU2"])
+@pytest.mark.parametrize(
+    "merged, forms",
+    [
+        pytest.param(None, [[0, 1, 2], ["a", "b", "c"], (2, 0, 1)], id="all"),
+        pytest.param([0], [0, "a", ["a"], [0, 0]], id="first"),
+        pytest.param([0, 2], [[2, 0], ["c", "a"]], id="outer"),
+    ],
+)
+def test_oplus_axes_forms_agree(group_name, merged, forms):
+    """An axis by position or itag, alone or in a sequence, in any order and with
+    repetitions, merges alike."""
+    A, B = _summands(group_name, 3, merged, seed=1)
+    reference = oplus(A, B, merged)
+    for axes in forms:
+        C = oplus(A, B, axes)
+        assert C.indices == reference.indices
+        assert set(C.data) == set(reference.data)
+        computed, expected = dense(C, reference)
+        assert torch.allclose(computed, expected)
+
+
+# inherited metadata
+
+@pytest.mark.parametrize("group_name", GROUPS)
+def test_oplus_takes_itags_and_label_of_the_first_operand(group_name):
+    """The output keeps the itags and label of `A`, conserves charge, holds new
+    intertwiners, and keeps the CG specification of each block."""
+    A, B = _summands(group_name, 3, None, seed=2)
+    A.label, B.label = "TensorA", "TensorB"
     C = oplus(A, B)
-    
-    # Check index 0: should have sectors [(0, 3), (1, 3), (2, 2)]
-    assert len(C.indices[0].sectors) == 3
-    dim_map_0 = C.indices[0].sector_dim_map()
-    assert dim_map_0[0] == 3  # 2 + 1
-    assert dim_map_0[1] == 3  # 3 + 0
-    assert dim_map_0[2] == 2  # 0 + 2
-    
-    # Check index 1: should have sectors [(0, 5), (1, 2), (2, 1)]
-    assert len(C.indices[1].sectors) == 3
-    dim_map_1 = C.indices[1].sector_dim_map()
-    assert dim_map_1[0] == 5  # 3 + 2
-    assert dim_map_1[1] == 2  # 2 + 0
-    assert dim_map_1[2] == 1  # 0 + 1
-    
-    # Check charge conservation
+    assert C.itags == A.itags
+    assert C.label == "TensorA"
     assert_charge_neutral(C)
-
-
-def test_oplus_simple_u1():
-    """Test simple direct sum with non-overlapping sectors."""
-    group = U1Group()
-    
-    # A has sector 0, B has sector 1 (non-overlapping)
-    idx_A = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    idx_B = Index(Direction.OUT, group, sectors=(Sector(1, 3),))
-    
-    A = Tensor.random([idx_A, idx_A.flip()], seed=10, itags=['a', 'b'])
-    B = Tensor.random([idx_B, idx_B.flip()], seed=20, itags=['a', 'b'])
-    
-    C = oplus(A, B)
-    
-    # Result should have both sectors
-    dim_map = C.indices[0].sector_dim_map()
-    assert 0 in dim_map
-    assert 1 in dim_map
-    assert dim_map[0] == 2
-    assert dim_map[1] == 3
-
-
-def test_oplus_overlapping_sectors():
-    """Test direct sum with some overlapping charge sectors."""
-    group = U1Group()
-    
-    # Both have sector 0, but different dimensions
-    idx_A = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
-    idx_B = Index(Direction.OUT, group, sectors=(Sector(0, 1), Sector(2, 2)))
-    
-    A = Tensor.random([idx_A, idx_A.flip()], seed=30, itags=['a', 'b'])
-    B = Tensor.random([idx_B, idx_B.flip()], seed=40, itags=['a', 'b'])
-    
-    C = oplus(A, B)
-    
-    # Check merged dimensions
-    dim_map = C.indices[0].sector_dim_map()
-    assert dim_map[0] == 3  # 2 + 1
-    assert dim_map[1] == 3  # 3 + 0
-    assert dim_map[2] == 2  # 0 + 2
-
-
-def test_oplus_identical_sectors():
-    """Test direct sum with identical sector structure produces block-diagonal."""
-    group = U1Group()
-    
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
-    
-    A = Tensor.random([idx, idx.flip()], seed=50, itags=['a', 'b'])
-    B = Tensor.random([idx, idx.flip()], seed=60, itags=['a', 'b'])
-    
-    C = oplus(A, B)
-    
-    # Dimensions should double
-    dim_map = C.indices[0].sector_dim_map()
-    assert dim_map[0] == 4  # 2 + 2
-    assert dim_map[1] == 6  # 3 + 3
-    
-    # Check block-diagonal structure for charge (0, 0)
-    if (0, 0) in C.data:
-        block = C.data[(0, 0)]
-        assert block.shape == (4, 4)
-        
-        # Top-left should be from A, bottom-right from B
-        # Off-diagonal blocks should be zero
-        assert torch.allclose(block[0:2, 2:4], torch.zeros_like(block[0:2, 2:4]), atol=1e-10)
-        assert torch.allclose(block[2:4, 0:2], torch.zeros_like(block[2:4, 0:2]), atol=1e-10)
-
-
-# ============================================================================
-# Selective axes tests
-# ============================================================================
-
-def test_oplus_single_axis_by_int():
-    """Test merging only axis 0 using integer specification."""
-    group = U1Group()
-    
-    # Create tensors where axis 1 matches exactly
-    # For charge conservation: OUT - IN = 0, so we need matching charges
-    idx_A0 = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
-    idx_B0 = Index(Direction.OUT, group, sectors=(Sector(0, 1), Sector(1, 2)))
-    idx_match = Index(Direction.IN, group, sectors=(Sector(0, 3), Sector(1, 5)))
-    
-    A = Tensor.random([idx_A0, idx_match], seed=100, itags=['i', 'j'])
-    B = Tensor.random([idx_B0, idx_match], seed=200, itags=['i', 'j'])
-    
-    C = oplus(A, B, axes=[0])
-    
-    # Index 0 should be merged
-    dim_map_0 = C.indices[0].sector_dim_map()
-    assert dim_map_0[0] == 3  # 2 + 1
-    assert dim_map_0[1] == 5  # 3 + 2
-    
-    # Index 1 should be unchanged
-    dim_map_1 = C.indices[1].sector_dim_map()
-    assert dim_map_1[0] == 3
-    assert dim_map_1[1] == 5
-    assert len(dim_map_1) == 2
-
-
-def test_oplus_single_axis_by_itag():
-    """Test merging only axis using itag specification."""
-    group = U1Group()
-    
-    idx_A0 = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
-    idx_B0 = Index(Direction.OUT, group, sectors=(Sector(0, 1), Sector(1, 2)))
-    idx_match = Index(Direction.IN, group, sectors=(Sector(0, 3), Sector(1, 5)))
-    
-    A = Tensor.random([idx_A0, idx_match], seed=110, itags=['i', 'j'])
-    B = Tensor.random([idx_B0, idx_match], seed=210, itags=['i', 'j'])
-    
-    C = oplus(A, B, axes=['i'])
-    
-    # Same result as test_oplus_single_axis_by_int
-    dim_map_0 = C.indices[0].sector_dim_map()
-    assert dim_map_0[0] == 3
-    assert dim_map_0[1] == 5
-
-
-def test_oplus_single_int_no_list():
-    """Test merging single axis using bare int (not wrapped in list)."""
-    group = U1Group()
-    
-    idx_A0 = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
-    idx_B0 = Index(Direction.OUT, group, sectors=(Sector(0, 1), Sector(1, 2)))
-    idx_match = Index(Direction.IN, group, sectors=(Sector(0, 3), Sector(1, 5)))
-    
-    A = Tensor.random([idx_A0, idx_match], seed=100, itags=['i', 'j'])
-    B = Tensor.random([idx_B0, idx_match], seed=200, itags=['i', 'j'])
-    
-    # Use bare int instead of [0]
-    C = oplus(A, B, axes=0)
-    
-    # Should have same result as axes=[0]
-    dim_map_0 = C.indices[0].sector_dim_map()
-    assert dim_map_0[0] == 3  # 2 + 1
-    assert dim_map_0[1] == 5  # 3 + 2
-    
-    # Index 1 should be unchanged
-    dim_map_1 = C.indices[1].sector_dim_map()
-    assert dim_map_1[0] == 3
-    assert dim_map_1[1] == 5
-    assert len(dim_map_1) == 2
-
-
-def test_oplus_single_str_no_list():
-    """Test merging single axis using bare string itag (not wrapped in list)."""
-    group = U1Group()
-    
-    idx_A0 = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
-    idx_B0 = Index(Direction.OUT, group, sectors=(Sector(0, 1), Sector(1, 2)))
-    idx_match = Index(Direction.IN, group, sectors=(Sector(0, 3), Sector(1, 5)))
-    
-    A = Tensor.random([idx_A0, idx_match], seed=110, itags=['i', 'j'])
-    B = Tensor.random([idx_B0, idx_match], seed=210, itags=['i', 'j'])
-    
-    # Use bare string instead of ['i']
-    C = oplus(A, B, axes='i')
-    
-    # Should have same result as axes=['i']
-    dim_map_0 = C.indices[0].sector_dim_map()
-    assert dim_map_0[0] == 3
-    assert dim_map_0[1] == 5
-    
-    # Index 1 should be unchanged
-    dim_map_1 = C.indices[1].sector_dim_map()
-    assert dim_map_1[0] == 3
-    assert dim_map_1[1] == 5
-
-
-def test_oplus_multiple_axes():
-    """Test merging multiple non-contiguous axes [0, 2] with axis 1 matching."""
-    group = U1Group()
-    
-    # For charge conservation with 3 indices: OUT + OUT - IN = 0
-    # So charge_0 + charge_1 - charge_2 = 0, which means charge_2 = charge_0 + charge_1
-    idx_match = Index(Direction.OUT, group, sectors=(Sector(0, 4),))
-    
-    # A: OUT(0) + OUT(0) - IN(0) = 0 ✓
-    idx_A0 = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    idx_A2 = Index(Direction.IN, group, sectors=(Sector(0, 3),))
-    
-    # B: OUT(0) + OUT(0) - IN(0) = 0 ✓
-    idx_B0 = Index(Direction.OUT, group, sectors=(Sector(0, 1),))
-    idx_B2 = Index(Direction.IN, group, sectors=(Sector(0, 2),))
-    
-    A = Tensor.random([idx_A0, idx_match, idx_A2], seed=120, itags=['i', 'j', 'k'])
-    B = Tensor.random([idx_B0, idx_match, idx_B2], seed=220, itags=['i', 'j', 'k'])
-    
-    C = oplus(A, B, axes=[0, 2])
-    
-    # Axes 0 and 2 should be merged
-    dim_map_0 = C.indices[0].sector_dim_map()
-    assert 0 in dim_map_0
-    assert dim_map_0[0] == 3  # 2 + 1
-    
-    dim_map_2 = C.indices[2].sector_dim_map()
-    assert 0 in dim_map_2
-    assert dim_map_2[0] == 5  # 3 + 2
-    
-    # Axis 1 should be unchanged
-    dim_map_1 = C.indices[1].sector_dim_map()
-    assert dim_map_1[0] == 4
-    assert len(dim_map_1) == 1
-
-
-def test_oplus_last_axis_only():
-    """Test merging only the last axis."""
-    group = U1Group()
-    
-    # Non-merged axis must match exactly between A and B
-    idx_match = Index(Direction.OUT, group, sectors=(Sector(0, 3), Sector(1, 2)))
-    
-    # A: OUT(0) - IN(0) = 0 ✓ and OUT(1) - IN(1) = 0 ✓
-    idx_A1 = Index(Direction.IN, group, sectors=(Sector(0, 2), Sector(1, 3)))
-    
-    # B: OUT(0) - IN(0) = 0 ✓ and OUT(1) - IN(1) = 0 ✓
-    idx_B1 = Index(Direction.IN, group, sectors=(Sector(0, 4), Sector(1, 5)))
-    
-    A = Tensor.random([idx_match, idx_A1], seed=130, itags=['i', 'j'])
-    B = Tensor.random([idx_match, idx_B1], seed=230, itags=['i', 'j'])
-    
-    C = oplus(A, B, axes=[1])
-    
-    # Axis 0 unchanged
-    dim_map_0 = C.indices[0].sector_dim_map()
-    assert dim_map_0[0] == 3
-    assert dim_map_0[1] == 2
-    
-    # Axis 1 merged
-    dim_map_1 = C.indices[1].sector_dim_map()
-    assert dim_map_1[0] == 6  # 2 + 4
-    assert dim_map_1[1] == 8  # 3 + 5
-
-
-# ============================================================================
-# Validation tests
-# ============================================================================
-
-def test_oplus_incompatible_num_indices():
-    """Test that error is raised for different number of indices."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    
-    A = Tensor.random([idx, idx.flip()], seed=1, itags=['a', 'b'])
-    B = Tensor.random([idx, idx.flip(), idx], seed=2, itags=['a', 'b', 'c'])
-    
-    with pytest.raises(ValueError, match="same number of indices"):
-        oplus(A, B)
-
-
-def test_oplus_incompatible_groups():
-    """Test error for mismatched symmetry groups on merged axes."""
-    u1_group = U1Group()
-    z2_group = Z2Group()
-    
-    idx_u1 = Index(Direction.OUT, u1_group, sectors=(Sector(0, 2),))
-    idx_z2 = Index(Direction.OUT, z2_group, sectors=(Sector(0, 2),))
-    
-    A = Tensor.random([idx_u1, idx_u1.flip()], seed=1, itags=['a', 'b'])
-    B = Tensor.random([idx_z2, idx_z2.flip()], seed=2, itags=['a', 'b'])
-    
-    with pytest.raises(ValueError, match="same symmetry group"):
-        oplus(A, B)
-
-
-def test_oplus_incompatible_directions():
-    """Test error for mismatched directions on merged axes."""
-    group = U1Group()
-    idx_out = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    idx_in = Index(Direction.IN, group, sectors=(Sector(0, 2),))
-    
-    A = Tensor.random([idx_out, idx_out.flip()], seed=1, itags=['a', 'b'])
-    B = Tensor.random([idx_in, idx_in.flip()], seed=2, itags=['a', 'b'])
-    
-    with pytest.raises(ValueError, match="same direction"):
-        oplus(A, B)
-
-
-def test_oplus_non_merged_axes_disjoint_sectors():
-    """Test that non-merged axes with entirely disjoint charge sectors are allowed.
-
-    Non-merged axes only require that shared sectors agree in dimension; sectors
-    exclusive to one tensor are simply unioned into the output index.
-    """
-    group = U1Group()
-
-    # Axis 0 (merged): A has charge 0, B has charge 1 (disjoint, but merged so no constraint)
-    idx_A0 = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    idx_B0 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-
-    # Axis 1 (non-merged): A has charge 0, B has charge 1 — disjoint, no shared sectors
-    idx_A1 = Index(Direction.IN, group, sectors=(Sector(0, 5),))
-    idx_B1 = Index(Direction.IN, group, sectors=(Sector(1, 5),))
-
-    A = Tensor.random([idx_A0, idx_A1], seed=1, itags=['i', 'j'])
-    B = Tensor.random([idx_B0, idx_B1], seed=2, itags=['i', 'j'])
-
-    # Should succeed: no shared sectors on axis 1 means no dimension constraint to violate
-    C = oplus(A, B, axes=[0])
-
-    # Output axis 1 should be the union: charges {0, 1}
-    dim_map_1 = C.indices[1].sector_dim_map()
-    assert dim_map_1[0] == 5
-    assert dim_map_1[1] == 5
-    assert len(dim_map_1) == 2
-
-    # Charge conservation: A's blocks have c_0 == c_1; B's blocks have c_0 == c_1
-    # A block (0, 0), B block (1, 1)
-    assert_charge_neutral(C)
-
-
-def test_oplus_non_merged_axes_shared_dim_mismatch_still_errors():
-    """Test that shared sectors on non-merged axes with mismatched dimensions still raise."""
-    group = U1Group()
-
-    idx_A0 = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
-    idx_B0 = Index(Direction.OUT, group, sectors=(Sector(0, 1), Sector(1, 2)))
-
-    # Both share charge 0 on axis 1 (non-merged) but with different dimensions
-    idx_A1 = Index(Direction.IN, group, sectors=(Sector(0, 5), Sector(1, 4)))
-    idx_B1 = Index(Direction.IN, group, sectors=(Sector(0, 3), Sector(1, 4)))  # dim for charge 0 differs
-
-    A = Tensor.random([idx_A0, idx_A1], seed=1, itags=['i', 'j'])
-    B = Tensor.random([idx_B0, idx_B1], seed=2, itags=['i', 'j'])
-
-    with pytest.raises(ValueError, match="identical dimensions"):
-        oplus(A, B, axes=[0])
-
-
-def test_oplus_non_merged_axes_dimension_mismatch():
-    """Test error if non-merged axes have same charge but different dimensions."""
-    group = U1Group()
-    
-    # Both tensors need charge 0 on axis 0 and axis 1 for charge conservation
-    idx_A0 = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
-    idx_B0 = Index(Direction.OUT, group, sectors=(Sector(0, 1), Sector(1, 2)))
-    
-    # Same charges but different dimensions on non-merged axis
-    idx_A1 = Index(Direction.IN, group, sectors=(Sector(0, 5), Sector(1, 4)))
-    idx_B1 = Index(Direction.IN, group, sectors=(Sector(0, 3), Sector(1, 4)))  # Different dimension for charge 0!
-    
-    A = Tensor.random([idx_A0, idx_A1], seed=1, itags=['i', 'j'])
-    B = Tensor.random([idx_B0, idx_B1], seed=2, itags=['i', 'j'])
-    
-    with pytest.raises(ValueError, match="identical dimensions"):
-        oplus(A, B, axes=[0])
-
-
-def test_oplus_invalid_axes_int():
-    """Test error for out-of-bounds integer axes."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    
-    A = Tensor.random([idx, idx.flip()], seed=1, itags=['a', 'b'])
-    B = Tensor.random([idx, idx.flip()], seed=2, itags=['a', 'b'])
-    
-    with pytest.raises(ValueError, match="Invalid axis"):
-        oplus(A, B, axes=[0, 5])
-
-
-@pytest.mark.parametrize("group", [U1Group(), SU2Group()], ids=["U1", "SU2"])
-@pytest.mark.parametrize("axes", [[], ()], ids=["list", "tuple"])
-def test_oplus_empty_axes(group, axes):
-    """Test that an empty sequence of axes is refused, whatever the group."""
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 1), Sector(1, 2)))
-
-    A = Tensor.random([idx, idx.flip()], seed=1, itags=['a', 'b'])
-    B = Tensor.random([idx, idx.flip()], seed=2, itags=['a', 'b'])
-
-    with pytest.raises(ValueError, match="at least one axis to merge"):
-        oplus(A, B, axes=axes)
-
-
-def test_oplus_invalid_axes_itag():
-    """Test error for non-existent itag."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    
-    A = Tensor.random([idx, idx.flip()], seed=1, itags=['a', 'b'])
-    B = Tensor.random([idx, idx.flip()], seed=2, itags=['a', 'b'])
-    
-    with pytest.raises(ValueError, match="not found"):
-        oplus(A, B, axes=['c'])
-
-
-def test_oplus_invalid_single_str_itag():
-    """Test error for non-existent single string itag (not in list)."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    
-    A = Tensor.random([idx, idx.flip()], seed=1, itags=['a', 'b'])
-    B = Tensor.random([idx, idx.flip()], seed=2, itags=['a', 'b'])
-    
-    with pytest.raises(ValueError, match="not found"):
-        oplus(A, B, axes='c')
-
-
-def test_oplus_scalar_error():
-    """Test that scalars raise an error."""
-    s1 = Tensor.from_scalar(3.14)
-    s2 = Tensor.from_scalar(2.71)
-    
-    with pytest.raises(ValueError, match="scalar"):
-        oplus(s1, s2)
-
-
-# ============================================================================
-# Multi-index tests
-# ============================================================================
-
-def test_oplus_2nd_order():
-    """Test basic 2-index tensor case."""
-    group = U1Group()
-    
-    idx_A = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    idx_B = Index(Direction.OUT, group, sectors=(Sector(1, 3),))
-    
-    A = Tensor.random([idx_A, idx_A.flip()], seed=300, itags=['a', 'b'])
-    B = Tensor.random([idx_B, idx_B.flip()], seed=400, itags=['a', 'b'])
-    
-    C = oplus(A, B)
-    
-    assert len(C.indices) == 2
-    assert C.indices[0].dim == 5  # 2 + 3
-    assert C.indices[1].dim == 5  # 2 + 3
-
-
-def test_oplus_3rd_order():
-    """Test that oplus works for 3-index tensors."""
-    group = U1Group()
-    
-    # For charge conservation with 3 indices (OUT, IN, OUT): charge_0 - charge_1 + charge_2 = 0
-    # Using charge 0 for all: 0 - 0 + 0 = 0 ✓
-    idx_A = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    idx_B = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    
-    A = Tensor.random([idx_A, idx_A.flip(), idx_A], seed=310, itags=['a', 'b', 'c'])
-    B = Tensor.random([idx_B, idx_B.flip(), idx_B], seed=410, itags=['a', 'b', 'c'])
-    
-    C = oplus(A, B)
-    
-    assert len(C.indices) == 3
-    for idx in C.indices:
-        assert idx.dim == 4  # 2 + 2
-
-
-def test_oplus_4th_order_partial():
-    """Test merging 2 of 4 axes."""
-    group = U1Group()
-    
-    # For 4 indices (OUT, IN, OUT, OUT): charge_0 - charge_1 + charge_2 + charge_3 = 0
-    # Using all 0: 0 - 0 + 0 + 0 = 0 ✓
-    idx_A0 = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    idx_B0 = Index(Direction.OUT, group, sectors=(Sector(0, 3),))
-    
-    idx_match1 = Index(Direction.IN, group, sectors=(Sector(0, 3),))
-    idx_match3 = Index(Direction.OUT, group, sectors=(Sector(0, 4),))
-    
-    A = Tensor.random([idx_A0, idx_match1, idx_A0, idx_match3], 
-                      seed=320, itags=['a', 'b', 'c', 'd'])
-    B = Tensor.random([idx_B0, idx_match1, idx_B0, idx_match3], 
-                      seed=420, itags=['a', 'b', 'c', 'd'])
-    
-    C = oplus(A, B, axes=[0, 2])
-    
-    # Merged axes should have charge 0
-    assert 0 in C.indices[0].sector_dim_map()
-    assert C.indices[0].sector_dim_map()[0] == 5  # 2 + 3
-    assert 0 in C.indices[2].sector_dim_map()
-    assert C.indices[2].sector_dim_map()[0] == 5  # 2 + 3
-    
-    # Non-merged axes unchanged
-    assert C.indices[1].sector_dim_map()[0] == 3
-    assert C.indices[3].sector_dim_map()[0] == 4
-
-
-# ============================================================================
-# Symmetry tests
-# ============================================================================
-
-def test_oplus_z2_symmetry():
-    """Test oplus with Z2 symmetry."""
-    group = Z2Group()
-    
-    idx_A = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
-    idx_B = Index(Direction.OUT, group, sectors=(Sector(0, 1), Sector(1, 2)))
-    
-    A = Tensor.random([idx_A, idx_A.flip()], seed=500, itags=['a', 'b'])
-    B = Tensor.random([idx_B, idx_B.flip()], seed=600, itags=['a', 'b'])
-    
-    C = oplus(A, B)
-    
-    dim_map = C.indices[0].sector_dim_map()
-    assert dim_map[0] == 3  # 2 + 1
-    assert dim_map[1] == 5  # 3 + 2
-
-
-def test_oplus_product_group():
-    """Test oplus with ProductGroup (U1×U1)."""
-    group = ProductGroup((U1Group(), U1Group()))
-    
-    # Sectors with tuple charges
-    idx_A = Index(Direction.OUT, group, sectors=(
-        Sector((0, 0), 2),
-        Sector((1, 0), 3)
-    ))
-    idx_B = Index(Direction.OUT, group, sectors=(
-        Sector((0, 0), 1),
-        Sector((0, 1), 2)
-    ))
-    
-    A = Tensor.random([idx_A, idx_A.flip()], seed=700, itags=['a', 'b'])
-    B = Tensor.random([idx_B, idx_B.flip()], seed=800, itags=['a', 'b'])
-    
-    C = oplus(A, B)
-    
-    dim_map = C.indices[0].sector_dim_map()
-    assert dim_map[(0, 0)] == 3  # 2 + 1
-    assert dim_map[(1, 0)] == 3  # 3 + 0
-    assert dim_map[(0, 1)] == 2  # 0 + 2
+    if C.intw is not None:
+        for key, bridge in C.intw.items():
+            assert bridge is not A.intw.get(key) and bridge is not B.intw.get(key)
+            source = A.intw.get(key) or B.intw[key]
+            assert bridge.cgspec == source.cgspec
 
 
 @pytest.mark.parametrize("group_name", ["U1", "Z2", "SU2", "U1xSU2"])
-@pytest.mark.parametrize("dtype", [torch.complex64, torch.complex128])
-def test_oplus_preserves_complex_dtype_across_groups(group_name, dtype):
-    """Test that a complex direct sum keeps the dtype and sums sector dimensions."""
-    layouts = {
-        "U1": (U1Group(), (Sector(0, 2), Sector(1, 2))),
-        "Z2": (Z2Group(), (Sector(0, 2), Sector(1, 2))),
-        "SU2": (SU2Group(), (Sector(0, 2), Sector(1, 2))),
-        "U1xSU2": (
-            ProductGroup([U1Group(), SU2Group()]),
-            (Sector((0, 0), 2), Sector((1, 1), 2)),
-        ),
-    }
-    group, sectors = layouts[group_name]
-    idx = Index(Direction.OUT, group, sectors=sectors)
-    A = Tensor.random([idx, idx.flip()], itags=['i', 'j'], dtype=dtype, seed=51)
-    B = Tensor.random([idx, idx.flip()], itags=['i', 'j'], dtype=dtype, seed=52)
+@pytest.mark.parametrize(
+    "dtype_a, dtype_b, expected",
+    [
+        (torch.float32, torch.float64, torch.float64),
+        (torch.float64, torch.complex128, torch.complex128),
+        (torch.complex64, torch.complex64, torch.complex64),
+        (torch.complex128, torch.complex128, torch.complex128),
+    ],
+)
+def test_oplus_promotes_to_the_wider_dtype(group_name, dtype_a, dtype_b, expected):
+    """Blocks and weights of the output take the wider dtype of the operands."""
+    A = random_tensor(group_name, 2, seed=3, dtype=dtype_a)
+    B = random_tensor(group_name, 2, seed=4, dtype=dtype_b)
+    C = oplus(A, B)
+    assert C.dtype == expected
+    assert_dtype_coherent(C)
 
-    C = oplus(A, B, axes=0)
 
-    assert C.dtype == dtype
-    merged_dims = C.indices[0].sector_dim_map()
-    for charge, dim in idx.sector_dim_map().items():
-        assert merged_dims[charge] == 2 * dim
+# refusals
+
+def _refused_operands(case):
+    """Operands that `oplus` refuses, by `case`."""
+    u1 = make_group("U1")
+    idx = Index(Direction.OUT, u1, sectors=(Sector(0, 2), Sector(1, 1)))
+    A = Tensor.random([idx, idx.flip()], seed=1, itags=["a", "b"])
+    if case == "order":
+        return A, Tensor.random([idx, idx.flip(), idx], seed=2, itags=["a", "b", "c"])
+    if case == "group":
+        other = Index(Direction.OUT, make_group("Z2"), sectors=(Sector(0, 2), Sector(1, 1)))
+        return A, Tensor.random([other, other.flip()], seed=2, itags=["a", "b"])
+    if case == "direction":
+        return A, Tensor.random([idx.flip(), idx], seed=2, itags=["a", "b"])
+    if case == "direction-su2":
+        su2 = make_group("SU2")
+        out = Index(Direction.OUT, su2, sectors=(Sector(1, 2),))
+        return (Tensor.random([out, out], seed=1, itags=["a", "b"]),
+                Tensor.random([out.flip(), out], seed=2, itags=["a", "b"]))
+    other = Index(Direction.IN, u1, sectors=(Sector(0, 3), Sector(1, 1)))
+    return A, Tensor.random([idx, other], seed=2, itags=["a", "b"])
+
+
+@pytest.mark.parametrize(
+    "case, axes, match",
+    [
+        ("order", None, "same number of indices"),
+        ("group", None, "same symmetry group"),
+        ("direction", None, "same direction"),
+        ("direction-su2", None, "same direction"),
+        ("shared-dimension", 0, "Shared charge sector .* identical dimensions"),
+    ],
+)
+def test_oplus_rejects_incompatible_operands(case, axes, match):
+    """Operands of different orders, groups or directions are refused, and so
+    are shared sectors of different dimensions on an axis that is not merged."""
+    A, B = _refused_operands(case)
+    with pytest.raises(ValueError, match=match):
+        oplus(A, B, axes)
+
+
+@pytest.mark.parametrize(
+    "axes, match",
+    [
+        (2, r"Invalid axis 2, must be in range \[0, 2\)"),
+        ([0, -1], "Invalid axis -1"),
+        ([], "at least one axis"),
+        ((), "at least one axis"),
+        ("x", "Itag 'x' not found in tensor A"),
+        (["a", "x"], "Itag 'x' not found in tensor A"),
+    ],
+    ids=["past-end", "negative", "empty-list", "empty-tuple", "unknown-itag", "unknown-in-list"],
+)
+@pytest.mark.parametrize("group_name", ["U1", "SU2"])
+def test_oplus_rejects_invalid_axes(group_name, axes, match):
+    """Axes out of range, unknown itags, and an empty sequence are refused."""
+    A = random_tensor(group_name, 2, seed=5)
+    with pytest.raises(ValueError, match=match):
+        oplus(A, A.clone(), axes)
+
+
+def test_oplus_rejects_scalars():
+    """A scalar has no axis to merge."""
+    s = Tensor.from_scalar(1.0)
+    with pytest.raises(ValueError, match="scalar tensors"):
+        oplus(s, s)
+
+
+# =======================================================
+#                    oplus: correctness
+# =======================================================
+
+# block-diagonal reference
+
+def _offsets(index):
+    """Offset and size of each charge of `index` in its dense layout."""
+    offsets, start = {}, 0
+    for s in sorted(index.sectors, key=lambda s: s.charge):
+        size = s.dim * index.group.irrep_dim(s.charge)
+        offsets[s.charge] = (start, size)
+        start += size
+    return offsets
+
+
+def _block_diagonal(C, A, B, merged):
+    """Dense array of `C`, and the dense arrays of `A` and `B` placed where the
+    direct sum over `merged` puts them."""
+    (dense_c,) = dense(C)
+    expected = torch.zeros_like(dense_c)
+    for T, shifted in ((A, False), (B, True)):
+        (dense_t,) = dense(T)
+        positions = []
+        for axis, (idx_t, idx_c, idx_a) in enumerate(zip(T.indices, C.indices, A.indices)):
+            target = _offsets(idx_c)
+            shifts = _offsets(idx_a) if shifted and axis in merged else {}
+            positions.append(torch.cat([
+                torch.arange(size) + target[q][0] + shifts.get(q, (0, 0))[1]
+                for q, (_, size) in _offsets(idx_t).items()
+            ]))
+        grid = torch.meshgrid(*positions, indexing="ij")
+        expected.index_put_(grid, dense_t.to(expected.dtype), accumulate=True)
+    return dense_c, expected
+
+
+@pytest.mark.parametrize("group_name", GROUPS)
+@pytest.mark.parametrize("order, merged", MERGES)
+@pytest.mark.parametrize("dtype", [torch.float64, torch.complex128], ids=["float64", "complex128"])
+def test_oplus_matches_block_diagonal_reference(group_name, order, merged, dtype):
+    """The dense direct sum places each operand in its own part of the merged
+    sectors, whose dimensions add, and leaves the other axes shared."""
+    A, B = _summands(group_name, order, merged, dtype, seed=order)
+    C = oplus(A, B, merged)
+    axes = set(range(order)) if merged is None else set(merged)
+    for axis, idx in enumerate(C.indices):
+        dims_a, dims_b = A.indices[axis].sector_dim_map(), B.indices[axis].sector_dim_map()
+        if axis in axes:
+            assert idx.dim == A.indices[axis].dim + B.indices[axis].dim
+        for q, dim in idx.sector_dim_map().items():
+            if axis in axes:
+                assert dim == dims_a.get(q, 0) + dims_b.get(q, 0)
+            else:
+                assert dim == dims_a.get(q, dims_b.get(q))
     assert_charge_neutral(C)
-    for block in C.data.values():
-        assert block.dtype == dtype
+    computed, expected = _block_diagonal(C, A, B, axes)
+    assert torch.allclose(computed, expected, **tolerance(dtype))
 
 
-# ============================================================================
-# Property tests
-# ============================================================================
+# sectors on axes that are not merged
 
-def test_oplus_dimension_sum_merged_axes():
-    """Verify dimensions sum correctly on merged axes."""
-    group = U1Group()
-    
-    idx_A = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
-    idx_B = Index(Direction.OUT, group, sectors=(Sector(0, 5), Sector(2, 1)))
-    
-    A = Tensor.random([idx_A, idx_A.flip()], seed=900, itags=['a', 'b'])
-    B = Tensor.random([idx_B, idx_B.flip()], seed=1000, itags=['a', 'b'])
-    
+@pytest.mark.parametrize(
+    "rows_a, rows_b",
+    [
+        pytest.param([(0, 2), (1, 1)], [(0, 2)], id="exclusive-to-A"),
+        pytest.param([(0, 2)], [(0, 2), (2, 3)], id="exclusive-to-B"),
+        pytest.param([(-1, 1), (0, 2)], [(0, 2), (2, 1)], id="partial-overlap"),
+    ],
+)
+def test_oplus_takes_the_union_of_sectors_that_are_not_merged(rows_a, rows_b):
+    """An axis that is not merged carries the union of the sectors of both
+    operands, and a block that only one operand holds keeps its values."""
+    gen = torch.Generator().manual_seed(6)
+    A = _matrix(rows_a, rows_a, {q: torch.randn(d, d, generator=gen) for q, d in rows_a})
+    B = _matrix(rows_b, rows_b, {q: torch.randn(d, d, generator=gen) for q, d in rows_b})
+    C = oplus(A, B, axes=1)
+    charges = sorted({q for q, _ in rows_a} | {q for q, _ in rows_b})
+    assert [s.charge for s in C.indices[0].sectors] == charges
+    computed, expected = _block_diagonal(C, A, B, {1})
+    assert torch.allclose(computed, expected)
+
+
+def test_oplus_of_operands_without_some_blocks():
+    """Blocks missing from an operand stay zero in its part of the output."""
+    A = _matrix([(0, 2), (1, 3)], [(0, 2), (1, 3)], {0: torch.ones(2, 2)})
+    B = _matrix([(0, 1), (2, 2)], [(0, 1), (2, 2)], {0: 2 * torch.ones(1, 1)})
     C = oplus(A, B)
-    
-    # Total dimension should be sum of individual dimensions
-    assert C.indices[0].dim == A.indices[0].dim + B.indices[0].dim
-    assert C.indices[1].dim == A.indices[1].dim + B.indices[1].dim
+    assert C.data[(0, 0)].shape == (3, 3)
+    computed, expected = _block_diagonal(C, A, B, {0, 1})
+    assert torch.allclose(computed, expected)
 
 
-def test_oplus_dimension_unchanged_non_merged():
-    """Verify dimensions unchanged on non-merged axes."""
-    group = U1Group()
-    
-    # Both tensors need the same charges on non-merged axis
-    idx_A0 = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
-    idx_B0 = Index(Direction.OUT, group, sectors=(Sector(0, 4), Sector(1, 5)))
-    idx_match = Index(Direction.IN, group, sectors=(Sector(0, 7), Sector(1, 6)))
-    
-    A = Tensor.random([idx_A0, idx_match], seed=910, itags=['a', 'b'])
-    B = Tensor.random([idx_B0, idx_match], seed=1010, itags=['a', 'b'])
-    
-    C = oplus(A, B, axes=[0])
-    
-    # Non-merged axis should be unchanged
-    assert C.indices[1].dim == 13  # 7 + 6
-    assert C.indices[1].dim == A.indices[1].dim
-    assert C.indices[1].dim == B.indices[1].dim
-
-
-def test_oplus_charge_conservation():
-    """Verify all output blocks satisfy charge conservation."""
-    group = U1Group()
-    
-    idx_A = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
-    idx_B = Index(Direction.OUT, group, sectors=(Sector(0, 1), Sector(2, 2)))
-    
-    A = Tensor.random([idx_A, idx_A.flip()], seed=920, itags=['a', 'b'])
-    B = Tensor.random([idx_B, idx_B.flip()], seed=1020, itags=['a', 'b'])
-    
+def test_oplus_drops_abelian_blocks_that_are_zero():
+    """An Abelian block that is zero in both operands is not kept."""
+    idx = Index(Direction.OUT, make_group("U1"), sectors=(Sector(0, 2), Sector(1, 1)))
+    A = Tensor.zeros([idx, idx.flip()], itags=["a", "b"])
+    B = Tensor.zeros([idx, idx.flip()], itags=["a", "b"])
+    B.data[(1, 1)] = 2 * torch.ones(1, 1, dtype=torch.float64)
     C = oplus(A, B)
-    
-    # All blocks should satisfy charge conservation
-    assert_charge_neutral(C)
+    assert set(C.data) == {(1, 1)}
+    assert torch.equal(C.data[(1, 1)], torch.tensor([[0.0, 0.0], [0.0, 2.0]], dtype=torch.float64))
 
 
-def test_oplus_orthogonality():
-    """Verify blocks from A and B don't interfere (block-diagonal on merged axes)."""
-    group = U1Group()
-    
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    
-    # Create tensors with known values
-    A = Tensor.zeros([idx, idx.flip()], itags=['a', 'b'])
-    A.data[(0, 0)] = torch.ones((2, 2))
-    
-    B = Tensor.zeros([idx, idx.flip()], itags=['a', 'b'])
-    B.data[(0, 0)] = 2 * torch.ones((2, 2))
-    
+def test_oplus_in_a_product_of_two_u1():
+    """U1xU1 sectors of the same charge merge, and the others pass through."""
+    group = ProductGroup([U1Group(), U1Group()])
+    idx_a = Index(Direction.OUT, group, sectors=(Sector((0, 0), 2), Sector((1, -1), 1)))
+    idx_b = Index(Direction.OUT, group, sectors=(Sector((0, 0), 1), Sector((2, 0), 2)))
+    A = Tensor.random([idx_a, idx_a.flip()], seed=12, itags=["x", "y"])
+    B = Tensor.random([idx_b, idx_b.flip()], seed=13, itags=["x", "y"])
     C = oplus(A, B)
-    
-    # Check block-diagonal structure
-    block = C.data[(0, 0)]
-    assert block.shape == (4, 4)
-    
-    # Top-left should be all ones (from A)
-    assert torch.allclose(block[0:2, 0:2], torch.ones_like(block[0:2, 0:2]))
-    
-    # Bottom-right should be all twos (from B)
-    assert torch.allclose(block[2:4, 2:4], 2 * torch.ones_like(block[2:4, 2:4]))
-    
-    # Off-diagonal should be zero
-    assert torch.allclose(block[0:2, 2:4], torch.zeros_like(block[0:2, 2:4]))
-    assert torch.allclose(block[2:4, 0:2], torch.zeros_like(block[2:4, 0:2]))
+    assert C.indices[0].sector_dim_map() == {(0, 0): 3, (1, -1): 1, (2, 0): 2}
+    computed, expected = _block_diagonal(C, A, B, {0, 1})
+    assert torch.allclose(computed, expected)
 
 
-# ============================================================================
-# Integration tests
-# ============================================================================
+# weights
 
-def test_oplus_dtype_promotion():
-    """Verify dtype handling (int + float → float)."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    
-    A = Tensor.random([idx, idx.flip()], seed=1100, itags=['a', 'b'], dtype=torch.float32)
-    B = Tensor.random([idx, idx.flip()], seed=1200, itags=['a', 'b'], dtype=torch.float64)
-    
-    C = oplus(A, B)
-    
-    # Should promote to float64
-    assert C.dtype == torch.float64
+def test_oplus_stacks_independent_weights():
+    """Weights of the two operands that are linearly independent are stacked,
+    and compression keeps all of them."""
+    from nicole.symmetry.delegate import Bridge
 
-
-def test_oplus_preserves_itags():
-    """Verify itags are preserved correctly."""
-    group = U1Group()
-    idx_A = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    idx_B = Index(Direction.OUT, group, sectors=(Sector(1, 3),))
-    
-    A = Tensor.random([idx_A, idx_A.flip()], seed=1110, itags=['x', 'y'])
-    B = Tensor.random([idx_B, idx_B.flip()], seed=1210, itags=['x', 'y'])
-    
-    C = oplus(A, B)
-    
-    assert C.itags == ('x', 'y')
-
-
-def test_oplus_then_contract():
-    """Test combining oplus with contraction."""
-    group = U1Group()
-    
-    idx_A = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    idx_B = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    A = Tensor.random([idx_A, idx_A.flip()], seed=1120, itags=['a', 'b'])
-    B = Tensor.random([idx_B, idx_B.flip()], seed=1220, itags=['a', 'b'])
-    
-    C = oplus(A, B)
-    
-    # Now contract with another tensor
-    # Create another tensor to contract with - matching itag and opposite direction
-    # C.indices[1] is IN, so D.indices[0] should be OUT (flip it)
-    D = Tensor.random([C.indices[1].flip(), C.indices[0]], seed=1300, itags=['b', 'c'])
-    
-    result = contract(C, D, axes=(1, 0))
-    
-    # Should have 2 indices remaining
-    assert len(result.indices) == 2
-
-
-def test_oplus_preserves_label():
-    """Test that label from first tensor is preserved."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    
-    A = Tensor.random([idx, idx.flip()], seed=1130, itags=['a', 'b'])
-    A.label = "TensorA"
-    B = Tensor.random([idx, idx.flip()], seed=1230, itags=['a', 'b'])
-    B.label = "TensorB"
-    
-    C = oplus(A, B)
-    
-    assert C.label == "TensorA"
-
-
-def test_oplus_empty_blocks():
-    """Test oplus when one tensor has no blocks for certain charges."""
-    group = U1Group()
-    
-    idx_A = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
-    idx_B = Index(Direction.OUT, group, sectors=(Sector(0, 1), Sector(2, 2)))
-    
-    # Create A with only charge 0 block
-    A = Tensor.zeros([idx_A, idx_A.flip()], itags=['a', 'b'])
-    A.data[(0, 0)] = torch.ones((2, 2))
-    
-    # Create B with only charge 0 block
-    B = Tensor.zeros([idx_B, idx_B.flip()], itags=['a', 'b'])
-    B.data[(0, 0)] = 2 * torch.ones((1, 1))
-    
-    C = oplus(A, B)
-    
-    # Result should have charge (0, 0) block
-    assert (0, 0) in C.data
-    assert C.data[(0, 0)].shape == (3, 3)  # 2+1 x 2+1
-
-
-# ============================================================================
-# Relaxed non-merged axis tests
-# ============================================================================
-
-def test_oplus_non_merged_axis_exclusive_sector_in_A():
-    """Non-merged axis has a sector only in A; output includes it and only A contributes.
-
-    For a U1 OUT/IN tensor, block (c, c) exists when both axes carry charge c. B's merged
-    axis (axis 0) has only charge 0, so B's non-merged axis (axis 1) never develops a
-    charge-1 sector — that sector is exclusive to A.
-    """
-    group = U1Group()
-
-    # Axis 0 (merged): A has charges {0, 1}, B has charge {0} only
-    idx_A0 = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
-    idx_B0 = Index(Direction.OUT, group, sectors=(Sector(0, 1),))
-
-    # Axis 1 (non-merged): A has charges {0, 1}, B has charge {0} only
-    # Charge 1 is exclusive to A because B has no charge-1 block.
-    idx_A1 = Index(Direction.IN, group, sectors=(Sector(0, 4), Sector(1, 5)))
-    idx_B1 = Index(Direction.IN, group, sectors=(Sector(0, 4),))
-
-    A = Tensor.random([idx_A0, idx_A1], seed=10, itags=['i', 'j'])
-    B = Tensor.random([idx_B0, idx_B1], seed=20, itags=['i', 'j'])
-
-    C = oplus(A, B, axes=[0])
-
-    # Output axis 1 should be the union: {0: 4, 1: 5}
-    dim_map_1 = C.indices[1].sector_dim_map()
-    assert dim_map_1[0] == 4
-    assert dim_map_1[1] == 5
-    assert len(dim_map_1) == 2
-
-    # Output axis 0 (merged): charge 0 → 2+1=3; charge 1 → 3+0=3 (B has no charge 1)
-    dim_map_0 = C.indices[0].sector_dim_map()
-    assert dim_map_0[0] == 3   # 2 + 1
-    assert dim_map_0[1] == 3   # 3 + 0
-
-    # Block (0, 0): both A and B contribute — shape [3, 4]
-    assert (0, 0) in C.data
-    assert C.data[(0, 0)].shape == (3, 4)
-
-    # Block (1, 1): only A contributes — shape [3, 5]; A's block occupies [0:3, :]
-    assert (1, 1) in C.data
-    assert C.data[(1, 1)].shape == (3, 5)
-    block_11 = C.data[(1, 1)]
-    # B contributes nothing to (1,1); the block equals A's original (1,1) block exactly
-    a_block_11 = A.data[(1, 1)]
-    assert torch.allclose(block_11[0:3, :], a_block_11)
-
-    assert_charge_neutral(C)
-
-
-def test_oplus_non_merged_axis_exclusive_sector_in_B():
-    """Non-merged axis has a sector only in B; output includes it and only B contributes."""
-    group = U1Group()
-
-    # Axis 0 (merged): use charges 0 and 2 so B blocks with charge 2 exist
-    idx_A0 = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
-    idx_B0 = Index(Direction.OUT, group, sectors=(Sector(0, 1), Sector(2, 4)))
-
-    # Axis 1 (non-merged): A has charge {0, 1}, B has charges {0, 2}
-    # Shared charge 0 has dim 4; charge 1 exclusive to A, charge 2 exclusive to B.
-    idx_A1 = Index(Direction.IN, group, sectors=(Sector(0, 4), Sector(1, 5)))
-    idx_B1 = Index(Direction.IN, group, sectors=(Sector(0, 4), Sector(2, 6)))
-
-    A = Tensor.random([idx_A0, idx_A1], seed=30, itags=['i', 'j'])
-    B = Tensor.random([idx_B0, idx_B1], seed=40, itags=['i', 'j'])
-
-    C = oplus(A, B, axes=[0])
-
-    # Output axis 1: union {0: 4, 1: 5, 2: 6}
-    dim_map_1 = C.indices[1].sector_dim_map()
-    assert dim_map_1[0] == 4
-    assert dim_map_1[1] == 5
-    assert dim_map_1[2] == 6
-
-    # Block (2, 2): only B contributes; A has no block here
-    assert (2, 2) in C.data
-    block_22 = C.data[(2, 2)]
-    # Merged axis 0: dim_total = 4 (all from B, since A has no charge 2 in axis 0)
-    # Non-merged axis 1: dim = 6 (B's exclusive sector)
-    assert block_22.shape == (4, 6)
-    # A contributes nothing, so only B's sub-block [0:4, :] is filled (B at slice(0, 4))
-    assert_charge_neutral(C)
-
-
-def test_oplus_non_merged_axis_partial_overlap():
-    """Non-merged axis has some shared sectors (dims match) and some exclusive ones.
-
-    A block (c, c) exists for a U1 OUT/IN tensor only when both axes carry charge c.
-    To create an A-exclusive charge 3 in the non-merged axis, A's merged axis must also
-    carry charge 3 (so block (3,3) is valid in A). Symmetrically, B-exclusive charge 2
-    requires charge 2 in B's merged axis.
-    """
-    group = U1Group()
-
-    # Axis 0 (merged): A has {0, 1, 3}, B has {0, 1, 2}
-    idx_A0 = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3), Sector(3, 2)))
-    idx_B0 = Index(Direction.OUT, group, sectors=(Sector(0, 1), Sector(1, 2), Sector(2, 1)))
-
-    # Axis 1 (non-merged): A has {0, 1, 3}, B has {0, 1, 2}
-    # Shared: {0: 4, 1: 5} (dims agree); A-exclusive: {3: 7}; B-exclusive: {2: 6}
-    idx_A1 = Index(Direction.IN, group, sectors=(Sector(0, 4), Sector(1, 5), Sector(3, 7)))
-    idx_B1 = Index(Direction.IN, group, sectors=(Sector(0, 4), Sector(1, 5), Sector(2, 6)))
-
-    A = Tensor.random([idx_A0, idx_A1], seed=50, itags=['i', 'j'])
-    B = Tensor.random([idx_B0, idx_B1], seed=60, itags=['i', 'j'])
-
-    C = oplus(A, B, axes=[0])
-
-    # Output axis 1: union {0: 4, 1: 5, 2: 6, 3: 7}
-    dim_map_1 = C.indices[1].sector_dim_map()
-    assert dim_map_1[0] == 4
-    assert dim_map_1[1] == 5
-    assert dim_map_1[2] == 6
-    assert dim_map_1[3] == 7
-
-    # Output axis 0: merged {0: 3, 1: 5, 2: 1, 3: 2}
-    dim_map_0 = C.indices[0].sector_dim_map()
-    assert dim_map_0[0] == 3   # 2 + 1
-    assert dim_map_0[1] == 5   # 3 + 2
-    assert dim_map_0[2] == 1   # 0 + 1
-    assert dim_map_0[3] == 2   # 2 + 0
-
-    # Block (2, 2): only B contributes — shape [1, 6]
-    assert (2, 2) in C.data
-    assert C.data[(2, 2)].shape == (1, 6)
-
-    # Block (3, 3): only A contributes — shape [2, 7]; A goes at [0:2, :] (B has no charge 3)
-    assert (3, 3) in C.data
-    block_33 = C.data[(3, 3)]
-    assert block_33.shape == (2, 7)
-    assert torch.allclose(block_33[0:2, :], A.data[(3, 3)])
-
-    assert_charge_neutral(C)
-
-
-def test_oplus_non_merged_axis_exclusive_sector_block_values():
-    """Verify exact block values when non-merged axis has exclusive sectors.
-
-    For B to contribute a charge-1 block in the non-merged axis (axis 1), B's merged
-    axis (axis 0) must also carry charge 1 so that block (1, 1) is charge-conserving.
-    A's merged axis carries only charge 0, so A never has a (1, 1) block — charge 1 in
-    the non-merged axis is exclusive to B.
-    """
-    group = U1Group()
-
-    # Axis 0 (merged): A has charge {0} only; B has charges {0, 1}
-    idx_A0 = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    idx_B0 = Index(Direction.OUT, group, sectors=(Sector(0, 1), Sector(1, 3)))
-
-    # Axis 1 (non-merged): A has charge {0}; B has charges {0, 1}
-    # Shared charge 0 has dim 3 in both; charge 1 (dim 2) is exclusive to B.
-    idx_A1 = Index(Direction.IN, group, sectors=(Sector(0, 3),))
-    idx_B1 = Index(Direction.IN, group, sectors=(Sector(0, 3), Sector(1, 2)))
-
-    A = Tensor.zeros([idx_A0, idx_A1], itags=['i', 'j'])
-    A.data[(0, 0)] = torch.ones(2, 3, dtype=torch.float64)
-
-    B = Tensor.zeros([idx_B0, idx_B1], itags=['i', 'j'])
-    B.data[(0, 0)] = 2 * torch.ones(1, 3, dtype=torch.float64)
-    B.data[(1, 1)] = 3 * torch.ones(3, 2, dtype=torch.float64)
-
-    C = oplus(A, B, axes=[0])
-
-    # Axis 0 merged: {0: 3, 1: 3}; axis 1: union {0: 3, 1: 2}
-    dim_map_0 = C.indices[0].sector_dim_map()
-    dim_map_1 = C.indices[1].sector_dim_map()
-    assert dim_map_0[0] == 3   # 2 + 1
-    assert dim_map_0[1] == 3   # 0 + 3
-    assert dim_map_1[0] == 3
-    assert dim_map_1[1] == 2
-
-    # Block (0, 0): A at [0:2, :], B at [2:3, :]
-    block_00 = C.data[(0, 0)]
-    assert block_00.shape == (3, 3)
-    assert torch.allclose(block_00[0:2, :], torch.ones(2, 3, dtype=torch.float64))
-    assert torch.allclose(block_00[2:3, :], 2 * torch.ones(1, 3, dtype=torch.float64))
-
-    # Block (1, 1): only B contributes — A has no block here; B goes at [0:3, :]
-    block_11 = C.data[(1, 1)]
-    assert block_11.shape == (3, 2)
-    assert torch.allclose(block_11[0:3, :], 3 * torch.ones(3, 2, dtype=torch.float64))
-
-
-# ============================================================================
-# SU(2) symmetry tests
-# ============================================================================
-
-
-def test_oplus_su2_basic():
-    """Test basic SU(2) oplus with all axes merged."""
-    group = SU2Group()
-    idx1_A = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    idx2_A = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    idx1_B = Index(Direction.OUT, group, sectors=(Sector(1, 3),))
-    idx2_B = Index(Direction.OUT, group, sectors=(Sector(1, 3),))
-    
-    A = Tensor.random([idx1_A, idx2_A], seed=42, itags=['i', 'j'])
-    B = Tensor.random([idx1_B, idx2_B], seed=99, itags=['i', 'j'])
-    
-    # Merge all axes (default)
-    C = oplus(A, B)
-    
-    # Check indices merged properly
-    assert len(C.indices) == 2
-    assert C.indices[0].group == group
-    assert C.indices[1].group == group
-    
-    # Check sectors merged: should have dimension 2+3=5 for charge 1
-    assert len(C.indices[0].sectors) == 1
-    assert C.indices[0].sectors[0].charge == 1
-    assert C.indices[0].sectors[0].dim == 5
-    
-    # Check intw exists
-    assert C.intw is not None
-    assert (1, 1) in C.intw
-    
-    # Data shape should be (5, 5, om_combined)
-    assert C.data[(1, 1)].shape[0] == 5
-    assert C.data[(1, 1)].shape[1] == 5
-
-
-def test_oplus_su2_single_axis():
-    """Test SU(2) oplus with single axis merged."""
-    group = SU2Group()
-    idx1_A = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    idx2_A = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    idx1_B = Index(Direction.OUT, group, sectors=(Sector(1, 3),))
-    idx2_B = Index(Direction.OUT, group, sectors=(Sector(1, 2),))  # Same as A for non-merged axis
-    
-    A = Tensor.random([idx1_A, idx2_A], seed=42, itags=['i', 'j'])
-    B = Tensor.random([idx1_B, idx2_B], seed=99, itags=['i', 'j'])
-    
-    # Merge only first axis
-    C = oplus(A, B, axes=0)
-    
-    # Check first index merged: dimension 2+3=5
-    assert C.indices[0].sectors[0].dim == 5
-    
-    # Check second index unchanged
-    assert C.indices[1] == idx2_A
-    
-    # Check intw exists and has correct structure
-    assert C.intw is not None
-    assert (1, 1) in C.intw
-    
-    # Data shape: (5, 2, om_dim)
-    # With compatible weights, OM is not concatenated
-    assert C.data[(1, 1)].shape[0] == 5
-    assert C.data[(1, 1)].shape[1] == 2
-    assert C.intw[(1, 1)].num_components == 1
-
-
-@pytest.mark.proto_only
-def test_oplus_su2_concatenates_weights():
-    """Test that oplus concatenates Bridge weights for incompatible cases."""
-
-    # Uses a 4-index spin-1 tensor where om_dim = 3. Weights are set to
-    # orthonormal basis vectors so block_compress keeps all n_A + n_B = 3
-    # components.
-    group = SU2Group()
-    idx = Index(Direction.IN, group, sectors=(Sector(2, 3),))
-    idx_out = Index(Direction.OUT, group, sectors=(Sector(2, 3),))
-
-    # Create A with 1 component
-    A = Tensor.random([idx, idx, idx, idx_out], seed=42, itags=['a', 'b', 'c', 'd'])
-
+    su2 = make_group("SU2")
+    idx = Index(Direction.IN, su2, sectors=(Sector(2, 3),))
+    out = Index(Direction.OUT, su2, sectors=(Sector(2, 3),))
+    A = Tensor.random([idx, idx, idx, out], seed=7, itags=["a", "b", "c", "d"])
     key = (2, 2, 2, 2)
-    om_dim = A.intw[key].om_dimension
-    assert om_dim == 3, 'Expected om_dim = 3 for spin-1 quadruplet'
-
-    w_a = torch.zeros(1, om_dim, dtype=torch.float64)
-    w_a[0, 0] = 1.0
-    A.intw[key] = dg.Bridge(cgspec=A.intw[key].cgspec, weights=w_a)
-
-    # Create B with 2 components using weights orthogonal to A's and each other
-    B_data = {key: torch.randn(*A.data[key].shape[:-1], 2, dtype=torch.float64)}
-    w_b = torch.zeros(2, om_dim, dtype=torch.float64)
-    w_b[0, 1] = 1.0
-    w_b[1, 2] = 1.0
-    B_intw = {key: dg.Bridge(cgspec=A.intw[key].cgspec, weights=w_b)}
-    B = Tensor(indices=(idx, idx, idx, idx_out), itags=('a', 'b', 'c', 'd'),
-               data=B_data, intw=B_intw, dtype=torch.float64)
+    cgspec = A.intw[key].cgspec
+    assert A.intw[key].weights.shape[1] == 3
+    A.intw[key] = Bridge(cgspec, torch.eye(3, dtype=torch.float64)[:1])
+    data = {key: torch.randn(*A.data[key].shape[:-1], 2, dtype=torch.float64)}
+    intw = {key: Bridge(cgspec, torch.eye(3, dtype=torch.float64)[1:])}
+    B = Tensor(indices=A.indices, itags=A.itags, data=data, intw=intw, dtype=torch.float64)
 
     C = oplus(A, B, axes=0)
-
-    # Orthonormal weight matrix (3 × 3) has rank 3 = om_dim → block_compress keeps all.
     assert C.intw[key].num_components == 3
-    assert C.data[key].shape[-1] == 3
+    computed, expected = _block_diagonal(C, A, B, {0})
+    assert torch.allclose(computed, expected)
 
 
-def test_oplus_su2_preserves_norm():
-    """Test that SU(2) oplus preserves the sum of norms."""
-    group = SU2Group()
-    idx1_A = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    idx2_A = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    idx1_B = Index(Direction.OUT, group, sectors=(Sector(1, 3),))
-    idx2_B = Index(Direction.OUT, group, sectors=(Sector(1, 3),))
-    
-    A = Tensor.random([idx1_A, idx2_A], seed=42, itags=['i', 'j'])
-    B = Tensor.random([idx1_B, idx2_B], seed=99, itags=['i', 'j'])
-    
-    norm_A = A.norm()
-    norm_B = B.norm()
-    
-    C = oplus(A, B)
-    norm_C = C.norm()
-    
-    # For direct sum with no overlap: ||C||² = ||A||² + ||B||²
-    expected_norm_sq = norm_A**2 + norm_B**2
-    actual_norm_sq = norm_C**2
-    
-    assert abs(actual_norm_sq - expected_norm_sq) < 1e-10
+# laws
+
+@pytest.mark.parametrize("group_name", GROUPS)
+@pytest.mark.parametrize("order, merged", MERGES[:5])
+def test_oplus_adds_squared_norms(group_name, order, merged):
+    """The parts of the two operands do not overlap, so their squared norms add."""
+    A, B = _summands(group_name, order, merged, seed=8)
+    C = oplus(A, B, merged)
+    assert math.isclose(C.norm() ** 2, A.norm() ** 2 + B.norm() ** 2, rel_tol=1e-10)
 
 
-@pytest.mark.proto_only
-def test_oplus_su2_compatible_weights():
-    """Test SU(2) oplus when tensors have compatible weights."""
-    group = SU2Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    # Create A
-    A = Tensor.random([idx1, idx2], seed=42, itags=['i', 'j'])
-    
-    # Create B with same weights as A
-    key = (1, 1)
-    B_data = {key: torch.randn(2, 2, 1, dtype=torch.float64)}
-    B_intw = {key: dg.Bridge(cgspec=A.intw[key].cgspec, weights=A.intw[key].weights.clone())}
-    B = Tensor(indices=(idx1, idx2), itags=('i', 'j'), data=B_data, intw=B_intw, dtype=torch.float64)
-    
-    # Merge all axes
-    C = oplus(A, B)
-    
-    # With compatible weights: since padded blocks have mostly zeros and don't overlap,
-    # when passed to block_add, the non-zero parts are at different positions.
-    # After padding, the data is [A_data at start, zeros at end] + [zeros at start, B_data at end]
-    # This gets added element-wise, so result is just concatenation of non-zero parts
-    # Weights should be cloned from bridge_a (compatible case)
-    assert C.intw[(1, 1)].num_components == 1
-    assert torch.allclose(C.intw[(1, 1)].weights, A.intw[key].weights)
+@pytest.mark.parametrize("group_name", GROUPS)
+@pytest.mark.parametrize("merged", [None, [0]], ids=["all", "first"])
+def test_oplus_is_associative(group_name, merged):
+    """Summing three tensors in either grouping gives the same tensor."""
+    A, B = _summands(group_name, 3, merged, seed=9)
+    D = random_tensor(group_name, 3, seed=10)
+    left = oplus(oplus(A, B, merged), D, merged)
+    right = oplus(A, oplus(B, D, merged), merged)
+    assert left.indices == right.indices
+    computed, expected = dense(left, right)
+    assert torch.allclose(computed, expected, **tolerance(A.dtype))
 
 
-def test_oplus_su2_different_dimensions():
-    """Test SU(2) oplus with different sector dimensions."""
-    group = SU2Group()
-    # Dimension 2 on first tensor
-    idx1_A = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    idx2_A = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    # Dimension 3 on second tensor
-    idx1_B = Index(Direction.OUT, group, sectors=(Sector(1, 3),))
-    idx2_B = Index(Direction.OUT, group, sectors=(Sector(1, 3),))
-    
-    A = Tensor.random([idx1_A, idx2_A], seed=42, itags=['i', 'j'])
-    B = Tensor.random([idx1_B, idx2_B], seed=99, itags=['i', 'j'])
-    
-    # Merge both axes
-    C = oplus(A, B)
-    
-    # Check both indices merged
-    assert C.indices[0].sectors[0].dim == 5  # 2+3
-    assert C.indices[1].sectors[0].dim == 5  # 2+3
-    
-    # Check intw exists
-    assert C.intw is not None
-    assert (1, 1) in C.intw
-    
-    # Data shape: (5, 5, om)
-    assert C.data[(1, 1)].shape[0] == 5
-    assert C.data[(1, 1)].shape[1] == 5
-
-
-def test_oplus_su2_block_diagonal_structure():
-    """Test that oplus creates block-diagonal structure for SU(2) tensors."""
-    group = SU2Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    A = Tensor.random([idx1, idx2], seed=42, itags=['i', 'j'])
-    B = Tensor.random([idx1, idx2], seed=99, itags=['i', 'j'])
-    
-    # Merge all axes
-    C = oplus(A, B)
-    
-    # Check that padded structure is preserved
-    # Block (1,1) should have A's data in first 2x2 positions, B's data in last 2x2 positions
-    key = (1, 1)
-    data_C = C.data[key]
-    
-    # First 2x2 subblock should match A (up to OM dimension changes)
-    # Last 2x2 subblock should match B (up to OM dimension changes)
-    # Middle parts should be mostly zeros from padding
-    assert data_C.shape[0] == 4  # 2+2
-    assert data_C.shape[1] == 4  # 2+2
-
-
-def test_oplus_su2_preserves_cgspec():
-    """Test that oplus preserves CGSpec structure for SU(2) tensors."""
-    group = SU2Group()
-    idx1_A = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    idx2_A = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    idx1_B = Index(Direction.OUT, group, sectors=(Sector(1, 3),))
-    idx2_B = Index(Direction.OUT, group, sectors=(Sector(1, 3),))
-    
-    A = Tensor.random([idx1_A, idx2_A], seed=42, itags=['i', 'j'])
-    B = Tensor.random([idx1_B, idx2_B], seed=99, itags=['i', 'j'])
-    
-    C = oplus(A, B)
-    
-    # CGSpec should be preserved from A (both A and B have same edge structure)
-    key = (1, 1)
-    assert C.intw[key].cgspec == A.intw[key].cgspec
-    assert C.intw[key].num_external == A.intw[key].num_external
-
-
-def test_oplus_su2_clones_intw():
-    """Test that oplus properly clones Bridge objects."""
-    group = SU2Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    A = Tensor.random([idx1, idx2], seed=42, itags=['i', 'j'])
-    B = Tensor.random([idx1, idx2], seed=99, itags=['i', 'j'])
-    
-    C = oplus(A, B)
-    
-    # Bridge in C should be different from those in A and B
-    key = (1, 1)
-    assert C.intw[key] is not A.intw[key]
-    assert C.intw[key] is not B.intw[key]
-
-
-def test_oplus_su2_mixed_sectors():
-    """Test SU(2) oplus with mixed sector charges."""
-    group = SU2Group()
-    # First tensor: charge 1, dimension 2
-    idx1_A = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    idx2_A = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    # Second tensor: charges 0 and 1, dimensions 1 and 3
-    idx1_B = Index(Direction.OUT, group, sectors=(Sector(0, 1), Sector(1, 3)))
-    idx2_B = Index(Direction.OUT, group, sectors=(Sector(0, 1), Sector(1, 3)))
-    
-    A = Tensor.random([idx1_A, idx2_A], seed=42, itags=['i', 'j'])
-    B = Tensor.random([idx1_B, idx2_B], seed=99, itags=['i', 'j'])
-    
-    # Merge all axes
-    C = oplus(A, B)
-    
-    # Check that result has both charges
-    charges_0 = C.indices[0].charges()
-    assert 0 in charges_0
-    assert 1 in charges_0
-    
-    # Check dimensions: charge 0 should have dim 1 (only from B)
-    # charge 1 should have dim 5 (2 from A + 3 from B)
-    dim_map_0 = C.indices[0].sector_dim_map()
-    assert dim_map_0[0] == 1
-    assert dim_map_0[1] == 5
-    
-    # Check data blocks exist
-    assert (0, 0) in C.data
-    assert (1, 1) in C.data
-
-
-def test_oplus_su2_charge_present_only_in_first_operand():
-    """Test direct sum when a charge sector appears in A but not in B (SU(2))."""
-    group = SU2Group()
-    idx_A = Index(Direction.IN, group, sectors=(Sector(0, 1), Sector(2, 1)))
-    idx_B = Index(Direction.IN, group, sectors=(Sector(0, 1),))
-
-    A = Tensor.random([idx_A, idx_A.flip()], itags=['i', 'j'], seed=1)
-    B = Tensor.random([idx_B, idx_B.flip()], itags=['i', 'j'], seed=2)
-
-    # Charge 2 lives only in A, so its padded block has no counterpart from B.
-    C = oplus(A, B, axes=0)
-
-    assert (2, 2) in C.data
-    assert (0, 0) in C.data
-    assert C.intw is not None
-    assert_charge_neutral(C)
-    # The A-only sector passes through unchanged apart from the padding.
-    assert torch.allclose(C.data[(2, 2)][:1], A.data[(2, 2)])
-
-
-@pytest.mark.proto_only
-def test_oplus_su2_incompatible_weights():
-    """Test SU(2) oplus with different number of components."""
-
-    # Uses a 4-index spin-1 tensor where om_dim = 3. A has 1 component (default)
-    # and B has 2 components (incompatible counts). Weights are orthonormal basis
-    # vectors so block_compress keeps all n_A + n_B = 3 components.
-    group = SU2Group()
-    idx = Index(Direction.IN, group, sectors=(Sector(2, 3),))
-    idx_out = Index(Direction.OUT, group, sectors=(Sector(2, 3),))
-
-    # Create A with 1 component (default)
-    A = Tensor.random([idx, idx, idx, idx_out], seed=42, itags=['a', 'b', 'c', 'd'])
-
-    key = (2, 2, 2, 2)
-    om_dim = A.intw[key].om_dimension
-    assert om_dim == 3, 'Expected om_dim = 3 for spin-1 quadruplet'
-
-    w_a = torch.zeros(1, om_dim, dtype=torch.float64)
-    w_a[0, 0] = 1.0
-    A.intw[key] = dg.Bridge(cgspec=A.intw[key].cgspec, weights=w_a)
-    assert A.intw[key].num_components == 1
-
-    # Create B with 2 components using weights orthogonal to A's and each other
-    B_data = {key: torch.randn(*A.data[key].shape[:-1], 2, dtype=torch.float64)}
-    w_b = torch.zeros(2, om_dim, dtype=torch.float64)
-    w_b[0, 1] = 1.0
-    w_b[1, 2] = 1.0
-    B_intw = {key: dg.Bridge(cgspec=A.intw[key].cgspec, weights=w_b)}
-    B = Tensor(indices=(idx, idx, idx, idx_out), itags=('a', 'b', 'c', 'd'),
-               data=B_data, intw=B_intw, dtype=torch.float64)
-
-    C = oplus(A, B, axes=0)
-
-    # Orthonormal weight matrix (3 × 3) has rank 3 = om_dim → block_compress keeps all.
-    assert C.intw[key].num_components == 3
-    assert C.data[key].shape[-1] == 3
-
-
-def test_oplus_su2_single_tensor():
-    """Test that oplus with one tensor returns a copy."""
-    group = SU2Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    A = Tensor.random([idx1, idx2], seed=42, itags=['i', 'j'])
-    
-    # Oplus with single tensor should still work
-    # This would require modifying oplus to accept single tensor, or it's an error
-    # For now, test that two identical tensors work
+@pytest.mark.parametrize("group_name", GENERIC_GROUPS)
+def test_oplus_of_a_tensor_with_itself(group_name):
+    """A tensor summed with itself doubles every merged sector."""
+    A = random_tensor(group_name, 2, seed=11)
     C = oplus(A, A)
-    
-    # Result should have doubled dimensions
-    assert C.indices[0].sectors[0].dim == 4  # 2+2
-    assert C.indices[1].sectors[0].dim == 4  # 2+2
-
-
-def test_oplus_su2_incompatible_directions():
-    """Test that incompatible directions raise error for SU(2)."""
-    group = SU2Group()
-    idx1_out = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    idx1_in = Index(Direction.IN, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    A = Tensor.random([idx1_out, idx2], seed=42, itags=['i', 'j'])
-    B = Tensor.random([idx1_in, idx2], seed=99, itags=['i', 'j'])
-    
-    # Should raise error due to direction mismatch
-    with pytest.raises(ValueError, match="must have the same direction"):
-        oplus(A, B)
-
-
-def test_oplus_su2_promotes_dtype():
-    """Test that oplus promotes dtypes consistently for SU(2)."""
-    group = SU2Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    # Create both tensors with same dtype to avoid Bridge comparison issues
-    # (Bridge.collinear check requires same dtypes)
-    A = Tensor.random([idx1, idx2], seed=42, itags=['i', 'j'], dtype=torch.float64)
-    B = Tensor.random([idx1, idx2], seed=99, itags=['i', 'j'], dtype=torch.float64)
-    
-    C = oplus(A, B)
-    
-    # Result should preserve dtype
-    assert C.dtype == torch.float64
-    assert C.data[(1, 1)].dtype == torch.float64
+    for idx_c, idx_a in zip(C.indices, A.indices):
+        assert [s.dim for s in idx_c.sectors] == [2 * s.dim for s in idx_a.sectors]
+    computed, expected = _block_diagonal(C, A, A, {0, 1})
+    assert torch.allclose(computed, expected, **tolerance(A.dtype))
