@@ -62,8 +62,9 @@ def merged(nicole: ModuleType, family, seed: int, axes, **options) -> tuple:
     return nicole.merge_axes(random_tensor(nicole, family, seed), axes, **options)
 
 
-# Merging and splitting
-
+# =======================================================
+#                  merging and splitting
+# =======================================================
 
 @few
 @given(families(min_size=3), seeds, directions, st.booleans(), st.data())
@@ -124,8 +125,9 @@ def test_build(family, direction):
     assert describe(engine) == describe(prototype)
 
 
-# Refusals
-
+# =======================================================
+#                         refusals
+# =======================================================
 
 @pytest.mark.parametrize(
     "call",
