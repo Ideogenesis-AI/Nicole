@@ -133,13 +133,13 @@ class TestIdentityDevice:
 
     def test_abelian(self, accel_device: torch.device) -> None:
         idx = Index(Direction.OUT, U1Group(), sectors=(Sector(0, 2), Sector(1, 3)))
-        I = identity(idx, dtype=torch.float32, device=accel_device)
-        assert_on_device(I, accel_device, "identity/U1")
+        ident = identity(idx, dtype=torch.float32, device=accel_device)
+        assert_on_device(ident, accel_device, "identity/U1")
 
     def test_su2(self, accel_device: torch.device) -> None:
-        I = identity(_su2_out_index(), dtype=torch.float32, device=accel_device)
-        assert_on_device(I, accel_device, "identity/SU2")
-        assert I.intw is not None, "SU(2) identity must carry Bridge weights"
+        ident = identity(_su2_out_index(), dtype=torch.float32, device=accel_device)
+        assert_on_device(ident, accel_device, "identity/SU2")
+        assert ident.intw is not None, "SU(2) identity must carry Bridge weights"
 
 
 # =======================================================
