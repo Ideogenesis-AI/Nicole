@@ -46,8 +46,9 @@ def sample_index():
     return Index(Direction.OUT, U1Group(), (Sector(0, 2), Sector(1, 3)))
 
 
-# Module
-
+# =======================================================
+#                          module
+# =======================================================
 
 def test_module_is_importable_by_its_path():
     """The submodule is registered in `sys.modules` under its full name."""
@@ -85,8 +86,9 @@ def test_index_signature_shows_the_default_sectors():
     assert Index.__text_signature__ == "(direction, group, sectors=())"
 
 
-# Construction
-
+# =======================================================
+#                       construction
+# =======================================================
 
 def test_index_keeps_the_objects_it_is_built_from():
     """The group and the sectors are the objects given, not copies."""
@@ -189,8 +191,9 @@ def test_index_is_frozen():
         idx.direction = Direction.IN
 
 
-# Methods
-
+# =======================================================
+#                         methods
+# =======================================================
 
 def test_flip_keeps_the_group_and_the_sectors():
     """`flip` reverses the direction and keeps every other object."""
@@ -227,8 +230,9 @@ def test_str_and_repr_are_the_summary():
     assert repr(sample_index()) == expected
 
 
-# Object protocols
-
+# =======================================================
+#                     object protocols
+# =======================================================
 
 def test_index_equality_and_hash_follow_the_fields():
     """Indices of equal fields are equal and hash alike."""
@@ -265,8 +269,9 @@ def test_index_survives_pickle_and_copies(duplicate):
     assert duplicate(idx) == idx
 
 
-# Functions
-
+# =======================================================
+#                        functions
+# =======================================================
 
 def test_combine_indices_keeps_the_group_of_the_first_index():
     """The fusion carries the group object of its first operand."""
