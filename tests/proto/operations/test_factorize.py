@@ -744,6 +744,8 @@ _SPECTRA = {0: [-2.0, 0.0, 5.0], 1: [-3.0, 1.0]}
         ("descend", {"thresh": 0.0}, [5.0, 1.0, 0.0]),
         ("ascend", {"thresh": 0.5, "nkeep": 2}, [-3.0, -2.0]),
         ("descend", {"thresh": -2.5, "nkeep": 4}, [5.0, 1.0, 0.0, -2.0]),
+        ("descend", {"thresh": 2.0}, [5.0]),
+        ("ascend", {"nkeep": 1}, [-3.0]),
         ("ascend", {"thresh": -10.0}, []),
         ("descend", {"nkeep": 100}, [5.0, 1.0, 0.0, -2.0, -3.0]),
     ],
@@ -757,7 +759,7 @@ def test_eig_truncation_follows_the_order(order, trunc, expected):
                   reverse=(order == "descend"))
     assert kept == expected
     assert U.indices[1].dim == len(expected)
-    assert set(U.data) == set(D)
+    assert set(U.data) == set(D) and all(len(d) > 0 for d in D.values())
 
 
 @pytest.mark.parametrize("order", ["ascend", "descend"])
