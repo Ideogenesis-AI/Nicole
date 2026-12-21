@@ -51,8 +51,9 @@ def stub_names() -> set:
     return {name for name in names if not name.startswith("_") or name.startswith("__")}
 
 
-# Identity
-
+# =======================================================
+#                         identity
+# =======================================================
 
 def test_module_is_registered_under_the_engine_path():
     """The extension is the module `nicole.config` names for the Rust engine."""
@@ -77,8 +78,9 @@ def test_module_docstring_points_at_the_dispatcher():
     assert "Import `nicole`" in engine.__doc__
 
 
-# Version constants
-
+# =======================================================
+#                    version constants
+# =======================================================
 
 def test_version_is_the_package_version():
     """The engine and the Python package are released as one."""
@@ -99,8 +101,9 @@ def test_torch_version_matches_the_installed_torch():
     assert config.torch_mismatch(engine.TORCH_VERSION, torch.__version__) is None
 
 
-# Agreement with the type stubs
-
+# =======================================================
+#              agreement with the type stubs
+# =======================================================
 
 def test_stub_file_ships_with_the_package():
     """The stubs and the typing marker are installed next to the dispatcher."""
