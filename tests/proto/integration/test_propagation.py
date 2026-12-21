@@ -53,10 +53,6 @@ from nicole.decomp import eig
 from ..utils import populate_random_weights
 
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
 @pytest.fixture(scope="module")
 def accel_device() -> torch.device:
     """Return an accelerator device (MPS preferred, then CUDA); skip if none."""
@@ -84,10 +80,6 @@ def with_cpu_default(accel_device: torch.device):
     torch.set_default_device(original)
 
 
-# ---------------------------------------------------------------------------
-# Core assertion helper
-# ---------------------------------------------------------------------------
-
 def assert_on_device(T: Tensor, device: torch.device, label: str = "") -> None:
     """Assert that every data block and every Bridge weight lives on *device*.
 
@@ -114,28 +106,26 @@ def assert_on_device(T: Tensor, device: torch.device, label: str = "") -> None:
             )
 
 
-# ---------------------------------------------------------------------------
-# Index factories
-# ---------------------------------------------------------------------------
-
 def _u1_bond_index() -> Index:
     """Bond index (IN direction) for U1Group, as SVD typically returns."""
     group = U1Group()
     return Index(Direction.IN, group, sectors=(Sector(0, 3), Sector(1, 2), Sector(-1, 2)))
+
 
 def _su2_out_index() -> Index:
     """Two-sector SU(2) index: j=0 (dim 1) and j=1 (dim 2)."""
     group = SU2Group()
     return Index(Direction.OUT, group, sectors=(Sector(0, 1), Sector(2, 2)))
 
+
 def _su2_bond_index() -> Index:
     group = SU2Group()
     return Index(Direction.IN, group, sectors=(Sector(0, 1), Sector(2, 2)))
 
 
-# ===========================================================================
-# identity() – device forwarded to torch.eye / torch.zeros / Bridge.from_block
-# ===========================================================================
+# =======================================================
+#                         identity
+# =======================================================
 
 class TestIdentityDevice:
     """identity() must create all blocks, and all Bridge weights, on the explicit device."""
@@ -151,9 +141,9 @@ class TestIdentityDevice:
         assert I.intw is not None, "SU(2) identity must carry Bridge weights"
 
 
-# ===========================================================================
-# isometry() – device forwarded to torch.eye / torch.zeros / Bridge.from_block
-# ===========================================================================
+# =======================================================
+#                         isometry
+# =======================================================
 
 class TestIsometryDevice:
     """isometry() must place both data blocks and Bridge weights on the explicit device."""
@@ -174,9 +164,9 @@ class TestIsometryDevice:
         assert iso.intw is not None, "SU(2) isometry must carry Bridge weights"
 
 
-# ===========================================================================
-# oplus() – torch.zeros calls now forward device=A.device / B.device
-# ===========================================================================
+# =======================================================
+#                          oplus
+# =======================================================
 
 class TestOplusDevice:
     """oplus() must keep the merged result on the same device as the inputs."""
@@ -203,9 +193,9 @@ class TestOplusDevice:
         assert C.intw is not None, "SU(2) oplus result must carry Bridge weights"
 
 
-# ===========================================================================
-# diag() – Bridge.from_block now receives device= for non-Abelian groups
-# ===========================================================================
+# =======================================================
+#                           diag
+# =======================================================
 
 class TestDiagDevice:
     """diag() must place both data blocks and Bridge weights on the explicit device."""
@@ -231,9 +221,9 @@ class TestDiagDevice:
         assert D.intw is not None, "SU(2) diag must carry Bridge weights"
 
 
-# ================================================================================
-# merge_axes() / split_axis() – blocks and Bridge weights follow the data
-# ================================================================================
+# =======================================================
+#                merge_axes and split_axis
+# =======================================================
 
 class TestMergeAxesDevice:
     """merge_axes() and split_axis() must keep blocks and Bridge weights on the
@@ -259,9 +249,9 @@ class TestMergeAxesDevice:
         assert_on_device(split_axis(merged, 0, reshape_map), accel_device, "split_axis/su2")
 
 
-# ===========================================================================
-# isometry_n() – device forwarded to the dense form of its reshape map
-# ===========================================================================
+# =======================================================
+#                        isometry_n
+# =======================================================
 
 class TestIsometryNDevice:
     """isometry_n() must place both data blocks and Bridge weights on the explicit device."""
@@ -278,9 +268,9 @@ class TestIsometryNDevice:
         assert iso.intw is not None, "SU(2) isometry_n must carry Bridge weights"
 
 
-# ===========================================================================
-# decomp() – Bridge.from_block receives device=T.device in svd / qr / eig
-# ===========================================================================
+# =======================================================
+#                          decomp
+# =======================================================
 
 class TestDecompDevice:
     """decomp() must keep all output tensors and their Bridge weights on the input device."""
@@ -379,9 +369,9 @@ class TestDecompDevice:
             )
 
 
-# ===========================================================================
-# contract / trace – torch.full now passes device=T.device
-# ===========================================================================
+# =======================================================
+#                    contract and trace
+# =======================================================
 
 class TestContractDevice:
     """contract() and trace() must keep results on the same device as the inputs."""
@@ -428,9 +418,9 @@ class TestContractDevice:
         assert_on_device(result, accel_device, "trace/SU2")
 
 
-# ===========================================================================
-# load_space() – all 10 presets
-# ===========================================================================
+# =======================================================
+#                        load_space
+# =======================================================
 
 _LOAD_SPACE_PRESETS = [
     pytest.param("Spin",  "U1",     {"J": 0.5}, ["Sz", "Sp", "Sm"],                      id="Spin/U1/J=0.5"),
