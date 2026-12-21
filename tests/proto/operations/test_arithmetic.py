@@ -16,1464 +16,525 @@
 # along with Nicole. If not, see <https://www.gnu.org/licenses/>.
 
 
-"""Tests for Tensor arithmetic operations."""
+"""Tests for the arithmetic of tensors: equality, addition and subtraction,
+scaling by a scalar, and the norm.
+
+Equality, addition and subtraction, and scaling each have two sections. The
+first pins down the arguments: the forms that agree and every refusal. The
+second checks the operation against the same operation on the dense expansion
+of its operands, across the Abelian and generic groups of `builders` at real and
+complex precision, and then the laws of a vector space: commutativity,
+associativity, distributivity and the additive inverse. For a generic group the
+sum of blocks of different weights stacks their components, so the dense
+reference checks what the stacked blocks represent whatever their components.
+
+The norm is checked against the dense norm, and a last section holds the dtype
+invariants that every operation keeps.
+"""
 
 import math
-import torch
+
 import pytest
+import torch
 
-from nicole import Direction, Index, Sector, Tensor, U1Group, Z2Group, SU2Group
-from nicole import contract
+from nicole import Direction, Index, ProductGroup, Sector, Tensor, U1Group, contract
 from nicole.decomp import svd
-from nicole.symmetry.product import ProductGroup
-import nicole.proto.symmetry.delegate as dg
-from ..utils import assert_blocks_equal, populate_random_weights
+
+from ..builders import (
+    ABELIAN_GROUPS,
+    GENERIC_GROUPS,
+    GROUPS,
+    dense,
+    make_group,
+    operands,
+    random_tensor,
+    tolerance,
+)
+
+DTYPES = [pytest.param(torch.float64, id="float64"), pytest.param(torch.complex128, id="complex128")]
+ORDERS = [2, 3, 4]
+SCALARS = [pytest.param(3, id="int"), pytest.param(-2.5, id="float"),
+           pytest.param(1.0 + 0.5j, id="complex")]
 
 
-# Equality tests
-
-def test_eq_identical_tensor():
-    """A tensor equals itself."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
-    A = Tensor.random([idx, idx.flip()], seed=1, itags=["A", "B"])
-    assert A == A
+def _pair(group_name, order, dtype=torch.float64, seed=0):
+    """Two random tensors of the same indices and independent data."""
+    return (random_tensor(group_name, order, seed=seed, dtype=dtype),
+            random_tensor(group_name, order, seed=seed + 100, dtype=dtype))
 
 
-def test_eq_same_content():
-    """Two tensors constructed identically are equal."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
-    A = Tensor.random([idx, idx.flip()], seed=1, itags=["A", "B"])
-    B = Tensor.random([idx, idx.flip()], seed=1, itags=["A", "B"])
-    assert A == B
+def _matrix(sectors, blocks):
+    """U(1) matrix of `sectors` holding `blocks`, keyed by charge."""
+    idx = Index(Direction.OUT, make_group("U1"), sectors=tuple(Sector(q, d) for q, d in sectors))
+    data = {(q, q): block.to(torch.float64) for q, block in blocks.items()}
+    return Tensor(indices=(idx, idx.flip()), itags=("i", "j"), data=data)
 
 
-def test_eq_different_block_keys():
-    """Tensors sharing indices but not block keys are not equal."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
-    A = Tensor.random([idx, idx.flip()], seed=1, itags=["A", "B"])
-    B = A.clone()
-    del B.data[(0, 0)]
-    assert A != B
+# =======================================================
+#                   equality: arguments
+# =======================================================
 
-
-def test_eq_different_values():
-    """Tensors with different block values are not equal."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
-    A = Tensor.random([idx, idx.flip()], seed=1, itags=["A", "B"])
-    B = Tensor.random([idx, idx.flip()], seed=2, itags=["A", "B"])
-    assert A != B
-
-
-def test_eq_different_order():
-    """Tensors with different number of indices are not equal."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    A = Tensor.random([idx, idx.flip()], seed=1, itags=["A", "B"])
-    B = Tensor.random([idx, idx.flip(), idx], seed=1, itags=["A", "B", "C"])
-    assert A != B
-
-
-def test_eq_different_sectors():
-    """Tensors whose indices differ only in sectors are not equal."""
-    group = U1Group()
-    idx_a = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
-    idx_b = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
-    A = Tensor.random([idx_a, idx_a.flip()], seed=1, itags=["A", "B"])
-    B = Tensor.random([idx_b, idx_b.flip()], seed=1, itags=["A", "B"])
-    assert A != B
-
-
-def test_eq_different_index_structure():
-    """Tensors with entirely different index structures are not equal."""
-    group = U1Group()
-    idx_a = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
-    idx_b = Index(Direction.OUT, group, sectors=(Sector(0, 3),))
-    A = Tensor.random([idx_a, idx_a.flip()], seed=1, itags=["A", "B"])
-    B = Tensor.random([idx_b, idx_b.flip()], seed=1, itags=["A", "B"])
-    assert A != B
-
-
-def test_eq_scalar_tensor():
-    """Scalar tensors with the same value are equal."""
-    s1 = Tensor(indices=(), itags=(), data={(): torch.tensor(3.0)}, dtype=torch.float64)
-    s2 = Tensor(indices=(), itags=(), data={(): torch.tensor(3.0)}, dtype=torch.float64)
-    assert s1 == s2
-
-
-def test_eq_non_tensor_returns_not_implemented():
-    """Comparing Tensor with a non-Tensor returns NotImplemented."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    A = Tensor.random([idx, idx.flip()], seed=1, itags=["A", "B"])
+def test_equality_with_a_non_tensor_is_not_implemented():
+    """Comparing with a non-tensor defers to the other operand."""
+    A = random_tensor("U1", 2, seed=1)
     assert A.__eq__(42) is NotImplemented
     assert A.__eq__("hello") is NotImplemented
+    assert A != 42
 
 
-def test_eq_after_scaling():
-    """A / 1.0 equals A exactly (no numerical drift)."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
-    A = Tensor.random([idx, idx.flip()], seed=5, itags=["A", "B"])
+# =======================================================
+#                  equality: correctness
+# =======================================================
+
+# equal tensors
+
+@pytest.mark.parametrize("group_name", GROUPS)
+def test_equality_holds_for_the_same_content(group_name):
+    """A tensor equals itself, a rebuild from the same seed, and itself divided by
+    one."""
+    A = random_tensor(group_name, 3, seed=2)
+    assert A == A
+    assert A == random_tensor(group_name, 3, seed=2)
     assert A == A / 1.0
 
 
-def test_eq_su2_identical():
-    """SU(2) tensor equals itself."""
-    group = SU2Group()
-    idx1 = Index(Direction.IN, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    A = Tensor.random([idx1, idx2], seed=42, itags=["a", "b"])
-    assert A == A
+def test_equality_of_scalars():
+    """Scalars of the same value are equal."""
+    def scalar(value):
+        return Tensor(indices=(), itags=(), data={(): torch.tensor(value, dtype=torch.float64)},
+                      dtype=torch.float64)
+
+    assert scalar(3.0) == scalar(3.0)
+    assert scalar(3.0) != scalar(3.5)
 
 
-def test_eq_su2_same_content():
-    """Two identically constructed SU(2) tensors are equal."""
-    group = SU2Group()
-    idx1 = Index(Direction.IN, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    A = Tensor.random([idx1, idx2], seed=42, itags=["a", "b"])
-    B = Tensor.random([idx1, idx2], seed=42, itags=["a", "b"])
-    assert A == B
+# unequal tensors
 
+def _unequal_variant(A, case):
+    """Copy of `A` that differs from it in `case` only."""
+    if case == "values":
+        B = A.clone()
+        key = next(iter(B.data))
+        B.data[key] = B.data[key] + 1.0
+        return B
+    if case == "block-keys":
+        B = A.clone()
+        key = next(iter(B.data))
+        del B.data[key]
+        if B.intw is not None:
+            del B.intw[key]
+        return B
+    if case == "dtype":
+        return A.to(dtype=torch.complex128)
+    if case == "precision":
+        return A.to(dtype=torch.float32)
+    if case == "intertwiner-absent":
+        B = A.clone()
+        B.intw = None
+        return B
+    from nicole.symmetry.delegate import Bridge
 
-def test_eq_mixed_abelian_and_su2():
-    """An Abelian tensor and an SU(2) tensor with the same data keys are not equal."""
-    u1 = U1Group()
-    su2 = SU2Group()
-    idx_u1 = Index(Direction.IN, u1, sectors=(Sector(1, 2),))
-    idx_su2 = Index(Direction.IN, su2, sectors=(Sector(1, 2),))
-    A = Tensor.random([idx_u1, idx_u1.flip()], seed=1, itags=["a", "b"])
-    B = Tensor.random([idx_su2, idx_su2.flip()], seed=1, itags=["a", "b"])
-    # Different groups, so the index structure check catches this
-    assert A != B
-
-
-def test_eq_intw_present_vs_absent():
-    """Tensors that differ only in intw presence (one None, one not) are not equal."""
-    group = SU2Group()
-    idx1 = Index(Direction.IN, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    A = Tensor.random([idx1, idx2], seed=42, itags=["a", "b"])
-    # Manually strip the intertwiner from a clone to simulate the mismatch
     B = A.clone()
-    B.intw = None
-    assert A != B
-
-
-@pytest.mark.proto_only
-def test_eq_su2_different_intw():
-    """SU(2) tensors with different intertwiner weights are not equal."""
-    group = SU2Group()
-    idx1 = Index(Direction.IN, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    A = Tensor.random([idx1, idx2], seed=42, itags=["a", "b"])
-    B = Tensor.random([idx1, idx2], seed=42, itags=["a", "b"])
-    # Perturb one intertwiner weight in B
     key = next(iter(B.intw))
-    w = B.intw[key].weights.clone()
-    w[0, 0] += 1.0
-    B.intw[key] = dg.Bridge(cgspec=B.intw[key].cgspec, weights=w)
+    weights = B.intw[key].weights.clone()
+    weights[0, 0] += 1.0
+    B.intw[key] = Bridge(B.intw[key].cgspec, weights)
+    return B
+
+
+@pytest.mark.parametrize("case", ["values", "block-keys", "dtype", "precision"])
+@pytest.mark.parametrize("group_name", GROUPS)
+def test_equality_fails_on_any_difference(group_name, case):
+    """Tensors that differ in a value, a block, or the dtype are not equal, even
+    when their values agree, as a real tensor and its complex copy do."""
+    A = random_tensor(group_name, 3, seed=3)
+    assert A != _unequal_variant(A, case)
+
+
+@pytest.mark.parametrize("case", ["intertwiner-absent", "weights"])
+@pytest.mark.parametrize("group_name", GENERIC_GROUPS)
+def test_equality_fails_on_different_intertwiners(group_name, case):
+    """Generic tensors of equal blocks and different intertwiners are not equal."""
+    A = random_tensor(group_name, 3, seed=4)
+    assert A != _unequal_variant(A, case)
+
+
+def _structural_variant(case):
+    """Pair of U(1) or SU(2) tensors whose indices differ in `case`."""
+    u1 = make_group("U1")
+    idx = Index(Direction.OUT, u1, sectors=(Sector(0, 2), Sector(1, 1)))
+    A = Tensor.random([idx, idx.flip()], seed=1, itags=["a", "b"])
+    if case == "order":
+        return A, Tensor.random([idx, idx.flip(), idx], seed=1, itags=["a", "b", "c"])
+    if case == "sector-dimension":
+        other = Index(Direction.OUT, u1, sectors=(Sector(0, 2), Sector(1, 3)))
+    elif case == "sectors":
+        other = Index(Direction.OUT, u1, sectors=(Sector(0, 3),))
+    else:
+        other = Index(Direction.OUT, make_group("SU2"), sectors=(Sector(0, 2), Sector(1, 1)))
+    return A, Tensor.random([other, other.flip()], seed=1, itags=["a", "b"])
+
+
+@pytest.mark.parametrize("case", ["order", "sector-dimension", "sectors", "group"])
+def test_equality_fails_on_different_indices(case):
+    """Tensors of different orders, sectors or groups are not equal."""
+    A, B = _structural_variant(case)
     assert A != B
 
 
-def test_eq_different_dtype():
-    """Tensors holding the same values at different dtypes are not equal."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 2)))
-    A = Tensor.random([idx, idx.flip()], seed=42, itags=["a", "b"])
-    B = A.to(dtype=torch.complex128)
-    # Every imaginary part is zero, so only the dtype separates them
-    assert all(torch.equal(A.data[k], B.data[k].real) for k in A.data)
-    assert A != B
-
-
-def test_eq_different_precision():
-    """Tensors that differ only in floating-point precision are not equal."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    A = Tensor.zeros([idx, idx.flip()], itags=["a", "b"])
-    B = Tensor.zeros([idx, idx.flip()], dtype=torch.float32, itags=["a", "b"])
-    assert A != B
-
-
-# Addition tests
-
-def test_addition_simple():
-    """Test simple tensor addition."""
-    group = U1Group()
-    indices = [
-        Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1))),
-        Index(Direction.IN, group, sectors=(Sector(0, 3), Sector(1, 1))),
-    ]
-    itags = ["L", "R"]
-    
-    A = Tensor.random(indices, seed=1, itags=itags)
-    B = Tensor.random(indices, seed=2, itags=itags)
-    
-    C = A + B
-    
-    for key in C.data:
-        expected = A.data[key] + B.data[key]
-        assert torch.allclose(C.data[key], expected)
-
-
-def test_addition_multi_tensor():
-    """Test addition of multiple tensors."""
-    group = U1Group()
-    indices = [
-        Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1))),
-        Index(Direction.IN, group, sectors=(Sector(0, 3), Sector(2, 1))),
-        Index(Direction.OUT, group, sectors=(Sector(0, 2),)),
-    ]
-    itags = ["L", "M", "R"]
-
-    A = Tensor.random(indices, seed=1, itags=itags)
-    B = Tensor.random(indices, seed=2, itags=itags)
-    C = Tensor.random(indices, seed=3, itags=itags)
-
-    sum_tensor = A + B + C
-    manual_data = {}
-    for key in sum_tensor.data:
-        manual_data[key] = A.data[key] + B.data[key] + C.data[key]
-        assert torch.allclose(sum_tensor.data[key], manual_data[key])
-
-
-def test_addition_zero_tensor():
-    """Test adding zero tensor."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    
-    A = Tensor.random([idx, idx.flip()], seed=1, itags=["A", "B"])
-    Z = Tensor.zeros([idx, idx.flip()], itags=["A", "B"])
-    
-    result = A + Z
-    assert_blocks_equal(result, A)
-
-
-def test_addition_commutative():
-    """Test that addition is commutative."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
-    
-    A = Tensor.random([idx, idx.flip()], seed=1, itags=["A", "B"])
-    B = Tensor.random([idx, idx.flip()], seed=2, itags=["A", "B"])
-    
-    assert_blocks_equal(A + B, B + A)
-
-
-def test_addition_associative():
-    """Test that addition is associative."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    
-    A = Tensor.random([idx, idx.flip()], seed=1, itags=["A", "B"])
-    B = Tensor.random([idx, idx.flip()], seed=2, itags=["A", "B"])
-    C = Tensor.random([idx, idx.flip()], seed=3, itags=["A", "B"])
-    
-    assert_blocks_equal((A + B) + C, A + (B + C))
-
-
-def test_addition_requires_matching_structure():
-    """Test that addition requires matching structure."""
-    group = U1Group()
-    idx_a = Index(Direction.OUT, group, sectors=(Sector(0, 1),))
-    idx_b = Index(Direction.IN, group, sectors=(Sector(0, 1),))
-    tensor = Tensor.random([idx_a, idx_b], seed=7, itags=["A", "B"])
-
-    # Different sector structure on B
-    idx_b_mismatch = Index(Direction.IN, group, sectors=(Sector(0, 2),))
-    tensor_mismatch = Tensor.random([idx_a, idx_b_mismatch], seed=9, itags=["A", "B"])
-
-    with pytest.raises(ValueError, match="Sector with charge .* has dimension"):
-        _ = tensor + tensor_mismatch
-
-
-def test_addition_requires_matching_directions():
-    """Test that addition requires matching directions."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    idx_flipped = idx.flip()
-    idx2 = Index(Direction.IN, group, sectors=(Sector(0, 2),))
-    
-    A = Tensor.random([idx, idx2], seed=1, itags=["A", "B"])
-    B = Tensor.random([idx_flipped, idx2], seed=2, itags=["A", "B"])
-    
-    with pytest.raises(ValueError, match="directions must match"):
-        _ = A + B
-
-
-def test_addition_requires_matching_order():
-    """Test that addition requires matching tensor order."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    
-    A = Tensor.random([idx, idx.flip()], seed=1, itags=["A", "B"])
-    B = Tensor.random([idx, idx.flip(), idx], seed=2, itags=["A", "B", "C"])
-    
-    with pytest.raises(ValueError, match="different order"):
-        _ = A + B
-
-
-# Subtraction tests
-
-def test_subtraction_simple():
-    """Test simple tensor subtraction."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
-    
-    A = Tensor.random([idx, idx.flip()], seed=1, itags=["A", "B"])
-    B = Tensor.random([idx, idx.flip()], seed=2, itags=["A", "B"])
-    
-    C = A - B
-    
-    for key in C.data:
-        expected = A.data[key] - B.data[key]
-        assert torch.allclose(C.data[key], expected)
-
-
-def test_subtraction_self_gives_zero():
-    """Test that A - A gives zero."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    
-    A = Tensor.random([idx, idx.flip()], seed=1, itags=["A", "B"])
-    
-    result = A - A
-    
-    for block in result.data.values():
-        assert torch.allclose(block, torch.zeros_like(block))
-
-
-def test_subtraction_inverse_of_addition():
-    """Test that subtraction is inverse of addition."""
-    group = U1Group()
-    indices = [
-        Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1))),
-        Index(Direction.IN, group, sectors=(Sector(0, 3), Sector(2, 1))),
-        Index(Direction.OUT, group, sectors=(Sector(0, 2),)),
-    ]
-    itags = ["L", "M", "R"]
-
-    A = Tensor.random(indices, seed=1, itags=itags)
-    B = Tensor.random(indices, seed=2, itags=itags)
-    C = Tensor.random(indices, seed=3, itags=itags)
-
-    sum_tensor = A + B + C
-    restored = sum_tensor - B - C
-    assert_blocks_equal(restored, A)
-
-
-# Scalar multiplication tests
-
-def test_scalar_multiplication_int():
-    """Test scalar multiplication with integer."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    
-    A = Tensor.random([idx, idx.flip()], seed=1, itags=["A", "B"])
-    
-    result = A * 3
-    
-    for key in A.data:
-        assert torch.allclose(result.data[key], A.data[key] * 3)
-
-
-def test_scalar_multiplication_float():
-    """Test scalar multiplication with float."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    
-    A = Tensor.random([idx, idx.flip()], seed=1, itags=["A", "B"])
-    
-    result = A * 2.5
-    
-    for key in A.data:
-        assert torch.allclose(result.data[key], A.data[key] * 2.5)
-
-
-def test_scalar_multiplication_complex():
-    """Test scalar multiplication with complex number."""
-    group = U1Group()
-    idx_a = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 2)))
-    idx_b = Index(Direction.IN, group, sectors=(Sector(0, 1), Sector(1, 1)))
-    tensor = Tensor.random([idx_a, idx_b], seed=123, dtype=torch.complex128, itags=["A", "B"])
-
-    scaled = tensor * (2 - 3j)
-    for key in tensor.data:
-        assert torch.allclose(scaled.data[key], tensor.data[key] * (2 - 3j))
-
-
-def test_scalar_multiplication_left():
-    """Test left scalar multiplication (rmul)."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    
-    A = Tensor.random([idx, idx.flip()], seed=1, itags=["A", "B"])
-    
-    result = 3.5 * A
-    
-    for key in A.data:
-        assert torch.allclose(result.data[key], A.data[key] * 3.5)
-
-
-def test_scalar_multiplication_commutative():
-    """Test that scalar multiplication is commutative."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    
-    A = Tensor.random([idx, idx.flip()], seed=1, itags=["A", "B"])
-    
-    assert_blocks_equal(A * 2.5, 2.5 * A)
-
-
-def test_scalar_multiplication_zero():
-    """Test scalar multiplication by zero."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    
-    A = Tensor.random([idx, idx.flip()], seed=1, itags=["A", "B"])
-    
-    result = A * 0
-    
-    for block in result.data.values():
-        assert torch.allclose(block, torch.zeros_like(block))
-
-
-def test_scalar_multiplication_su2_preserves_intw():
-    """Test scalar multiplication with SU(2) preserves intertwiner."""
-    group = SU2Group()
-    idx1 = Index(Direction.IN, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    A = Tensor.random([idx1, idx2], seed=42, itags=["a", "b"])
-    populate_random_weights(A, seed=42)
-
-    scalar = 2.5
-    B = A * scalar
-    
-    # Intertwiner should be preserved (not None)
-    assert B.intw is not None
-    assert set(B.intw.keys()) == set(A.intw.keys())
-    
-    # Weights should be unchanged
-    for key in A.intw.keys():
-        assert torch.allclose(B.intw[key].weights, A.intw[key].weights)
-    
-    # Data should be scaled
-    for key in A.data.keys():
-        assert torch.allclose(B.data[key], A.data[key] * scalar)
-
-
-def test_scalar_multiplication_su2_norm_scaling():
-    """Test that norm scales correctly: ||α*T|| = |α| * ||T||."""
-    group = SU2Group()
-    idx1 = Index(Direction.IN, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.IN, group, sectors=(Sector(1, 2),))
-    idx3 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    A = Tensor.random([idx1, idx2, idx3], seed=42, itags=["a", "b", "c"])
-    populate_random_weights(A, seed=42)
-    original_norm = A.norm()
-    
-    # Test with positive scalar
-    B = A * 3.0
-    assert math.isclose(B.norm(), 3.0 * original_norm, rel_tol=1e-10)
-    
-    # Test with negative scalar
-    C = A * (-2.0)
-    assert math.isclose(C.norm(), 2.0 * original_norm, rel_tol=1e-10)
-    
-    # Test with complex scalar
-    D = A * (1.0 + 1.0j)
-    expected_norm = abs(1.0 + 1.0j) * original_norm
-    assert math.isclose(D.norm(), expected_norm, rel_tol=1e-10)
-
-
-def test_scalar_multiplication_su2_4th_order():
-    """Test scalar multiplication with 4 indices (non-trivial OM)."""
-    group = SU2Group()
-    idx1 = Index(Direction.IN, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.IN, group, sectors=(Sector(1, 2),))
-    idx3 = Index(Direction.IN, group, sectors=(Sector(1, 2),))
-    idx4 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    A = Tensor.random([idx1, idx2, idx3, idx4], seed=42, itags=["a", "b", "c", "d"])
-    populate_random_weights(A, seed=42)
-
-    # Verify non-trivial OM
-    key = (1, 1, 1, 1)
-    if key in A.intw:
-        assert A.intw[key].om_dimension > 1
-    
-    scalar = 1.5
-    B = A * scalar
-    
-    # Weights preserved, data scaled
-    for key in A.intw.keys():
-        assert torch.allclose(B.intw[key].weights, A.intw[key].weights)
-        assert torch.allclose(B.data[key], A.data[key] * scalar)
-
-
-# Negation tests
-
-def test_negation_abelian():
-    """Negation flips the sign of every block."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
-    A = Tensor.random([idx, idx.flip()], seed=1, itags=["A", "B"])
-    B = -A
-    for key in A.data:
-        assert torch.allclose(B.data[key], -A.data[key])
-
-
-def test_negation_double():
-    """Double negation recovers the original tensor."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
-    A = Tensor.random([idx, idx.flip()], seed=2, itags=["A", "B"])
-    assert_blocks_equal(-(-A), A)
-
-
-def test_negation_su2_preserves_intw():
-    """Negation of an SU(2) tensor preserves the intertwiner."""
-    group = SU2Group()
-    idx1 = Index(Direction.IN, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    A = Tensor.random([idx1, idx2], seed=42, itags=["a", "b"])
-    B = -A
-    assert B.intw is not None
-    for key in A.intw:
-        assert torch.allclose(B.intw[key].weights, A.intw[key].weights)
-    for key in A.data:
-        assert torch.allclose(B.data[key], -A.data[key])
-
-
-# Scalar division tests
-
-def test_scalar_division_int():
-    """Test scalar division by an integer promotes dtype to float."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
-
-    A = Tensor.random([idx, idx.flip()], seed=1, itags=["A", "B"])
-
-    B = A / 4
-    for key in A.data:
-        assert torch.allclose(B.data[key], A.data[key] / 4)
-    # 1/int is float in Python, so dtype must be at least float64
-    assert B.dtype == torch.float64
-
-
-def test_scalar_division_float():
-    """Test scalar division by a float."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
-
-    A = Tensor.random([idx, idx.flip()], seed=2, itags=["A", "B"])
-
-    B = A / 2.5
-    for key in A.data:
-        assert torch.allclose(B.data[key], A.data[key] / 2.5)
-
-
-def test_scalar_division_complex():
-    """Test scalar division by a complex number."""
-    group = U1Group()
-    idx_a = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 2)))
-    idx_b = Index(Direction.IN, group, sectors=(Sector(0, 1), Sector(1, 1)))
-    A = Tensor.random([idx_a, idx_b], seed=5, dtype=torch.complex128, itags=["A", "B"])
-
-    c = 2.0 + 1.0j
-    B = A / c
-    for key in A.data:
-        assert torch.allclose(B.data[key], A.data[key] / c)
-
-
-def test_scalar_division_consistent_with_multiplication():
-    """Test that A / c equals A * (1/c) for all scalar types."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
-    A = Tensor.random([idx, idx.flip()], seed=7, itags=["A", "B"])
-
-    for c in [2, 2.5, 1.0 + 0.5j]:
-        assert_blocks_equal(A / c, A * (1 / c))
-
-
-def test_scalar_division_scalar_tensor():
-    """Test division of a 0D scalar tensor."""
-    group = U1Group()
-    s = Tensor(indices=(), itags=(), data={(): torch.tensor(6.0, dtype=torch.float64)},
-               dtype=torch.float64)
-
-    t = s / 3.0
-    assert torch.allclose(t.data[()], torch.tensor(2.0, dtype=torch.float64))
-
-
-def test_scalar_division_su2_preserves_intw():
-    """Test that SU(2) tensor division preserves intertwiner weights."""
-    group = SU2Group()
-    idx1 = Index(Direction.IN, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-
-    A = Tensor.random([idx1, idx2], seed=42, itags=["a", "b"])
-    populate_random_weights(A, seed=42)
-
-    B = A / 2.0
-
-    assert B.intw is not None
-    assert set(B.intw.keys()) == set(A.intw.keys())
-    for key in A.intw.keys():
-        assert torch.allclose(B.intw[key].weights, A.intw[key].weights)
-    for key in A.data.keys():
-        assert torch.allclose(B.data[key], A.data[key] / 2.0)
-
-
-def test_scalar_division_norm_scaling():
-    """Test that ||A / c|| == ||A|| / |c|."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
-    A = Tensor.random([idx, idx.flip()], seed=3, itags=["A", "B"])
-    original_norm = A.norm()
-
-    assert math.isclose((A / 4.0).norm(), original_norm / 4.0, rel_tol=1e-10)
-    assert math.isclose((A / (2.0 + 1.0j)).norm(), original_norm / abs(2.0 + 1.0j), rel_tol=1e-10)
-
-
-# Norm tests
-
-def test_norm_positive():
-    """Test that norm is always non-negative."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
-    
-    A = Tensor.random([idx, idx.flip()], seed=1, itags=["A", "B"])
-    
-    assert A.norm() >= 0
-
-
-def test_norm_zero_iff_zero_tensor():
-    """Test that norm is zero iff tensor is zero."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    
-    Z = Tensor.zeros([idx, idx.flip()], itags=["A", "B"])
-    
-    assert Z.norm() == 0.0
-
-
-def test_norm_linear_scaling():
-    """Test that norm scales linearly with scalar multiplication."""
-    idx = Index(Direction.OUT, U1Group(), sectors=(Sector(0, 4),))
-    tensor = Tensor.random([idx, idx.flip()], seed=0, itags=["X", "Y"])
-    scaled = tensor * 5.0
-    assert math.isclose(scaled.norm(), tensor.norm() * 5.0)
-
-
-def test_norm_manual_computation():
-    """Test norm against manual computation."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 3), Sector(1, 2)))
-    tensor = Tensor.random([idx, idx.flip()], seed=11, itags=["A", "B"])
-    
-    manual = torch.sqrt(sum(torch.sum(torch.abs(block) ** 2) for block in tensor.data.values()))
-    
-    assert math.isclose(tensor.norm(), manual.item())
-
-
-def test_norm_complex():
-    """Test norm with complex tensors."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 3),))
-    
-    tensor = Tensor.random([idx, idx.flip()], dtype=torch.complex128, seed=1, itags=["A", "B"])
-    
-    manual = float(torch.sqrt(sum(torch.sum(torch.abs(block) ** 2) for block in tensor.data.values())))
-    
-    assert math.isclose(tensor.norm(), manual)
-
-
-# Mixed operations tests
-
-def test_combined_arithmetic_operations():
-    """Test combining multiple arithmetic operations."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    
-    A = Tensor.random([idx, idx.flip()], seed=1, itags=["A", "B"])
-    B = Tensor.random([idx, idx.flip()], seed=2, itags=["A", "B"])
-    C = Tensor.random([idx, idx.flip()], seed=3, itags=["A", "B"])
-    
-    # Test: 2*A + 3*B - C
-    result = 2 * A + 3 * B - C
-    
-    for key in result.data:
-        expected = 2 * A.data[key] + 3 * B.data[key] - C.data[key]
-        assert torch.allclose(result.data[key], expected)
-
-
-def test_dtype_promotion():
-    """Test that dtype is promoted correctly."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    
-    A = Tensor.random([idx, idx.flip()], dtype=torch.float32, seed=1, itags=["A", "B"])
-    B = Tensor.random([idx, idx.flip()], dtype=torch.float64, seed=2, itags=["A", "B"])
-    
-    result = A + B
-    
-    assert result.dtype == torch.float64
-
-
-def test_complex_dtype_promotion():
-    """Test dtype promotion with complex types."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    
-    A = Tensor.random([idx, idx.flip()], dtype=torch.float64, seed=1, itags=["A", "B"])
-    
-    result = A * (1 + 2j)
-    
-    assert result.dtype.is_complex
-
-
-def test_z2_arithmetic():
-    """Test arithmetic operations with Z2 symmetry."""
-    group = Z2Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
-    
-    A = Tensor.random([idx, idx.flip()], seed=1, itags=["A", "B"])
-    B = Tensor.random([idx, idx.flip()], seed=2, itags=["A", "B"])
-    
-    C = A + B
+# =======================================================
+#           addition and subtraction: arguments
+# =======================================================
+
+# refusals
+
+def _incompatible(case):
+    """Pair of U(1) tensors that cannot be added, by `case`."""
+    u1 = make_group("U1")
+    out = Index(Direction.OUT, u1, sectors=(Sector(0, 2),))
+    inn = Index(Direction.IN, u1, sectors=(Sector(0, 2),))
+    A = Tensor.random([out, inn], seed=1, itags=["a", "b"])
+    if case == "order":
+        return A, Tensor.random([out, inn, out], seed=2, itags=["a", "b", "c"])
+    if case == "directions":
+        return A, Tensor.random([inn, inn], seed=2, itags=["a", "b"])
+    wider = Index(Direction.IN, u1, sectors=(Sector(0, 3),))
+    return A, Tensor.random([out, wider], seed=2, itags=["a", "b"])
+
+
+@pytest.mark.parametrize("op", ["add", "sub"])
+@pytest.mark.parametrize(
+    "case, match",
+    [
+        ("order", "different order"),
+        ("directions", "directions must match"),
+        ("sector-dimension", "Sector with charge .* has dimension"),
+    ],
+)
+def test_addition_rejects_incompatible_operands(op, case, match):
+    """Operands of different orders, directions or sector dimensions are refused."""
+    A, B = _incompatible(case)
+    with pytest.raises(ValueError, match=match):
+        A + B if op == "add" else A - B
+
+
+# =======================================================
+#          addition and subtraction: correctness
+# =======================================================
+
+# dense reference
+
+@pytest.mark.parametrize("group_name", GROUPS)
+@pytest.mark.parametrize("order", ORDERS)
+@pytest.mark.parametrize("dtype", DTYPES)
+def test_addition_and_subtraction_match_dense_reference(group_name, order, dtype):
+    """The dense sum and difference are those of the dense operands."""
+    A, B = _pair(group_name, order, dtype, seed=order)
+    S, D, dense_a, dense_b = dense(A + B, A - B, A, B)
+    assert torch.allclose(S, dense_a + dense_b, **tolerance(dtype))
+    assert torch.allclose(D, dense_a - dense_b, **tolerance(dtype))
+    assert (A + B).dtype == dtype
+
+
+@pytest.mark.parametrize("group_name", GROUPS)
+def test_addition_of_blocks_held_by_one_operand(group_name):
+    """A block that only one operand holds passes to the sum as it is, and to
+    the difference with its sign."""
+    A, B = _pair(group_name, 3, seed=11)
+    keys = list(A.data)
+    for key in keys[::2]:
+        del A.data[key]
+        if A.intw is not None:
+            del A.intw[key]
+    for key in keys[1::3]:
+        del B.data[key]
+        if B.intw is not None:
+            del B.intw[key]
+    assert set((A + B).data) == set(A.data) | set(B.data)
+    S, D, dense_a, dense_b = dense(A + B, A - B, A, B)
+    assert torch.allclose(S, dense_a + dense_b, **tolerance(A.dtype))
+    assert torch.allclose(D, dense_a - dense_b, **tolerance(A.dtype))
+
+
+@pytest.mark.parametrize("group_name", GROUPS)
+def test_sum_of_three(group_name):
+    """A chain of sums matches the dense sum of all its terms."""
+    A, B = _pair(group_name, 3, seed=12)
+    C = random_tensor(group_name, 3, seed=13)
+    T, dense_a, dense_b, dense_c = dense(A + B + C, A, B, C)
+    assert torch.allclose(T, dense_a + dense_b + dense_c, **tolerance(A.dtype))
+
+
+# union of sectors
+
+def test_addition_takes_the_union_of_sectors():
+    """Operands of partly overlapping sectors add on the overlap, and keep the
+    blocks only one of them holds."""
+    A = _matrix([(-1, 2), (0, 2), (1, 2)],
+                {-1: torch.ones(2, 2), 0: 2 * torch.ones(2, 2), 1: 3 * torch.ones(2, 2)})
+    B = _matrix([(0, 2), (1, 2), (2, 3)],
+                {0: 10 * torch.ones(2, 2), 1: 20 * torch.ones(2, 2), 2: 30 * torch.ones(3, 3)})
+    S = A + B
     D = A - B
-    E = 2.5 * A
-    
-    # Just verify operations complete without errors
-    assert C.norm() > 0
-    assert D.norm() >= 0
-    assert E.norm() > 0
+    assert [s.charge for s in S.indices[0].sectors] == [-1, 0, 1, 2]
+    assert set(S.data) == {(-1, -1), (0, 0), (1, 1), (2, 2)}
+    expected = {-1: 1.0, 0: 12.0, 1: 23.0, 2: 30.0}
+    for q, value in expected.items():
+        assert torch.equal(S.data[(q, q)], torch.full_like(S.data[(q, q)], value))
+    assert torch.equal(D.data[(2, 2)], -B.data[(2, 2)])
+    assert torch.equal(D.data[(-1, -1)], A.data[(-1, -1)])
 
 
-# ProductGroup integration tests for arithmetic
+def test_addition_of_disjoint_blocks():
+    """Operands of the same indices and disjoint blocks add to both blocks."""
+    A = _matrix([(0, 2), (1, 2)], {0: torch.ones(2, 2)})
+    B = _matrix([(0, 2), (1, 2)], {1: 5 * torch.ones(2, 2)})
+    S = A + B
+    assert S.dtype == torch.float64
+    assert set(S.data) == {(0, 0), (1, 1)}
+    assert torch.equal(S.data[(1, 1)], B.data[(1, 1)])
 
-def test_product_group_addition():
-    """Test addition with ProductGroup."""
+
+def test_addition_in_a_product_of_two_u1():
+    """Blocks of U1xU1 charges add and subtract as their keys pair them."""
     group = ProductGroup([U1Group(), U1Group()])
-    idx = Index(Direction.OUT, group, sectors=(
-        Sector((0, 0), 2),
-        Sector((1, -1), 1),
-    ))
-    
+    idx = Index(Direction.OUT, group, sectors=(Sector((0, 0), 2), Sector((1, -1), 1)))
     A = Tensor.random([idx, idx.flip()], seed=1, itags=["x", "y"])
     B = Tensor.random([idx, idx.flip()], seed=2, itags=["x", "y"])
-    
-    C = A + B
-    
-    assert set(C.data.keys()) == set(A.data.keys())
-    # Verify block-wise addition
-    for key in C.data:
-        expected = A.data[key] + B.data[key]
-        assert torch.allclose(C.data[key], expected)
-
-
-def test_product_group_subtraction():
-    """Test subtraction with ProductGroup."""
-    group = ProductGroup([U1Group(), Z2Group()])
-    idx = Index(Direction.OUT, group, sectors=(
-        Sector((0, 0), 2),
-        Sector((1, 1), 1),
-    ))
-    
-    A = Tensor.random([idx, idx.flip()], seed=10, itags=["y", "z"])
-    B = Tensor.random([idx, idx.flip()], seed=11, itags=["y", "z"])
-    
-    C = A - B
-    
-    for key in C.data:
-        expected = A.data[key] - B.data[key]
-        assert torch.allclose(C.data[key], expected)
-
-
-def test_product_group_scalar_multiplication():
-    """Test scalar multiplication with ProductGroup."""
-    group = ProductGroup([U1Group(), U1Group()])
-    idx = Index(Direction.OUT, group, sectors=(
-        Sector((0, 0), 3),
-        Sector((1, 2), 2),
-    ))
-    
-    A = Tensor.random([idx, idx.flip()], seed=42, itags=["z", "w"])
-    scalar = 3.5
-    
-    B = scalar * A
-    C = A * scalar
-    
-    # Both should give same result
+    S, D = A + B, A - B
+    assert set(S.data) == set(A.data) == {((0, 0), (0, 0)), ((1, -1), (1, -1))}
     for key in A.data:
-        expected = scalar * A.data[key]
-        assert torch.allclose(B.data[key], expected)
-        assert torch.allclose(C.data[key], expected)
+        assert torch.allclose(S.data[key], A.data[key] + B.data[key])
+        assert torch.allclose(D.data[key], A.data[key] - B.data[key])
 
 
-def test_addition_non_overlapping_sectors():
-    """Test addition of tensors with completely non-overlapping sectors."""
-    group = U1Group()
-    
-    # Tensor A has sectors [0, 1]
-    idx_a = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 2)))
-    A = Tensor(
-        indices=[idx_a, idx_a.flip()],
-        itags=["i", "j"],
-        data={
-            (0, 0): torch.tensor([[1.0, 2.0], [3.0, 4.0]]),
-            (1, 1): torch.tensor([[5.0, 6.0], [7.0, 8.0]])
-        }
-    )
-    
-    # Tensor B has sectors [0, -1] (only 0 overlaps)
-    idx_b = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(-1, 2)))
-    B = Tensor(
-        indices=[idx_b, idx_b.flip()],
-        itags=["i", "j"],
-        data={
-            (0, 0): torch.tensor([[10.0, 20.0], [30.0, 40.0]]),
-            (-1, -1): torch.tensor([[50.0, 60.0], [70.0, 80.0]])
-        }
-    )
-    
-    # Add them
-    C = A + B
-    
-    # Result should have all blocks
-    assert set(C.data.keys()) == {(0, 0), (1, 1), (-1, -1)}
-    
-    # Check overlapping block (0, 0) was added
-    expected_00 = torch.tensor([[11.0, 22.0], [33.0, 44.0]])
-    assert torch.allclose(C.data[(0, 0)], expected_00)
-    
-    # Check non-overlapping blocks preserved
-    assert torch.allclose(C.data[(1, 1)], A.data[(1, 1)])
-    assert torch.allclose(C.data[(-1, -1)], B.data[(-1, -1)])
-    
-    # Check result indices contain union of sectors
-    result_charges = [s.charge for s in C.indices[0].sectors]
-    assert sorted(result_charges) == [-1, 0, 1]
+# weights
+
+@pytest.mark.parametrize("group_name", GENERIC_GROUPS)
+@pytest.mark.parametrize("alpha", [3.0, -2.0, 0.75])
+def test_addition_of_collinear_weights_keeps_one_component(group_name, alpha):
+    """Weights that differ by a factor combine into the weights of the first
+    operand, without stacking a second component."""
+    from nicole.symmetry.delegate import Bridge
+
+    A = random_tensor(group_name, 3, seed=14, components=None)
+    B = random_tensor(group_name, 3, seed=15, components=None)
+    for key in B.intw:
+        B.intw[key] = Bridge(A.intw[key].cgspec, A.intw[key].weights * alpha)
+    for C, sign in ((A + B, 1), (A - B, -1)):
+        for key in C.data:
+            assert C.intw[key].num_components == 1
+            assert torch.allclose(C.intw[key].weights, A.intw[key].weights)
+            assert torch.allclose(C.data[key], A.data[key] + sign * alpha * B.data[key])
 
 
-def test_subtraction_non_overlapping_sectors():
-    """Test subtraction of tensors with non-overlapping sectors."""
-    group = U1Group()
-    
-    idx_a = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
-    A = Tensor(
-        indices=[idx_a, idx_a.flip()],
-        itags=["i", "j"],
-        data={
-            (0, 0): torch.tensor([[1.0, 2.0], [3.0, 4.0]]),
-            (1, 1): torch.tensor([[5.0, 6.0, 7.0], [8.0, 9.0, 10.0], [11.0, 12.0, 13.0]])
-        }
-    )
-    
-    idx_b = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(-1, 1)))
-    B = Tensor(
-        indices=[idx_b, idx_b.flip()],
-        itags=["i", "j"],
-        data={
-            (0, 0): torch.tensor([[0.5, 1.0], [1.5, 2.0]]),
-            (-1, -1): torch.tensor([[100.0]])
-        }
-    )
-    
-    # Subtract
-    C = A - B
-    
-    # Result should have all blocks
-    assert set(C.data.keys()) == {(0, 0), (1, 1), (-1, -1)}
-    
-    # Check overlapping block
-    expected_00 = torch.tensor([[0.5, 1.0], [1.5, 2.0]])
-    assert torch.allclose(C.data[(0, 0)], expected_00)
-    
-    # Check A's exclusive block preserved
-    assert torch.allclose(C.data[(1, 1)], A.data[(1, 1)])
-    
-    # Check B's exclusive block negated
-    assert torch.allclose(C.data[(-1, -1)], -B.data[(-1, -1)])
-
-
-def test_addition_partially_overlapping_sectors():
-    """Test addition where some sectors overlap and some don't."""
-    group = U1Group()
-    
-    # A has sectors [-1, 0, 1]
-    idx_a = Index(Direction.OUT, group, sectors=(
-        Sector(-1, 2), Sector(0, 2), Sector(1, 2)
-    ))
-    A = Tensor(
-        indices=[idx_a, idx_a.flip()],
-        itags=["i", "j"],
-        data={
-            (-1, -1): torch.ones((2, 2)),
-            (0, 0): torch.ones((2, 2)) * 2,
-            (1, 1): torch.ones((2, 2)) * 3
-        }
-    )
-    
-    # B has sectors [0, 1, 2] (overlaps at 0 and 1)
-    idx_b = Index(Direction.OUT, group, sectors=(
-        Sector(0, 2), Sector(1, 2), Sector(2, 3)
-    ))
-    B = Tensor(
-        indices=[idx_b, idx_b.flip()],
-        itags=["i", "j"],
-        data={
-            (0, 0): torch.ones((2, 2)) * 10,
-            (1, 1): torch.ones((2, 2)) * 20,
-            (2, 2): torch.ones((3, 3)) * 30
-        }
-    )
-    
-    C = A + B
-    
-    # Result should have all sectors [-1, 0, 1, 2]
-    assert set(C.data.keys()) == {(-1, -1), (0, 0), (1, 1), (2, 2)}
-    
-    # Check exclusive blocks
-    assert torch.allclose(C.data[(-1, -1)], torch.ones((2, 2)))
-    assert torch.allclose(C.data[(2, 2)], torch.ones((3, 3)) * 30)
-    
-    # Check overlapping blocks
-    assert torch.allclose(C.data[(0, 0)], torch.ones((2, 2)) * 12)  # 2 + 10
-    assert torch.allclose(C.data[(1, 1)], torch.ones((2, 2)) * 23)  # 3 + 20
-
-
-def test_addition_empty_blocks():
-    """Test addition where one tensor has no blocks in certain charges."""
-    group = U1Group()
-    
-    # A has only charge 0
-    idx_a = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 2)))
-    A = Tensor(
-        indices=[idx_a, idx_a.flip()],
-        itags=["i", "j"],
-        data={(0, 0): torch.ones((2, 2))}
-        # Note: block (1, 1) is missing (implicitly zero)
-    )
-    
-    # B has only charge 1
-    idx_b = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 2)))
-    B = Tensor(
-        indices=[idx_b, idx_b.flip()],
-        itags=["i", "j"],
-        data={(1, 1): torch.ones((2, 2)) * 5}
-        # Note: block (0, 0) is missing (implicitly zero)
-    )
-    
-    C = A + B
-    
-    # Result should have both blocks
-    assert set(C.data.keys()) == {(0, 0), (1, 1)}
-    assert torch.allclose(C.data[(0, 0)], torch.ones((2, 2)))
-    assert torch.allclose(C.data[(1, 1)], torch.ones((2, 2)) * 5)
-
-
-# SU(2) addition/subtraction tests
-
-@pytest.mark.proto_only
-def test_addition_su2_same_weights():
-    """Test SU(2) tensor addition with same weights (default)."""
-    group = SU2Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    # Create two tensors with default weights
-    A = Tensor.random([idx1, idx2], seed=42, itags=["a", "b"])
-    B = Tensor.random([idx1, idx2], seed=99, itags=["a", "b"])
-    populate_random_weights(A, seed=42)
-    # Give B the same weights as A with independent random data
-    gen_b = torch.Generator()
-    gen_b.manual_seed(99)
-    for key in B.intw.keys():
-        n = A.intw[key].num_components
-        B.data[key] = torch.randn(*B.data[key].shape[:-1], n, generator=gen_b, dtype=torch.float64)
-        B.intw[key] = dg.Bridge(cgspec=A.intw[key].cgspec, weights=A.intw[key].weights.clone())
-
-    C = A + B
-    
-    # Should use non-Abelian addition
-    assert C.intw is not None
-    
-    # block_compress may change the (data, weights) representation; verify
-    # physical content R @ W is preserved: physical(C) = physical(A) + physical(B).
-    for key in C.data.keys():
-        phys_c = C.data[key].flatten(0, -2) @ C.intw[key].weights
-        phys_a = A.data[key].flatten(0, -2) @ A.intw[key].weights
-        phys_b = B.data[key].flatten(0, -2) @ B.intw[key].weights
-        assert torch.allclose(phys_c, phys_a + phys_b, rtol=1e-10, atol=1e-12)
-
-
-def test_addition_su2_different_weights():
-    """Test SU(2) tensor addition with different weights."""
-    group = SU2Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    # Create tensors
-    A = Tensor.random([idx1, idx2], seed=42, itags=["a", "b"])
-    B = Tensor.random([idx1, idx2], seed=99, itags=["a", "b"])
-    populate_random_weights(A, seed=42)
-    populate_random_weights(B, seed=99)
-
-    key = (1, 1)
-    C = A + B
-    
-    # Should use non-Abelian addition
-    assert C.intw is not None
-    
-    # block_compress may change the (data, weights) representation; verify
-    # physical content R @ W is preserved: physical(C) = physical(A) + physical(B).
-    for k in C.data.keys():
-        phys_c = C.data[k].flatten(0, -2) @ C.intw[k].weights
-        phys_a = A.data[k].flatten(0, -2) @ A.intw[k].weights
-        phys_b = B.data[k].flatten(0, -2) @ B.intw[k].weights
-        assert torch.allclose(phys_c, phys_a + phys_b, rtol=1e-10, atol=1e-12)
-
-
-@pytest.mark.proto_only
-def test_subtraction_su2_same_weights():
-    """Test SU(2) tensor subtraction with same weights (default)."""
-    group = SU2Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    # Create two tensors with default weights
-    A = Tensor.random([idx1, idx2], seed=42, itags=["a", "b"])
-    B = Tensor.random([idx1, idx2], seed=99, itags=["a", "b"])
-    populate_random_weights(A, seed=42)
-    # Give B the same weights as A with independent random data
-    gen_b = torch.Generator()
-    gen_b.manual_seed(99)
-    for key in B.intw.keys():
-        n = A.intw[key].num_components
-        B.data[key] = torch.randn(*B.data[key].shape[:-1], n, generator=gen_b, dtype=torch.float64)
-        B.intw[key] = dg.Bridge(cgspec=A.intw[key].cgspec, weights=A.intw[key].weights.clone())
-
-    C = A - B
-    
-    # Should use non-Abelian subtraction
-    assert C.intw is not None
-    
-    # block_compress may change the (data, weights) representation; verify
-    # physical content R @ W is preserved: physical(C) = physical(A) - physical(B).
-    for key in C.data.keys():
-        phys_c = C.data[key].flatten(0, -2) @ C.intw[key].weights
-        phys_a = A.data[key].flatten(0, -2) @ A.intw[key].weights
-        phys_b = B.data[key].flatten(0, -2) @ B.intw[key].weights
-        assert torch.allclose(phys_c, phys_a - phys_b, rtol=1e-10, atol=1e-12)
-
-
-def test_subtraction_su2_different_weights():
-    """Test SU(2) tensor subtraction with different weights."""
-    group = SU2Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    # Create tensors
-    A = Tensor.random([idx1, idx2], seed=42, itags=["a", "b"])
-    B = Tensor.random([idx1, idx2], seed=99, itags=["a", "b"])
-    populate_random_weights(A, seed=42)
-    populate_random_weights(B, seed=99)
-
-    key = (1, 1)
-    C = A - B
-    
-    # Should use non-Abelian subtraction
-    assert C.intw is not None
-    
-    # block_compress may change the (data, weights) representation; verify
-    # physical content R @ W is preserved: physical(C) = physical(A) - physical(B).
-    for k in C.data.keys():
-        phys_c = C.data[k].flatten(0, -2) @ C.intw[k].weights
-        phys_a = A.data[k].flatten(0, -2) @ A.intw[k].weights
-        phys_b = B.data[k].flatten(0, -2) @ B.intw[k].weights
-        assert torch.allclose(phys_c, phys_a - phys_b, rtol=1e-10, atol=1e-12)
-
-
-def test_addition_su2_self_doubles():
-    """Test that A + A doubles the tensor for SU(2) with same weights."""
-    group = SU2Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    A = Tensor.random([idx1, idx2], seed=42, itags=["a", "b"])
-    populate_random_weights(A, seed=42)
-    C = A + A
-    
-    # block_compress may change the (data, weights) representation; verify
-    # physical content R @ W is preserved: physical(C) = 2 * physical(A).
-    for key in C.data.keys():
-        phys_c = C.data[key].flatten(0, -2) @ C.intw[key].weights
-        phys_a = A.data[key].flatten(0, -2) @ A.intw[key].weights
-        assert torch.allclose(phys_c, 2 * phys_a, rtol=1e-10, atol=1e-12)
-
-
-def test_subtraction_su2_self_gives_zero():
-    """Test that A - A gives zero for SU(2) tensors."""
-    group = SU2Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    A = Tensor.random([idx1, idx2], seed=42, itags=["a", "b"])
-    populate_random_weights(A, seed=42)
-    C = A - A
-    
-    # Result should be zero
-    assert C.norm() < 1e-12
-
-
-@pytest.mark.proto_only
-def test_addition_su2_collinear_weights():
-    """Test SU(2) addition with collinear weights (parallel but scaled)."""
-    group = SU2Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    A = Tensor.random([idx1, idx2], seed=42, itags=["a", "b"])
-    B = Tensor.random([idx1, idx2], seed=99, itags=["a", "b"])
-
-    # Scale A's 1-component weight to make B's collinear with A's
-    key = (1, 1)
-    bridge_a = A.intw[key]
-    alpha = 3.0
-    B.intw[key] = dg.Bridge(cgspec=bridge_a.cgspec, weights=bridge_a.weights * alpha)
-
-    data_a = A.data[key].clone()
-    data_b = B.data[key].clone()
-    
-    C = A + B
-    
-    # Collinear weights: should scale+add without expanding components
-    # Result: (R_a + α*R_b) @ w_a
-    assert C.intw[key].num_components == 1
-    expected_data = data_a + data_b * alpha
-    assert torch.allclose(C.data[key], expected_data)
-
-
-@pytest.mark.proto_only
-def test_subtraction_su2_collinear_weights():
-    """Test SU(2) subtraction with collinear weights (parallel but scaled)."""
-    group = SU2Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    A = Tensor.random([idx1, idx2], seed=42, itags=["a", "b"])
-    B = Tensor.random([idx1, idx2], seed=99, itags=["a", "b"])
-
-    # Scale A's 1-component weight to make B's collinear with A's (negative)
-    key = (1, 1)
-    bridge_a = A.intw[key]
-    alpha = -2.0
-    B.intw[key] = dg.Bridge(cgspec=bridge_a.cgspec, weights=bridge_a.weights * alpha)
-
-    data_a = A.data[key].clone()
-    data_b = B.data[key].clone()
-    
-    C = A - B
-    
-    # Collinear weights: should scale+subtract without expanding components
-    # Result: (R_a - α*R_b) @ w_a
-    assert C.intw[key].num_components == 1
-    expected_data = data_a - data_b * alpha
-    assert torch.allclose(C.data[key], expected_data)
-
-
-def test_addition_su2_norm_conservation():
-    """Test that addition preserves norm properties for SU(2)."""
-    group = SU2Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    A = Tensor.random([idx1, idx2], seed=42, itags=["a", "b"])
-    B = Tensor.random([idx1, idx2], seed=99, itags=["a", "b"])
-    populate_random_weights(A, seed=42)
-    populate_random_weights(B, seed=99)
-
-    C = A + B
-    
-    # For same weights, ||A + B||² should be related to ||A||² and ||B||²
-    # Since default weights are the same, this is just element-wise addition
-    norm_a = A.norm()
-    norm_b = B.norm()
-    norm_c = C.norm()
-    
-    # Verify norm is computed correctly (not exact triangle inequality due to structure)
-    assert norm_c > 0.0
-    assert norm_c >= abs(norm_a - norm_b)
-
-
-# Multi-index and multi-sector tests (non-trivial CG and OM)
-
-@pytest.mark.proto_only
-def test_addition_su2_3rd_order_nontrivial_cg():
-    """Test SU(2) addition with 3 indices for non-trivial CG coupling."""
-    group = SU2Group()
-    # Three spin-1/2 indices
-    idx1 = Index(Direction.IN, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.IN, group, sectors=(Sector(1, 2),))
-    idx3 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    A = Tensor.random([idx1, idx2, idx3], seed=42, itags=["a", "b", "c"])
-    B = Tensor.random([idx1, idx2, idx3], seed=99, itags=["a", "b", "c"])
-    populate_random_weights(A, seed=42)
-    # Give B the same weights as A with independent random data
-    gen_b = torch.Generator()
-    gen_b.manual_seed(99)
-    for key in B.intw.keys():
-        n = A.intw[key].num_components
-        B.data[key] = torch.randn(*B.data[key].shape[:-1], n, generator=gen_b, dtype=torch.float64)
-        B.intw[key] = dg.Bridge(cgspec=A.intw[key].cgspec, weights=A.intw[key].weights.clone())
-
-    C = A + B
-    
-    # Verify structure
-    assert C.intw is not None
-    for key in C.data.keys():
-        # Same weights: direct addition, components unchanged
-        assert C.intw[key].num_components == A.intw[key].num_components
-        # Data should be sum
-        assert torch.allclose(C.data[key], A.data[key] + B.data[key])
-
-
-@pytest.mark.proto_only
-def test_addition_su2_4th_order_nontrivial_om():
-    """Test SU(2) addition with 4 indices for non-trivial outer multiplicity."""
-    group = SU2Group()
-    # Four spin-1/2 indices: creates non-trivial OM dimension
-    idx1 = Index(Direction.IN, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.IN, group, sectors=(Sector(1, 2),))
-    idx3 = Index(Direction.IN, group, sectors=(Sector(1, 2),))
-    idx4 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    A = Tensor.random([idx1, idx2, idx3, idx4], seed=42, itags=["a", "b", "c", "d"])
-    B = Tensor.random([idx1, idx2, idx3, idx4], seed=99, itags=["a", "b", "c", "d"])
-    populate_random_weights(A, seed=42)
-    # Give B the same weights as A with independent random data
-    gen_b = torch.Generator()
-    gen_b.manual_seed(99)
-    for key in B.intw.keys():
-        n = A.intw[key].num_components
-        B.data[key] = torch.randn(*B.data[key].shape[:-1], n, generator=gen_b, dtype=torch.float64)
-        B.intw[key] = dg.Bridge(cgspec=A.intw[key].cgspec, weights=A.intw[key].weights.clone())
-
-    # Check OM dimension is non-trivial
+@pytest.mark.parametrize("group_name", GENERIC_GROUPS)
+def test_addition_of_identical_weights_compresses_components(group_name):
+    """The sum of a tensor and itself stacks no components: compression leaves at
+    most the components of the tensor, and at most its outer multiplicity."""
+    A = random_tensor(group_name, 4, seed=16)
+    S = A + A
     for key, bridge in A.intw.items():
-        if all(q == 1 for q in key):
-            assert bridge.om_dimension > 1, f"Expected non-trivial OM for {key}"
-    
-    C = A + B
-    
-    # Verify non-Abelian addition
-    assert C.intw is not None
-    
-    # block_compress may change the (data, weights) representation; verify
-    # physical content R @ W is preserved: physical(C) = physical(A) + physical(B).
-    for key in C.data.keys():
-        phys_c = C.data[key].flatten(0, -2) @ C.intw[key].weights
-        phys_a = A.data[key].flatten(0, -2) @ A.intw[key].weights
-        phys_b = B.data[key].flatten(0, -2) @ B.intw[key].weights
-        assert torch.allclose(phys_c, phys_a + phys_b, rtol=1e-10, atol=1e-12)
+        assert S.intw[key].num_components <= bridge.num_components
+        assert S.intw[key].num_components <= bridge.weights.shape[1]
+    computed, reference = dense(S, A)
+    assert torch.allclose(computed, 2 * reference, **tolerance(A.dtype))
 
 
-@pytest.mark.proto_only
-def test_addition_su2_multiple_sectors():
-    """Test SU(2) addition with multiple sectors creating multiple blocks."""
-    group = SU2Group()
-    # Multiple sectors in each index
-    idx1 = Index(Direction.IN, group, sectors=(Sector(1, 2), Sector(2, 3)))
-    idx2 = Index(Direction.IN, group, sectors=(Sector(1, 2), Sector(2, 3)))
-    idx3 = Index(Direction.OUT, group, sectors=(Sector(0, 1), Sector(2, 3)))
-    
-    A = Tensor.random([idx1, idx2, idx3], seed=42, itags=["a", "b", "c"])
-    B = Tensor.random([idx1, idx2, idx3], seed=99, itags=["a", "b", "c"])
-    populate_random_weights(A, seed=42)
-    # Give B the same weights as A with independent random data
-    gen_b = torch.Generator()
-    gen_b.manual_seed(99)
-    for key in B.intw.keys():
-        n = A.intw[key].num_components
-        B.data[key] = torch.randn(*B.data[key].shape[:-1], n, generator=gen_b, dtype=torch.float64)
-        B.intw[key] = dg.Bridge(cgspec=A.intw[key].cgspec, weights=A.intw[key].weights.clone())
-    
-    # Should have multiple blocks
-    assert len(A.data) > 1, "Expected multiple blocks"
-    
-    C = A + B
-    
-    # block_compress may change the (data, weights) representation; verify
-    # physical content R @ W is preserved: physical(C) = physical(A) + physical(B).
-    for key in C.data.keys():
-        phys_c = C.data[key].flatten(0, -2) @ C.intw[key].weights
-        phys_a = A.data[key].flatten(0, -2) @ A.intw[key].weights
-        phys_b = B.data[key].flatten(0, -2) @ B.intw[key].weights
-        assert torch.allclose(phys_c, phys_a + phys_b, rtol=1e-10, atol=1e-12)
+# laws
+
+@pytest.mark.parametrize("group_name", GROUPS)
+@pytest.mark.parametrize("dtype", DTYPES)
+def test_addition_laws(group_name, dtype):
+    """Addition commutes and associates, a tensor minus itself vanishes, and
+    subtraction is the addition of the negative."""
+    A, B = _pair(group_name, 3, dtype, seed=17)
+    C = random_tensor(group_name, 3, seed=18, dtype=dtype)
+    tol = tolerance(dtype)
+    for lhs, rhs in (
+        (A + B, B + A),
+        ((A + B) + C, A + (B + C)),
+        (A - B, A + (-B)),
+        (A - B, -(B - A)),
+    ):
+        computed, reference = dense(lhs, rhs)
+        assert torch.allclose(computed, reference, **tol)
+    assert (A - A).norm() < 1e-12
+    zero = Tensor.zeros(A.indices, itags=A.itags, dtype=dtype)
+    computed, reference = dense(A + zero, A)
+    assert torch.allclose(computed, reference, **tol)
 
 
-@pytest.mark.proto_only
-def test_addition_su2_3rd_order_collinear_weights():
-    """Test SU(2) addition with 3 indices and collinear weights (parallel vectors)."""
-    group = SU2Group()
-    idx1 = Index(Direction.IN, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.IN, group, sectors=(Sector(1, 2),))
-    idx3 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    A = Tensor.random([idx1, idx2, idx3], seed=42, itags=["a", "b", "c"])
-    B = Tensor.random([idx1, idx2, idx3], seed=99, itags=["a", "b", "c"])
+# =======================================================
+#      scalar multiplication and division: arguments
+# =======================================================
 
-    # Scale A's 1-component weights to make B's collinear with A's
-    alpha = 2.5
-    for key in B.intw.keys():
-        B.intw[key] = dg.Bridge(cgspec=A.intw[key].cgspec, weights=A.intw[key].weights * alpha)
-    
-    C = A + B
-    
-    # Collinear weights: should add with scaling, no OM expansion
-    for key in C.data.keys():
-        assert C.intw[key].num_components == 1, "Collinear should not expand OM"
-        assert torch.allclose(C.intw[key].weights, A.intw[key].weights)
+# forms
+
+@pytest.mark.parametrize("group_name", ["U1", "SU2"])
+@pytest.mark.parametrize("scalar", SCALARS)
+def test_scaling_forms_agree(group_name, scalar):
+    """Left and right multiplication agree, and division is multiplication by
+    the reciprocal."""
+    A = random_tensor(group_name, 3, seed=21)
+    for lhs, rhs in ((scalar * A, A * scalar), (A / scalar, A * (1 / scalar))):
+        assert set(lhs.data) == set(rhs.data)
+        for key in lhs.data:
+            assert torch.allclose(lhs.data[key], rhs.data[key])
 
 
-@pytest.mark.proto_only
-def test_addition_su2_4th_order_collinear_weights():
-    """Test SU(2) addition with 4 indices (non-trivial OM) and collinear weights."""
-    group = SU2Group()
-    idx1 = Index(Direction.IN, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.IN, group, sectors=(Sector(1, 2),))
-    idx3 = Index(Direction.IN, group, sectors=(Sector(1, 2),))
-    idx4 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    A = Tensor.random([idx1, idx2, idx3, idx4], seed=42, itags=["a", "b", "c", "d"])
-    B = Tensor.random([idx1, idx2, idx3, idx4], seed=99, itags=["a", "b", "c", "d"])
-
-    # Scale A's 1-component weights to make B's collinear with A's
-    alpha = -1.5
-    for key in B.intw.keys():
-        B.intw[key] = dg.Bridge(cgspec=A.intw[key].cgspec, weights=A.intw[key].weights * alpha)
-    
-    C = A + B
-    
-    # Collinear weights: should add with scaling, no OM expansion
-    for key in C.data.keys():
-        assert C.intw[key].num_components == 1, "Collinear should not expand OM"
-        # Verify non-trivial OM dimension preserved
-        if all(q == 1 for q in key):
-            assert C.intw[key].om_dimension > 1
+def test_scaling_a_scalar_tensor():
+    """A scalar tensor scales and divides as its value."""
+    s = Tensor(indices=(), itags=(), data={(): torch.tensor(6.0, dtype=torch.float64)},
+               dtype=torch.float64)
+    assert (s / 3.0).item() == pytest.approx(2.0)
+    assert (2 * s).item() == pytest.approx(12.0)
+    assert (s * 1j).dtype == torch.complex128
 
 
-@pytest.mark.proto_only
-def test_addition_su2_multiple_sectors_collinear_weights():
-    """Test SU(2) addition with multiple sectors and collinear weights."""
-    group = SU2Group()
-    idx1 = Index(Direction.IN, group, sectors=(Sector(1, 2), Sector(2, 3)))
-    idx2 = Index(Direction.IN, group, sectors=(Sector(1, 2), Sector(2, 3)))
-    idx3 = Index(Direction.OUT, group, sectors=(Sector(0, 1), Sector(2, 3)))
-    
-    A = Tensor.random([idx1, idx2, idx3], seed=42, itags=["a", "b", "c"])
-    B = Tensor.random([idx1, idx2, idx3], seed=99, itags=["a", "b", "c"])
+# =======================================================
+#     scalar multiplication and division: correctness
+# =======================================================
 
-    # Scale A's 1-component weights to make B's collinear with A's
-    alpha = 3.0
-    for key in B.intw.keys():
-        B.intw[key] = dg.Bridge(cgspec=A.intw[key].cgspec, weights=A.intw[key].weights * alpha)
-    
-    # Should have multiple blocks
-    assert len(A.data) > 1, "Expected multiple blocks"
-    
-    C = A + B
-    
-    # All blocks should use collinear addition (no OM expansion)
-    for key in C.data.keys():
-        assert C.intw[key].num_components == 1, "Collinear should not expand OM"
+# dense reference
+
+@pytest.mark.parametrize("group_name", GROUPS)
+@pytest.mark.parametrize("scalar", SCALARS)
+@pytest.mark.parametrize("dtype", DTYPES)
+def test_scaling_matches_dense_reference(group_name, scalar, dtype):
+    """The dense product, quotient and negative are those of the dense tensor,
+    and a complex scalar promotes a real tensor."""
+    A = random_tensor(group_name, 3, seed=22, dtype=dtype)
+    M, Q, N, reference = dense(A * scalar, A / scalar, -A, A)
+    tol = tolerance(torch.complex128)
+    assert torch.allclose(M, reference * scalar, **tol)
+    assert torch.allclose(Q, reference / scalar, **tol)
+    assert torch.allclose(N, -reference, **tol)
+    expected = torch.complex128 if isinstance(scalar, complex) or dtype.is_complex else dtype
+    assert (A * scalar).dtype == expected
 
 
-@pytest.mark.proto_only
-def test_subtraction_su2_3rd_order_collinear_weights():
-    """Test SU(2) subtraction with 3 indices and collinear weights."""
-    group = SU2Group()
-    idx1 = Index(Direction.IN, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.IN, group, sectors=(Sector(1, 2),))
-    idx3 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    A = Tensor.random([idx1, idx2, idx3], seed=42, itags=["a", "b", "c"])
-    B = Tensor.random([idx1, idx2, idx3], seed=99, itags=["a", "b", "c"])
-
-    # Scale A's 1-component weights to make B's collinear with A's
-    alpha = 0.75
-    for key in B.intw.keys():
-        B.intw[key] = dg.Bridge(cgspec=A.intw[key].cgspec, weights=A.intw[key].weights * alpha)
-    
-    C = A - B
-    
-    # Collinear weights: should subtract with scaling, no OM expansion
-    for key in C.data.keys():
-        assert C.intw[key].num_components == 1, "Collinear should not expand OM"
-        assert torch.allclose(C.intw[key].weights, A.intw[key].weights)
+@pytest.mark.parametrize("group_name", GENERIC_GROUPS)
+@pytest.mark.parametrize("scalar", SCALARS)
+def test_scaling_keeps_the_weights(group_name, scalar):
+    """A generic tensor scales its blocks and keeps its weights."""
+    A = random_tensor(group_name, 4, seed=23)
+    for B in (A * scalar, A / scalar, -A):
+        assert set(B.intw) == set(A.intw)
+        for key, bridge in A.intw.items():
+            assert torch.allclose(B.intw[key].weights, bridge.weights.to(B.intw[key].weights.dtype))
 
 
-def test_subtraction_su2_4th_order_different_weights():
-    """Test SU(2) subtraction with 4 indices and different weights."""
-    group = SU2Group()
-    idx1 = Index(Direction.IN, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.IN, group, sectors=(Sector(1, 2),))
-    idx3 = Index(Direction.IN, group, sectors=(Sector(1, 2),))
-    idx4 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    A = Tensor.random([idx1, idx2, idx3, idx4], seed=42, itags=["a", "b", "c", "d"])
-    B = Tensor.random([idx1, idx2, idx3, idx4], seed=99, itags=["a", "b", "c", "d"])
-    populate_random_weights(A, seed=42)
-    populate_random_weights(B, seed=99)
+# laws
 
-    C = A - B
-    
-    # block_compress may change the (data, weights) representation; verify
-    # physical content R @ W is preserved: physical(C) = physical(A) - physical(B).
-    for key in C.data.keys():
-        phys_c = C.data[key].flatten(0, -2) @ C.intw[key].weights
-        phys_a = A.data[key].flatten(0, -2) @ A.intw[key].weights
-        phys_b = B.data[key].flatten(0, -2) @ B.intw[key].weights
-        assert torch.allclose(phys_c, phys_a - phys_b, rtol=1e-10, atol=1e-12)
+@pytest.mark.parametrize("group_name", GROUPS)
+def test_scaling_distributes(group_name):
+    """Scaling distributes over a sum of tensors and over a sum of scalars,
+    composes, and negation is an involution."""
+    A, B = _pair(group_name, 3, seed=24)
+    a, b = 2.0, -0.5 + 1j
+    for lhs, rhs in (
+        (a * (A + B), a * A + a * B),
+        ((a + b) * A, a * A + b * A),
+        (a * (b * A), (a * b) * A),
+        (-(-A), A),
+        (2 * A + 3 * B - A, A + 3 * B),
+    ):
+        computed, reference = dense(lhs, rhs)
+        assert torch.allclose(computed, reference, **tolerance(torch.complex128))
 
 
-# Dtype invariant tests
+# =======================================================
+#                    norm: correctness
+# =======================================================
 
-def _max_abs_imag_weight(tensor: Tensor) -> float:
-    """Return the largest imaginary part across a tensor's intertwiner weights."""
-    assert tensor.intw is not None
+@pytest.mark.parametrize("group_name", GROUPS)
+@pytest.mark.parametrize("order", ORDERS)
+@pytest.mark.parametrize("dtype", DTYPES)
+def test_norm_matches_dense_reference(group_name, order, dtype):
+    """The norm is the Frobenius norm of the dense tensor."""
+    A = random_tensor(group_name, order, seed=31, dtype=dtype)
+    (reference,) = dense(A)
+    assert math.isclose(A.norm(), torch.linalg.vector_norm(reference).item(), rel_tol=1e-12)
+
+
+@pytest.mark.parametrize("group_name", GROUPS)
+@pytest.mark.parametrize("scalar", SCALARS)
+def test_norm_is_absolutely_homogeneous(group_name, scalar):
+    """Scaling multiplies the norm by the modulus of the scalar."""
+    A = random_tensor(group_name, 3, seed=32)
+    assert math.isclose((A * scalar).norm(), abs(scalar) * A.norm(), rel_tol=1e-12)
+    assert math.isclose((A / scalar).norm(), A.norm() / abs(scalar), rel_tol=1e-12)
+
+
+@pytest.mark.parametrize("group_name", GROUPS)
+def test_norm_obeys_the_triangle_inequality(group_name):
+    """The norm of a sum is at most the sum of the norms."""
+    A, B = _pair(group_name, 3, seed=33)
+    assert (A + B).norm() <= A.norm() + B.norm() + 1e-12
+    assert (A + B).norm() >= abs(A.norm() - B.norm()) - 1e-12
+
+
+@pytest.mark.parametrize("group_name", ABELIAN_GROUPS + ["SU2"])
+def test_norm_of_a_zero_tensor(group_name):
+    """A zero tensor has norm zero."""
+    A = random_tensor(group_name, 2, seed=34)
+    assert Tensor.zeros(A.indices, itags=A.itags).norm() == 0.0
+
+
+def test_norm_of_a_tensor_without_blocks():
+    """Indices that admit no block give a tensor of no blocks, no sectors, and
+    norm zero."""
+    idx = Index(Direction.OUT, make_group("U1"), sectors=(Sector(1, 2),))
+    for T in (Tensor.zeros([idx, idx], itags=["a", "b"]), Tensor.random([idx, idx], seed=1)):
+        assert T.data == {}
+        assert all(index.sectors == () for index in T.indices)
+        assert T.norm() == 0.0
+
+
+# =======================================================
+#                          dtypes
+# =======================================================
+
+# promotion
+
+@pytest.mark.parametrize("group_name", ["U1", "SU2"])
+def test_addition_promotes_to_the_wider_dtype(group_name):
+    """A sum of single and double precision is double, and of real and complex
+    is complex, including the blocks only one operand holds."""
+    A = random_tensor(group_name, 2, seed=41, dtype=torch.float32)
+    B = random_tensor(group_name, 2, seed=42, dtype=torch.float64)
+    C = random_tensor(group_name, 2, seed=43, dtype=torch.complex128)
+    assert (A + B).dtype == torch.float64
+    assert (B - C).dtype == torch.complex128
+    del C.data[next(iter(C.data))]
+    if C.intw is not None:
+        C.intw = {key: C.intw[key] for key in C.data}
+    assert all(block.dtype == torch.complex128 for block in (B + C).data.values())
+
+
+# invariants
+
+def _max_abs_imag_weight(tensor):
+    """Largest imaginary part across the intertwiner weights of `tensor`."""
     return max(bridge.weights.imag.abs().max().item() for bridge in tensor.intw.values())
 
 
-def test_intertwiner_weights_stay_real_through_operations():
-    """Test that intertwiner weight values are real whatever is done to a tensor.
+@pytest.mark.parametrize("group_name", GENERIC_GROUPS)
+def test_intertwiner_weights_stay_real_through_operations(group_name):
+    """Weight values have no imaginary part whatever is done to a tensor.
 
     Every weight descends from a Clebsch-Gordan coefficient, R-symbol, X-symbol
     or Frobenius-Schur phase, none of which yuzuha computes in complex
-    arithmetic, and every operation combining weights is real-linear. Bridge.conj
-    and the unconjugated weight overlap in contract both rely on this, so the
-    imaginary part must be exactly zero.
+    arithmetic, and every operation combining weights is real-linear.
+    `Bridge.conj` and the unconjugated weight overlap in contract both rely on
+    this, so the imaginary part must be exactly zero.
     """
-    group = SU2Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 2)))
-
-    A = Tensor.random([idx, idx.flip()], seed=501, itags=["a", "b"])
-    B = Tensor.random([idx, idx.flip()], seed=502, itags=["b", "c"])
+    A, B = operands(group_name, "ab,bc", seed=44)
 
     complex_a = A * (1 + 0.5j)
     assert complex_a.dtype is torch.complex128
     assert _max_abs_imag_weight(complex_a) == 0.0
-
     assert _max_abs_imag_weight(complex_a.conj()) == 0.0
     assert _max_abs_imag_weight(complex_a + complex_a) == 0.0
     assert _max_abs_imag_weight(contract(complex_a, B * (1 + 0.5j))) == 0.0
@@ -1482,33 +543,20 @@ def test_intertwiner_weights_stay_real_through_operations():
     assert _max_abs_imag_weight(U) == 0.0
     assert _max_abs_imag_weight(Vh) == 0.0
 
-    regularized = A * (1 + 0.5j)
-    regularized.regularize()
-    assert _max_abs_imag_weight(regularized) == 0.0
+    complex_a.regularize()
+    assert _max_abs_imag_weight(complex_a) == 0.0
 
 
-def test_real_dtype_survives_every_operation():
-    """Test that nothing silently promotes a real tensor to complex."""
-    group = SU2Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 2)))
+@pytest.mark.parametrize("group_name", ["U1", "SU2"])
+def test_real_dtype_survives_every_operation(group_name):
+    """Nothing promotes a real tensor to complex unless a complex operand does."""
+    A, C = operands(group_name, "ab,bc", seed=46)
+    B = random_tensor(group_name, 2, seed=47)
 
-    A = Tensor.random([idx, idx.flip()], seed=503, itags=["a", "b"])
-    B = Tensor.random([idx, idx.flip()], seed=504, itags=["b", "c"])
+    for T in (A + B, A - B, A * 2.0, A * 2, A / 2.0, -A, A.conj(), contract(A, C)):
+        assert T.dtype is torch.float64
 
-    assert (A + B).dtype is torch.float64
-    assert (A - B).dtype is torch.float64
-    assert (A * 2.0).dtype is torch.float64
-    assert (A / 2.0).dtype is torch.float64
-    assert (-A).dtype is torch.float64
-    assert A.conj().dtype is torch.float64
-    assert contract(A, B).dtype is torch.float64
-
-    # svd hands back S as a mapping of singular-value blocks, not a Tensor
     U, S_blocks, Vh = svd(A, 1)
     assert U.dtype is torch.float64
     assert Vh.dtype is torch.float64
-    for block in S_blocks.values():
-        assert block.dtype is torch.float64
-
-    # An integer scalar must not widen the dtype either
-    assert (A * 2).dtype is torch.float64
+    assert all(block.dtype is torch.float64 for block in S_blocks.values())
