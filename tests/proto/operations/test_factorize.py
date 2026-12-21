@@ -787,8 +787,9 @@ def test_eig_nkeep_keeps_the_extreme_eigenvalues(group_name, order):
     `order` across every sector."""
     T = _square(group_name, seed=28, hermitian=True)
     _, D_full = eig(T.clone(), order=order, is_hermitian=True)
-    _, D = eig(T, order=order, trunc={"nkeep": 3}, is_hermitian=True)
+    _, D = eig(T, order=order, trunc={"nkeep": 2}, is_hermitian=True)
     descending = order == "descend"
     full = sorted((float(v) for d in D_full.values() for v in d), reverse=descending)
     kept = sorted((float(v) for d in D.values() for v in d), reverse=descending)
-    assert torch.allclose(torch.tensor(kept), torch.tensor(full[:3]), atol=1e-10)
+    assert len(full) > 2
+    assert torch.allclose(torch.tensor(kept), torch.tensor(full[:2]), atol=1e-10)
