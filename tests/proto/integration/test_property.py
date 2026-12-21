@@ -30,7 +30,7 @@ and accumulates coverage across runs through Hypothesis' example database.
 
 from __future__ import annotations
 
-from typing import List, Sequence, Tuple
+from typing import List, Tuple
 
 import pytest
 import torch
@@ -55,6 +55,7 @@ from nicole import (
     serialize,
 )
 
+from ..builders import inverse
 from ..utils import assert_charge_neutral, assert_dtype_coherent
 
 
@@ -113,14 +114,6 @@ def tensor_and_permutation(draw) -> Tuple[Tensor, List[int]]:
     tensor = draw(tensors())
     order = draw(st.permutations(range(len(tensor.indices))))
     return tensor, list(order)
-
-
-def _invert(order: Sequence[int]) -> List[int]:
-    """Return the permutation that undoes `order`."""
-    inverse = [0] * len(order)
-    for position, axis in enumerate(order):
-        inverse[axis] = position
-    return inverse
 
 
 def _tolerance(dtype: torch.dtype) -> dict:
@@ -182,7 +175,7 @@ def test_clone_equals_the_original(tensor: Tensor):
 def test_permuting_by_the_inverse_order_restores_the_tensor(case):
     """Permuting axes and then applying the inverse permutation is the identity."""
     tensor, order = case
-    restored = tensor.permute(order).permute(_invert(order))
+    restored = tensor.permute(order).permute(inverse(order))
 
     assert restored.itags == tensor.itags
     assert restored.indices == tensor.indices
