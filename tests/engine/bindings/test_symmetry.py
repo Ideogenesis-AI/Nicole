@@ -59,8 +59,9 @@ def sample_groups() -> list:
     ]
 
 
-# Modules
-
+# =======================================================
+#                         modules
+# =======================================================
 
 @pytest.mark.parametrize(
     "name",
@@ -103,8 +104,9 @@ def test_abstract_classes_live_in_base():
         assert getattr(symmetry, cls.__name__) is cls
 
 
-# Hierarchy
-
+# =======================================================
+#                        hierarchy
+# =======================================================
 
 def test_hierarchy_follows_the_prototype():
     """Abelian groups, unitary groups, and products are symmetry groups of their kind."""
@@ -149,8 +151,9 @@ def test_concrete_classes_are_final(cls):
         type("Derived", (cls,), {})
 
 
-# Object protocols
-
+# =======================================================
+#                     object protocols
+# =======================================================
 
 @pytest.mark.parametrize("group", sample_groups(), ids=lambda g: g.name)
 def test_groups_are_frozen(group):
@@ -200,8 +203,9 @@ def test_groups_survive_pickle_and_copies(group):
         assert twin == group
 
 
-# ProductGroup
-
+# =======================================================
+#                       ProductGroup
+# =======================================================
 
 def test_product_keeps_its_component_objects():
     """`components` returns the objects the product was built from."""
@@ -240,8 +244,9 @@ def test_product_get_component_out_of_range(i):
         ProductGroup([U1Group(), Z2Group()]).get_component(i)
 
 
-# Conversion of arguments
-
+# =======================================================
+#                 conversion of arguments
+# =======================================================
 
 def test_booleans_are_integer_charges():
     """`bool` is a subclass of `int`, so `True` is the charge 1, as in the prototype."""
