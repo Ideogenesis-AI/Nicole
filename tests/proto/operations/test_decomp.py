@@ -117,7 +117,11 @@ def _singular_values(S):
     return values
 
 
-# Arguments and errors
+# =======================================================
+#                    decomp: arguments
+# =======================================================
+
+# forms of axes and mode
 
 @pytest.mark.parametrize("group_name", ["U1", "SU2"])
 @pytest.mark.parametrize("mode", MODES)
@@ -145,6 +149,8 @@ def test_decomp_mode_is_case_insensitive(spelling, mode, axes):
         assert F.indices == E.indices
         assert allclose(F, E)
 
+
+# itags and flow
 
 @pytest.mark.parametrize("group_name", ["U1", "SU2"])
 @pytest.mark.parametrize("mode", MODES)
@@ -193,6 +199,8 @@ def test_decomp_flow_sets_the_bond_directions(group_name, mode, flow, row_direct
     _assert_reconstructs(T, factors)
 
 
+# repeated itags
+
 def test_decomp_positions_resolve_repeated_itags():
     """Rows given by position work on a tensor whose itags repeat."""
     T = random_tensor("U1", 3, seed=7)
@@ -202,6 +210,8 @@ def test_decomp_positions_resolve_repeated_itags():
     assert Vh.itags == ("_bond_R", "y")
     assert allclose(_product((U, S, Vh)), T, **_tolerance(T.dtype))
 
+
+# refusals
 
 def _error_case(case, group_name):
     """Tensor and arguments of one refused decomposition."""
@@ -280,7 +290,11 @@ def test_decomp_rejects_malformed_trunc(mode, trunc, match):
         decomp(T, 0, mode=mode, trunc=trunc)
 
 
-# Correctness
+# =======================================================
+#                   decomp: correctness
+# =======================================================
+
+# reconstruction
 
 def _assert_isometry(F, axes):
     """Contracting `F` with its conjugate over `axes` leaves the identity of the
@@ -322,6 +336,8 @@ def test_decomp_reconstructs_with_isometric_factors(group_name, order, axes, mod
         _assert_isometry(factors[-1], list(range(1, order - n_rows + 1)))
 
 
+# position sweeps
+
 @pytest.mark.parametrize("mode", MODES)
 def test_decomp_reconstructs_at_any_row_positions(row_case, mode):
     """The factors of a generic tensor contract back to it wherever its rows sit
@@ -333,6 +349,8 @@ def test_decomp_reconstructs_at_any_row_positions(row_case, mode):
     T = swept_tensor(group_name, order, flip, seed=23)
     _assert_reconstructs(T, _decomp(T, list(rows) if len(rows) > 1 else rows[0], mode))
 
+
+# modes and factors
 
 @pytest.mark.parametrize("group_name", GROUPS)
 @pytest.mark.parametrize("order, axes", [(3, 1), (4, [0, 2]), (6, [1, 3, 5])],
@@ -381,6 +399,8 @@ def test_decomp_keeps_the_dtype(group_name, mode, dtype):
         assert_dtype_coherent(F)
     _assert_reconstructs(T, factors, dtype)
 
+
+# truncation
 
 def _spectrum(T, axes):
     """Singular values of the untruncated decomposition, largest first."""
