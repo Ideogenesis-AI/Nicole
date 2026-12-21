@@ -213,9 +213,8 @@ def test_tensor_summary_truncates_many_blocks():
     
     summary = str(tensor)
     
-    # Should show "more" indicator if > 9 blocks
-    if len(tensor.data) > 9:
-        assert "more" in summary
+    assert len(tensor.data) > 9
+    assert "more" in summary
 
 
 # scalars and empty tensors
