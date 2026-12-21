@@ -34,6 +34,8 @@ make_group:
 
 Builders
 --------
+make_index:
+    The palette index of a letter.
 operands:
     Random tensors laid out by subscripts.
 random_tensor:
@@ -188,9 +190,9 @@ def make_group(group_name: str):
     return _FACTORIES[group_name]()
 
 
-def _make_index(group_name: str, letter: str, direction: Direction, wide: bool,
-                small: bool) -> Index:
-    """Index of the palette entry of `letter`."""
+def make_index(group_name: str, letter: str, direction: Direction = Direction.OUT,
+               wide: bool = False, small: bool = False) -> Index:
+    """Index of the palette entry of `letter`, or of the wide or small palette."""
     if wide:
         charges, dims = _WIDE_PALETTES[group_name]
     else:
@@ -261,7 +263,7 @@ def operands(
                 parity = string.ascii_lowercase.index(letter) % 2
                 direction = Direction.OUT if parity == 0 else Direction.IN
                 is_wide = wide is True or (isinstance(wide, str) and letter in wide)
-                created[letter] = _make_index(group_name, letter, direction, is_wide, small)
+                created[letter] = make_index(group_name, letter, direction, is_wide, small)
                 indices.append(created[letter])
         T = Tensor.random(indices, seed=seed + i, dtype=dtype, itags=list(letters))
         if T.intw is not None and components is not None:
