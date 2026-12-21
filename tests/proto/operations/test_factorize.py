@@ -428,16 +428,15 @@ def _graded_tensor(seed=7):
     return Tensor.random([idx1, idx2, idx3], itags=["a", "b", "c"], seed=seed)
 
 
-@pytest.mark.parametrize("group_name, dtype", [
-    ("U1", torch.float64), ("U1", torch.complex128), ("SU2", torch.float64),
+@pytest.mark.parametrize("group_name, dtype, nkeep", [
+    ("U1", torch.float64, 6), ("U1", torch.complex128, 6), ("SU2", torch.float64, 2),
 ])
-def test_random_engine_matches_the_exact_one(group_name, dtype):
+def test_random_engine_matches_the_exact_one(group_name, dtype, nkeep):
     """On a spectrum it resolves, the randomized engine keeps the bond, the
     singular values and the discarded weight of the exact engine, with isometric
-    factors, and is lossless at full rank."""
+    factors, and is lossless at full rank. Each `nkeep` is below the full rank."""
     T = _graded_tensor() if group_name == "U1" else random_tensor(group_name, 3, seed=12)
     T = T.to(dtype=dtype)
-    nkeep = 6
     U, S, _, info = svd(T, 0, trunc={"nkeep": nkeep}, requires_info=True)
     U_r, S_r, Vh_r, info_r = svd(T, 0, trunc={"nkeep": nkeep, "seed": 5}, engine="random",
                                  requires_info=True)
@@ -446,6 +445,7 @@ def test_random_engine_matches_the_exact_one(group_name, dtype):
     assert torch.allclose(torch.tensor(_flat_values(S_r)), torch.tensor(_flat_values(S)),
                           rtol=1e-10, atol=1e-12)
     assert info_r["engine"] == "random"
+    assert info["discarded_weight"] > 0.0
     assert info_r["discarded_weight"] == pytest.approx(info["discarded_weight"], rel=1e-8)
     _assert_isometry(U_r, [0])
     _assert_isometry(Vh_r, [1, 2])
