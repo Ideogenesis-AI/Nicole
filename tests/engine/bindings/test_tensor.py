@@ -63,8 +63,9 @@ def u1_tensor(seed=0):
     return Tensor.random(list(u1_pair()), seed=seed)
 
 
-# Module
-
+# =======================================================
+#                          module
+# =======================================================
 
 def test_module_is_importable_by_its_path():
     """The submodule is registered in `sys.modules` under its full name."""
@@ -89,8 +90,9 @@ def test_importing_turns_autograd_off():
     assert not torch.is_grad_enabled()
 
 
-# Construction
-
+# =======================================================
+#                       construction
+# =======================================================
 
 def test_construction_keeps_the_given_indices_and_copies_the_blocks():
     """The tensor returns the `Index` objects it was given and owns its dict of blocks."""
@@ -114,6 +116,8 @@ def test_match_args_are_the_dataclass_fields():
     match Tensor.from_scalar(2.0):
         case Tensor(indices, itags, data):
             assert indices == () and itags == () and len(data) == 1
+        case _:
+            pytest.fail("the pattern did not match")
 
 
 @pytest.mark.parametrize(
@@ -148,8 +152,9 @@ def test_zeros_and_scalars_take_their_options():
     assert scalar.is_scalar()
 
 
-# Views
-
+# =======================================================
+#                          views
+# =======================================================
 
 def test_views_are_live_mutable_mappings():
     """`data` is one view object per tensor, and edits through it show in the tensor."""
@@ -249,8 +254,9 @@ def test_intertwiners_are_bridges_in_a_view():
         len(view)
 
 
-# Setters
-
+# =======================================================
+#                         setters
+# =======================================================
 
 def test_setters_replace_whole_fields():
     """Assigning a field replaces it unchecked, as assigning a dataclass field does."""
@@ -269,8 +275,9 @@ def test_setters_replace_whole_fields():
     assert tensor.label == "renamed"
 
 
-# Dtype, device, and autograd
-
+# =======================================================
+#               dtype, device, and autograd
+# =======================================================
 
 def test_unchanged_tensors_are_returned_as_they_are():
     """`to`, `cpu`, and `real` return the tensor itself when nothing changes."""
@@ -304,8 +311,9 @@ def test_gradients_reach_the_blocks():
     assert scalar.data[()].grad.item() == 3.0
 
 
-# Arithmetic
-
+# =======================================================
+#                        arithmetic
+# =======================================================
 
 def test_operators_return_not_implemented_for_other_types():
     """A tensor meets only tensors and Python numbers."""
@@ -339,8 +347,9 @@ def test_tensors_are_unhashable():
         hash(u1_tensor())
 
 
-# Structure
-
+# =======================================================
+#                        structure
+# =======================================================
 
 def test_in_place_operations_return_the_tensor_itself():
     """With `in_place`, the tensor is edited and returned; without, a new one is."""
@@ -404,8 +413,9 @@ def test_retag_modes():
     assert tensor.itags == ("x", "y")
 
 
-# Text and access by position
-
+# =======================================================
+#               text and access by position
+# =======================================================
 
 def test_show_prints_the_selected_blocks(capsys):
     """`show` prints the summary of the blocks at the given positions."""

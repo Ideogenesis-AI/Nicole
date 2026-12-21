@@ -82,8 +82,9 @@ def rust_engine_present(monkeypatch):
     monkeypatch.setattr(config, "rust_engine_problem", lambda: None)
 
 
-# Constants
-
+# =======================================================
+#                        constants
+# =======================================================
 
 def test_engines_are_python_and_rust():
     """The two engine identifiers are the documented ones."""
@@ -109,8 +110,9 @@ def test_engine_unavailable_error_is_an_import_error():
     assert issubclass(EngineUnavailableError, ImportError)
 
 
-# requested_engine
-
+# =======================================================
+#                     requested_engine
+# =======================================================
 
 def test_requested_engine_unset():
     """No variable means no preference."""
@@ -170,8 +172,9 @@ def test_requested_engine_reads_the_process_environment(monkeypatch):
     assert requested_engine() is None
 
 
-# public_version
-
+# =======================================================
+#                      public_version
+# =======================================================
 
 @pytest.mark.parametrize(
     "version, expected",
@@ -194,8 +197,9 @@ def test_public_version_accepts_the_torch_version_object():
     assert public_version(torch.__version__) == str(torch.__version__).split("+")[0]
 
 
-# torch_mismatch
-
+# =======================================================
+#                      torch_mismatch
+# =======================================================
 
 @pytest.mark.parametrize(
     "built, installed",
@@ -233,8 +237,9 @@ def test_torch_mismatch_names_both_versions_without_local_segments():
     )
 
 
-# rust_engine_problem
-
+# =======================================================
+#                   rust_engine_problem
+# =======================================================
 
 def test_rust_engine_problem_names_the_missing_extension(rust_engine_missing):
     """A missing extension is reported by its module path."""
@@ -296,8 +301,9 @@ def test_rust_engine_problem_reports_a_failed_load(monkeypatch, fake_extension):
     )
 
 
-# select_engine
-
+# =======================================================
+#                      select_engine
+# =======================================================
 
 @pytest.mark.parametrize("problem", [None, PROBLEM])
 def test_select_engine_honors_an_explicit_python_request(problem):
@@ -360,8 +366,9 @@ def test_select_engine_does_not_warn_when_the_default_is_loadable():
         assert select_engine(None, default=RUST_ENGINE, problem=None) == RUST_ENGINE
 
 
-# resolve_engine
-
+# =======================================================
+#                      resolve_engine
+# =======================================================
 
 def test_resolve_engine_follows_the_default(monkeypatch, rust_engine_present):
     """Without a request, the library default is resolved."""

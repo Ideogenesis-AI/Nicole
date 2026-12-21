@@ -34,6 +34,8 @@ make_group:
 
 Builders
 --------
+make_index:
+    The palette index of a letter.
 operands:
     Random tensors laid out by subscripts.
 random_tensor:
@@ -58,6 +60,8 @@ blockwise_einsum:
     Dense reference of an einsum equation over Abelian tensors.
 assert_matches_reference:
     Compare an Abelian tensor with the blocks of a reference.
+dense:
+    Dense arrays of several tensors in one layout, for any group.
 dense_einsum:
     Dense arrays of a computed tensor and of an einsum over its operands, for
     any group.
@@ -92,6 +96,10 @@ else:
     from nicole.symmetry.delegate import Bridge
 
 
+# =======================================================
+#                          groups
+# =======================================================
+
 ABELIAN_GROUPS = ["U1", "Z2", "U1xZ2"]
 GENERIC_GROUPS = ["SU2", "U1xSU2", "Z2xSU2"]
 GROUPS = ABELIAN_GROUPS + GENERIC_GROUPS
@@ -104,6 +112,13 @@ _FACTORIES = {
     "U1xSU2": lambda: ProductGroup([U1Group(), SU2Group()]),
     "Z2xSU2": lambda: ProductGroup([Z2Group(), SU2Group()]),
 }
+
+
+# =======================================================
+#                         builders
+# =======================================================
+
+# palettes
 
 # Charges and sector dimensions of the index created for each letter, cycled by
 # the position of the letter in the alphabet. SU(2) charges are doubled spins.
@@ -183,14 +198,16 @@ _SMALL_PALETTES: Dict[str, List[Tuple[tuple, tuple]]] = {
 }
 
 
+# tensors
+
 def make_group(group_name: str):
     """Return a fresh instance of the group named `group_name`."""
     return _FACTORIES[group_name]()
 
 
-def _make_index(group_name: str, letter: str, direction: Direction, wide: bool,
-                small: bool) -> Index:
-    """Index of the palette entry of `letter`."""
+def make_index(group_name: str, letter: str, direction: Direction = Direction.OUT,
+               wide: bool = False, small: bool = False) -> Index:
+    """Index of the palette entry of `letter`, or of the wide or small palette."""
     if wide:
         charges, dims = _WIDE_PALETTES[group_name]
     else:
@@ -261,7 +278,7 @@ def operands(
                 parity = string.ascii_lowercase.index(letter) % 2
                 direction = Direction.OUT if parity == 0 else Direction.IN
                 is_wide = wide is True or (isinstance(wide, str) and letter in wide)
-                created[letter] = _make_index(group_name, letter, direction, is_wide, small)
+                created[letter] = make_index(group_name, letter, direction, is_wide, small)
                 indices.append(created[letter])
         T = Tensor.random(indices, seed=seed + i, dtype=dtype, itags=list(letters))
         if T.intw is not None and components is not None:
@@ -283,6 +300,12 @@ def random_tensor(
     return operands(group_name, string.ascii_lowercase[:order], seed, dtype,
                     components=components)[0]
 
+
+# =======================================================
+#                      axis positions
+# =======================================================
+
+# roles of the positions
 
 def _position_class(position: int, order: int) -> str:
     """Role of an edge in the coupling tree of `order` edges.
@@ -338,6 +361,8 @@ def _contraction_features(order_a: int, order_b: int, axes_a: tuple, axes_b: tup
                    _position_class(j1, order_b), _position_class(j2, order_b), j1 < j2))
     return found
 
+
+# layouts
 
 @functools.cache
 def contraction_layouts(max_order: int, max_result: int, exhaustive: bool = False
@@ -412,6 +437,8 @@ def axis_layouts(max_order: int, exhaustive: bool = False) -> List[Tuple[int, in
                 layouts.append((order, axis))
     return layouts
 
+
+# parametrization
 
 # Highest operand order of the position sweeps, by group, and the most indices
 # a swept contraction may leave. Product groups multiply the sectors of every
@@ -501,6 +528,12 @@ def traced_subscripts(order: int, pair: Tuple[int, int], flip: bool = False
     return "".join(letters), out
 
 
+# =======================================================
+#                  references and helpers
+# =======================================================
+
+# Abelian reference
+
 def blockwise_einsum(equation: str, *tensors: Tensor) -> Dict[tuple, torch.Tensor]:
     """Dense reference of an einsum equation over Abelian tensors.
 
@@ -573,6 +606,8 @@ def assert_matches_reference(T: Tensor, reference: Dict[tuple, torch.Tensor],
             f"block {key} differs from the reference"
 
 
+# dense reference
+
 def _dense_layout(tensors: Sequence[Tensor]) -> Dict[str, Tuple[Dict[tuple, Tuple[int, int]], int]]:
     """Dense layout of every itag of `tensors`: the offset and size of each charge,
     in sorted order, and the total size.
@@ -624,6 +659,19 @@ def _to_dense(T: Tensor, layout: Dict[str, Tuple[Dict[tuple, Tuple[int, int]], i
     return dense
 
 
+def dense(*tensors: Tensor) -> Tuple[torch.Tensor, ...]:
+    """Dense arrays of `tensors` in one layout, keyed by itag.
+
+    An axis spans the union of the sectors that its itag carries across all
+    `tensors`, in sorted order of the charges, so arrays of tensors that share
+    itags line up axis by axis whatever sectors each of them keeps. A generic
+    block expands through its intertwiner weights and the canonical CG basis of
+    `yuzuha`, which makes the array independent of the intertwiner gauge.
+    """
+    layout = _dense_layout(tensors)
+    return tuple(_to_dense(T, layout) for T in tensors)
+
+
 def dense_einsum(equation: str, computed: Tensor, *tensors: Tensor
                  ) -> Tuple[torch.Tensor, torch.Tensor]:
     """Dense arrays of a computed tensor and of `torch.einsum` over its operands.
@@ -651,6 +699,8 @@ def dense_einsum(equation: str, computed: Tensor, *tensors: Tensor
     reference = torch.einsum(equation, *(_to_dense(T, layout) for T in tensors))
     return _to_dense(computed, layout), reference
 
+
+# helpers
 
 def tolerance(dtype: torch.dtype) -> Dict[str, float]:
     """Keyword tolerances `rtol` and `atol` for comparisons at a dtype."""

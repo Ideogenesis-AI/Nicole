@@ -55,8 +55,9 @@ def sample(dtype: torch.dtype) -> torch.Tensor:
     return values.to(dtype)
 
 
-# The two implementations
-
+# =======================================================
+#                 the two implementations
+# =======================================================
 
 def test_prototype_is_the_python_package():
     """The reference implementation is `nicole.proto`."""
@@ -75,8 +76,9 @@ def test_implementations_do_not_depend_on_the_active_engine():
     assert PROTOTYPE.__name__ == "nicole.proto"
 
 
-# on_both
-
+# =======================================================
+#                         on_both
+# =======================================================
 
 def test_on_both_returns_the_prototype_value_then_the_engine_value():
     """The pair is ordered as reference first, engine second."""
@@ -106,8 +108,9 @@ def test_on_both_propagates_a_failing_recipe_from_the_prototype():
     assert seen == [PROTOTYPE]
 
 
-# outcome_of
-
+# =======================================================
+#                        outcome_of
+# =======================================================
 
 def test_outcome_of_a_returning_call_is_its_value():
     """A call that returns yields its value, unwrapped."""
@@ -131,8 +134,9 @@ def test_outcome_of_lets_non_exceptions_through():
         outcome_of(interrupt)
 
 
-# assert_same_outcome
-
+# =======================================================
+#                   assert_same_outcome
+# =======================================================
 
 def by_implementation(prototype, engine):
     """A recipe that ends as `prototype` on the reference, and as `engine` on the engine.
@@ -187,8 +191,9 @@ def test_a_value_against_an_exception_fails_without_messages():
         assert_same_outcome(by_implementation(TypeError("a"), None), messages=False)
 
 
-# assert_refused_alike
-
+# =======================================================
+#                   assert_refused_alike
+# =======================================================
 
 @pytest.mark.parametrize(
     "prototype, engine",
@@ -234,8 +239,11 @@ def test_a_returning_prototype_rejects_the_example():
     assert calls and all(implementation is PROTOTYPE for implementation in calls)
 
 
-# assert_bitwise_equal: accepted pairs
+# =======================================================
+#                   assert_bitwise_equal
+# =======================================================
 
+# accepted pairs
 
 @pytest.mark.parametrize("dtype", DTYPES)
 def test_identical_tensors_are_equal(dtype):
@@ -284,8 +292,7 @@ def test_matching_nans_are_equal():
     assert_bitwise_equal(tensor, tensor.clone())
 
 
-# assert_bitwise_equal: rejected pairs
-
+# rejected pairs
 
 def test_dtype_mismatch_is_reported():
     """Equal values in different precisions are not equal."""

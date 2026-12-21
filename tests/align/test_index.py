@@ -65,8 +65,9 @@ def describe(index: Any) -> tuple:
     )
 
 
-# Strategies
-
+# =======================================================
+#                        strategies
+# =======================================================
 
 @st.composite
 def index_families(draw: Callable, min_size: int = 1, max_size: int = 3) -> List[IndexSpec]:
@@ -75,8 +76,9 @@ def index_families(draw: Callable, min_size: int = 1, max_size: int = 3) -> List
     return draw(st.lists(index_specs(group, max_size=3), min_size=min_size, max_size=max_size))
 
 
-# Construction
-
+# =======================================================
+#                       construction
+# =======================================================
 
 @given(st.data())
 def test_construction(data):
@@ -105,8 +107,9 @@ def test_equality(a, b):
     assert_same_outcome(lambda nicole: build_index(nicole, a) == build_index(nicole, a))
 
 
-# Methods
-
+# =======================================================
+#                         methods
+# =======================================================
 
 @given(index_specs())
 def test_flip_and_dual(spec):
@@ -115,8 +118,9 @@ def test_flip_and_dual(spec):
     assert_same_outcome(lambda nicole: describe(build_index(nicole, spec).dual()))
 
 
-# Functions
-
+# =======================================================
+#                        functions
+# =======================================================
 
 @given(directions, index_families(min_size=0))
 def test_combine_indices(direction, family):

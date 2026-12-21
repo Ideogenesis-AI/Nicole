@@ -40,6 +40,10 @@ def letters(itags):
     return "".join("abcdefgh"[int(itag[1:])] for itag in itags)
 
 
+# =======================================================
+#                       contraction
+# =======================================================
+
 @few
 @given(partners(), seeds, seeds, st.sampled_from(DTYPES), st.sampled_from(DTYPES), st.data())
 def test_contraction(partnered, seed_a, seed_b, dtype_a, dtype_b, data):
@@ -65,6 +69,10 @@ def test_contraction(partnered, seed_a, seed_b, dtype_a, dtype_b, data):
     assert_same(recipe)
 
 
+# =======================================================
+#                          trace
+# =======================================================
+
 @few
 @given(traceable(), seeds, st.data())
 def test_trace(spec, seed, data):
@@ -77,6 +85,10 @@ def test_trace(spec, seed, data):
         lambda nicole: nicole.einsum(f"{subscript}->{output}", tagged(nicole, family, itags, seed))
     )
 
+
+# =======================================================
+#                       permutation
+# =======================================================
 
 @few
 @given(families(), seeds, st.data())
@@ -91,6 +103,10 @@ def test_permute(family, seed, data):
     )
 
 
+# =======================================================
+#                         refusals
+# =======================================================
+
 @pytest.mark.parametrize(
     "equation",
     ["ij", "ij,jk->ik", "ijk->ijk", "ij->iz", "ij->i", "ij->iji"],
@@ -104,6 +120,10 @@ def test_refusal_without_tensors():
     """An equation without operands is refused alike."""
     assert_same_outcome(lambda nicole: nicole.einsum("->"))
 
+
+# =======================================================
+#                    unchanged operands
+# =======================================================
 
 def test_unchanged_operand_is_returned_itself():
     """An equation that changes nothing returns its operand, on both."""

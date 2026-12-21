@@ -34,8 +34,9 @@ Direction = engine.Direction
 Sector = engine.Sector
 
 
-# Module
-
+# =======================================================
+#                          module
+# =======================================================
 
 def test_module_is_importable_by_its_path():
     """The submodule is registered in `sys.modules` under its full name."""
@@ -54,16 +55,18 @@ def test_submodule_is_kept_out_of_the_exports():
     assert "typing" not in engine.__all__
 
 
-# Charge
-
+# =======================================================
+#                          Charge
+# =======================================================
 
 def test_charge_is_any_hashable_value():
     """`Charge` is the same alias as in the prototype."""
     assert engine.Charge is Hashable
 
 
-# Direction
-
+# =======================================================
+#                        Direction
+# =======================================================
 
 def test_direction_is_an_int_enum_of_the_module():
     """`Direction` is a real `IntEnum`, defined in `nicole._engine.typing`."""
@@ -105,8 +108,9 @@ def test_direction_pickles_by_reference():
         assert pickle.loads(pickle.dumps(member)) is member
 
 
-# Sector
-
+# =======================================================
+#                          Sector
+# =======================================================
 
 def test_sector_is_a_class_of_the_module():
     """`Sector` reports the module it lives in."""
@@ -187,6 +191,8 @@ def test_sector_supports_pattern_matching():
     match Sector(3, 4):
         case Sector(charge, dim):
             assert (charge, dim) == (3, 4)
+        case _:
+            pytest.fail("the pattern did not match")
 
 
 def test_sector_survives_pickle_and_copies():
