@@ -797,8 +797,8 @@ def _build_ss_band_from_fierz(preserv: str):
     4. N₁N₂ outer product: extend N by inserting a dummy OUT/IN index pair, then
        contract those trivial indices to tensor-product the two on-site operators.
     5. Combine: SS = (1/4)(2·exchange − N₁N₂); merge and regularize.
-    6. regularize() collapses the num_components > 1 that arise from the sum of
-       two tensors back to 1, making _eigvalsh_block applicable.
+    6. regularize() brings the weights of the merged matrix to sqrt(irrep_dim),
+       making _eigvalsh_block applicable.
     """
     Spc, Op = load_space("Band", preserv=preserv)
     F = Op["F"]
@@ -840,9 +840,8 @@ def _build_ss_band_from_fierz(preserv: str):
     # Merge physical indices and normalize.
     SS_fierz, _ = merge_axes(SS_fierz, (0, 2), merged_tag="ss", direction=Direction.IN)
     SS_fierz, _ = merge_axes(SS_fierz, (1, 2), merged_tag="ss")
-    # The sum 2·exchange − N₁N₂ inflates num_components (each summand contributes
-    # its own weight row). regularize() normalizes each row then calls block_compress
-    # internally to remove linearly dependent components in one step.
+    # The merge leaves one component per block, whose weight regularize() sets
+    # to sqrt(irrep_dim), folding any further components into it.
     SS_fierz.regularize()
     # exchange and N₁N₂ each populate sectors where spin is zero (e.g. empty or
     # doubly-occupied sites); after cancellation those blocks are numerically tiny
