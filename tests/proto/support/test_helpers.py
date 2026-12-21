@@ -257,10 +257,9 @@ def test_filter_blocks_keeps_the_chosen_blocks(group_name):
 @pytest.mark.parametrize("order", [2, 3, 4])
 def test_regularize_preserves_the_tensor_and_is_idempotent(group_name, order):
     """Regularization changes only the gauge of the intertwiners, and a second
-    call changes nothing up to rounding; an Abelian tensor is left untouched. A
-    matrix keeps the one component per block that Schur's lemma allows."""
-    components = None if order == 2 else (1, 4)
-    T = random_tensor(group_name, order, seed=302, components=components)
+    call changes nothing up to rounding, even from several components per block;
+    an Abelian tensor is left untouched."""
+    T = random_tensor(group_name, order, seed=302, components=(1, 4))
     before = T.clone()
     T.regularize()
     _assert_same_dense(T, before)
@@ -290,16 +289,16 @@ def test_regularize_skips_blocks_without_an_intertwiner(order):
 
 @pytest.mark.parametrize("group_name", GENERIC_GROUPS)
 def test_regularize_sets_matrix_weights_to_the_root_of_the_dimension(group_name):
-    """A matrix ends with every weight at `sqrt(irrep_dim(q))`, as `identity` has,
-    and keeps the number of components, since Schur's lemma gives one OM state."""
-    T = random_tensor(group_name, 2, seed=301, components=None)
-    components = {k: b.num_components for k, b in T.intw.items()}
+    """A matrix ends with one component per block at weight `sqrt(irrep_dim(q))`,
+    as `identity` has, since Schur's lemma gives one OM state for the
+    components to share."""
+    T = random_tensor(group_name, 2, seed=301, components=(2, 3))
     T.regularize()
     group = make_group(group_name)
     for key, bridge in T.intw.items():
+        assert bridge.num_components == 1 and T.data[key].shape[-1] == 1
         target = torch.full_like(bridge.weights, math.sqrt(group.irrep_dim(key[0])))
         torch.testing.assert_close(bridge.weights, target)
-    assert {k: b.num_components for k, b in T.intw.items()} == components
 
 
 def test_regularize_leaves_an_identity_unchanged():
