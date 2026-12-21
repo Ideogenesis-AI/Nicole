@@ -423,17 +423,23 @@ class TestContractDevice:
 #                        load_space
 # =======================================================
 
+_ABELIAN_BAND_OPS = ["F_up", "F_dn", "Z", "Sz", "Sp", "Sm"]
+
 _LOAD_SPACE_PRESETS = [
-    pytest.param("Spin",  "U1",     {"J": 0.5}, ["Sz", "Sp", "Sm"],                      id="Spin/U1/J=0.5"),
-    pytest.param("Spin",  "U1",     {"J": 1.0}, ["Sz", "Sp", "Sm"],                      id="Spin/U1/J=1.0"),
-    pytest.param("Spin",  "SU2",    {"J": 0.5}, ["S"],                                   id="Spin/SU2/J=0.5"),
-    pytest.param("Spin",  "SU2",    {"J": 1.0}, ["S"],                                   id="Spin/SU2/J=1.0"),
-    pytest.param("Ferm",  "U1",     {},         ["F", "Z"],                              id="Ferm/U1"),
-    pytest.param("Ferm",  "Z2",     {},         ["F", "Z"],                              id="Ferm/Z2"),
-    pytest.param("Band",  "U1,U1",  {},         ["F_up", "F_dn", "Z", "Sz", "Sp", "Sm"], id="Band/U1,U1"),
-    pytest.param("Band",  "Z2,U1",  {},         ["F_up", "F_dn", "Z", "Sz", "Sp", "Sm"], id="Band/Z2,U1"),
-    pytest.param("Band",  "U1,SU2", {},         ["F", "Z", "S"],                         id="Band/U1,SU2"),
-    pytest.param("Band",  "Z2,SU2", {},         ["F", "Z", "S"],                         id="Band/Z2,SU2"),
+    pytest.param(preset, preserv, option, op_keys,
+                 id="/".join([preset, preserv, *(f"J={j}" for j in option.values())]))
+    for preset, preserv, option, op_keys in [
+        ("Spin", "U1", {"J": 0.5}, ["Sz", "Sp", "Sm"]),
+        ("Spin", "U1", {"J": 1.0}, ["Sz", "Sp", "Sm"]),
+        ("Spin", "SU2", {"J": 0.5}, ["S"]),
+        ("Spin", "SU2", {"J": 1.0}, ["S"]),
+        ("Ferm", "U1", {}, ["F", "Z"]),
+        ("Ferm", "Z2", {}, ["F", "Z"]),
+        ("Band", "U1,U1", {}, _ABELIAN_BAND_OPS),
+        ("Band", "Z2,U1", {}, _ABELIAN_BAND_OPS),
+        ("Band", "U1,SU2", {}, ["F", "Z", "S"]),
+        ("Band", "Z2,SU2", {}, ["F", "Z", "S"]),
+    ]
 ]
 
 
