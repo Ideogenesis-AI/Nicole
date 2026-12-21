@@ -35,6 +35,10 @@ space_module = sys.modules["nicole._engine.space"]
 load_space = engine.load_space
 
 
+# =======================================================
+#                          module
+# =======================================================
+
 def test_module_is_importable_by_its_path():
     """The submodule is registered under its full name, with `load_space` exported."""
     assert space_module.__name__ == "nicole._engine.space"
@@ -52,6 +56,10 @@ def test_module_has_the_names_the_prototype_imports():
         assert getattr(space_module, name) is getattr(engine, name)
     assert space_module.dg is engine.symmetry.delegate
 
+
+# =======================================================
+#                  forms of the outcomes
+# =======================================================
 
 @pytest.mark.parametrize(
     "preset, preserv, option, names",
@@ -76,6 +84,10 @@ def test_outcome_is_an_index_and_a_dict_ending_with_the_vacuum(preset, preserv, 
         assert operators[name].group is group
         assert operators[name].dtype == torch.float64
 
+
+# =======================================================
+#                         options
+# =======================================================
 
 @pytest.mark.parametrize(
     "spin, charges", [(True, (-2, 0, 2)), (1, (-2, 0, 2)), (1.5, (-3, -1, 1, 3))]

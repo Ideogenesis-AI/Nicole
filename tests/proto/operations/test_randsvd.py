@@ -48,7 +48,9 @@ def _make_u1_tensor(seed: int = 7):
     return Tensor.random([idx1, idx2, idx3], itags=["a", "b", "c"], seed=seed)
 
 
-# Per-sector rank budget
+# =======================================================
+#                  per-sector rank budget
+# =======================================================
 
 def test_rsvd_budget_covers_nkeep():
     """Ceiling allocation always leaves the global selection enough candidates."""
@@ -83,7 +85,9 @@ def test_rsvd_budget_floor_keeps_every_sector():
     assert all(k >= 1 for k in budget.values())
 
 
-# Seeding and the global RNG
+# =======================================================
+#                seeding and the global RNG
+# =======================================================
 
 def test_rsvd_seed_does_not_disturb_global_rng():
     """Seeding is forked, so the caller's RNG stream continues unbroken."""
@@ -113,7 +117,9 @@ def test_rsvd_without_seed_leaves_rng_advanced():
     assert not torch.equal(before, after)
 
 
-# Fallback ladder
+# =======================================================
+#                     fallback ladder
+# =======================================================
 
 def test_fallback_recovers_from_non_convergence(monkeypatch, caplog):
     """A non-converging driver is answered by the randomized full-rank route."""
@@ -200,7 +206,9 @@ def test_svd_robust_reports_no_fallback_on_success():
     assert torch.allclose(U @ torch.diag(s) @ Vh, mat, atol=1e-12)
 
 
-# The randomized matrix helper in isolation
+# =======================================================
+#                 randomized matrix helper
+# =======================================================
 
 def test_rsvd_matrix_returns_the_oversampled_triplets():
     """Oversampled triplets are returned, since they cost nothing to keep."""

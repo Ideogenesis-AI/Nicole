@@ -16,1043 +16,473 @@
 # along with Nicole. If not, see <https://www.gnu.org/licenses/>.
 
 
-"""Tests for BlockSchema utility class."""
+"""Tests for `BlockSchema`, the block bookkeeping of the prototype.
+
+Each method has its own sections. Key enumeration, shapes and charge
+conservation are checked against the blocks of `Tensor.zeros` over every group
+of `builders`, and against worked examples. The weight arithmetic of generic
+blocks, `bridge_collinear`, `block_add` and `block_compress`, is checked on
+hand-built bridges, with the physical block `R @ W` as the reference.
+"""
 
 import cmath
+import itertools
 import math
-import torch
+
 import pytest
+import torch
 import yuzuha
 
-from nicole import Direction, Index, Sector, U1Group, Z2Group, SU2Group
-from nicole.proto.blocks import BlockSchema
 import nicole.proto.symmetry.delegate as dg
+from nicole import Direction, Index, Sector, SU2Group, Tensor, U1Group, Z2Group
+from nicole.proto.blocks import BlockSchema
+
+from ..builders import GROUPS, make_index
 
 # Every test here drives `BlockSchema` and `Bridge` directly; both are prototype
 # internals with no counterpart in the public API.
 pytestmark = pytest.mark.proto_only
 
-
-def test_iter_admissible_keys_simple():
-    """Test BlockSchema.iter_admissible_keys with simple indices."""
-    group = U1Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
-    idx2 = Index(Direction.IN, group, sectors=(Sector(0, 3), Sector(-1, 2)))
-    
-    keys = list(BlockSchema.iter_admissible_keys([idx1, idx2]))
-    
-    # Cartesian product: (0,0), (0,-1), (1,0), (1,-1)
-    assert set(keys) == {(0, 0), (0, -1), (1, 0), (1, -1)}
+OUT, IN = Direction.OUT, Direction.IN
 
 
-def test_iter_admissible_keys_single_index():
-    """Test BlockSchema.iter_admissible_keys with single index."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
-    
-    keys = list(BlockSchema.iter_admissible_keys([idx]))
-    
-    assert set(keys) == {(0,), (1,)}
+def _index(group, direction, *sectors):
+    """Index of `group` with sectors given as `(charge, dim)` pairs."""
+    return Index(direction, group, tuple(Sector(q, d) for q, d in sectors))
 
 
-def test_iter_admissible_keys_3rd_order():
-    """Test BlockSchema.iter_admissible_keys with three indices."""
-    group = Z2Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 1), Sector(1, 1)))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(0, 1), Sector(1, 1)))
-    idx3 = Index(Direction.IN, group, sectors=(Sector(0, 1), Sector(1, 1)))
-    
-    keys = list(BlockSchema.iter_admissible_keys([idx1, idx2, idx3]))
-    
-    # All combinations: 2^3 = 8
-    assert len(keys) == 8
+def _indices(group_name, order):
+    """Palette indices of `group_name`, alternating outgoing and incoming."""
+    return [make_index(group_name, letter, OUT if i % 2 == 0 else IN)
+            for i, letter in enumerate("abcd"[:order])]
 
 
-def test_iter_admissible_keys_empty():
-    """Test BlockSchema.iter_admissible_keys with empty indices."""
-    keys = list(BlockSchema.iter_admissible_keys([]))
-    
-    # Empty cartesian product yields one empty tuple
-    assert keys == [()]
+def _cgspec(edges):
+    """CG specification of `edges` outgoing spin-1/2 edges."""
+    return yuzuha.CGSpec.from_edges([yuzuha.Edge.outgoing(yuzuha.Spin(1))] * edges)
 
 
-def test_shape_for_key():
-    """Test BlockSchema.shape_for_key."""
-    group = U1Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
-    idx2 = Index(Direction.IN, group, sectors=(Sector(0, 5), Sector(-1, 4)))
-    
-    shape1 = BlockSchema.shape_for_key([idx1, idx2], (0, 0))
-    assert shape1 == (2, 5)
-    
-    shape2 = BlockSchema.shape_for_key([idx1, idx2], (1, -1))
-    assert shape2 == (3, 4)
+def _bridge(cgspec, weights):
+    """Bridge of `cgspec` with the given weights."""
+    return dg.Bridge(cgspec=cgspec, weights=weights)
 
 
-def test_shape_for_key_single():
-    """Test BlockSchema.shape_for_key with single index."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
-    
-    shape = BlockSchema.shape_for_key([idx], (1,))
-    assert shape == (3,)
+def _physical(data, bridge):
+    """Physical content `R @ W` of a reduced block."""
+    return data.flatten(0, -2) @ bridge.weights
 
 
-def test_shape_for_key_invalid_length():
-    """Test BlockSchema.shape_for_key with mismatched key length."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    
-    with pytest.raises(ValueError, match="length does not match"):
-        BlockSchema.shape_for_key([idx], (0, 1))
+def _su2_bridge(key, directions):
+    """Default bridge of an SU(2) block."""
+    return dg.Bridge.from_block(SU2Group(), key, list(directions), dtype=torch.float64)
 
 
-def test_shape_for_key_missing_charge():
-    """Test BlockSchema.shape_for_key with charge not in index."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    
-    with pytest.raises(KeyError, match="not present"):
-        BlockSchema.shape_for_key([idx], (1,))
+# =======================================================
+#                   iter_admissible_keys
+# =======================================================
+
+@pytest.mark.parametrize("group_name", GROUPS)
+@pytest.mark.parametrize("order", [1, 2, 3])
+def test_iter_admissible_keys_is_the_product_of_charges(group_name, order):
+    """Every combination of charges, one per index, is admissible."""
+    indices = _indices(group_name, order)
+    keys = list(BlockSchema.iter_admissible_keys(indices))
+    assert keys == list(itertools.product(*(index.charges() for index in indices)))
 
 
-def test_shape_for_key_with_num_components():
-    """Test BlockSchema.shape_for_key with num_components parameter."""
-    group = U1Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
-    idx2 = Index(Direction.IN, group, sectors=(Sector(0, 5), Sector(-1, 4)))
-    
-    # Without num_components
-    shape1 = BlockSchema.shape_for_key([idx1, idx2], (0, 0))
-    assert shape1 == (2, 5)
-    
-    # With num_components
-    shape2 = BlockSchema.shape_for_key([idx1, idx2], (0, 0), num_components=3)
-    assert shape2 == (2, 5, 3)
-    
-    shape3 = BlockSchema.shape_for_key([idx1, idx2], (1, -1), num_components=1)
-    assert shape3 == (3, 4, 1)
+def test_iter_admissible_keys_without_indices():
+    """No index admits the empty key alone."""
+    assert list(BlockSchema.iter_admissible_keys([])) == [()]
 
 
-def test_shape_for_key_num_components_validation():
-    """Test BlockSchema.shape_for_key validates num_components > 0."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    
-    with pytest.raises(ValueError, match="num_components must be at least 1"):
-        BlockSchema.shape_for_key([idx], (0,), num_components=0)
-    
-    with pytest.raises(ValueError, match="num_components must be at least 1"):
-        BlockSchema.shape_for_key([idx], (0,), num_components=-1)
+# =======================================================
+#                 shape_for_key: arguments
+# =======================================================
+
+@pytest.mark.parametrize(
+    "key, num_components, error, match",
+    [
+        ((0, 1), None, ValueError, "length does not match"),
+        ((1,), None, KeyError, "not present"),
+        ((0,), 0, ValueError, "num_components must be at least 1"),
+        ((0,), -1, ValueError, "num_components must be at least 1"),
+    ],
+    ids=["key-length", "missing-charge", "zero-components", "negative-components"],
+)
+def test_shape_for_key_rejects(key, num_components, error, match):
+    """Keys must have one known charge per index, and components count from one."""
+    idx = _index(U1Group(), OUT, (0, 2))
+    with pytest.raises(error, match=match):
+        BlockSchema.shape_for_key([idx], key, num_components=num_components)
 
 
-def test_validate_blocks_valid():
-    """Test BlockSchema.validate_blocks with valid blocks."""
-    group = U1Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
-    idx2 = Index(Direction.IN, group, sectors=(Sector(0, 5), Sector(-1, 4)))
-    
-    blocks = {
-        (0, 0): torch.zeros((2, 5)),
-        (1, -1): torch.zeros((3, 4))
-    }
-    
-    # Should not raise
-    BlockSchema.validate_blocks([idx1, idx2], blocks)
+# =======================================================
+#                shape_for_key: correctness
+# =======================================================
+
+@pytest.mark.parametrize("group_name", GROUPS)
+@pytest.mark.parametrize("num_components", [None, 1, 3])
+def test_shape_for_key_follows_the_sector_dimensions(group_name, num_components):
+    """The shape lists the sector dimensions, then the components if given."""
+    indices = _indices(group_name, 3)
+    for key in BlockSchema.iter_admissible_keys(indices):
+        dims = tuple(index.sector_dim_map()[q] for index, q in zip(indices, key))
+        extra = () if num_components is None else (num_components,)
+        assert BlockSchema.shape_for_key(indices, key, num_components) == dims + extra
 
 
-def test_validate_blocks_wrong_shape():
-    """Test BlockSchema.validate_blocks with wrong shape."""
-    group = U1Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
-    idx2 = Index(Direction.IN, group, sectors=(Sector(0, 5),))
-    
-    blocks = {
-        (0, 0): torch.zeros((2, 3))  # Wrong shape, should be (2, 5)
-    }
-    
-    with pytest.raises(ValueError, match="expected"):
-        BlockSchema.validate_blocks([idx1, idx2], blocks)
+def test_shape_for_key_examples():
+    """Worked examples, including a single index and no index."""
+    a = _index(U1Group(), OUT, (0, 2), (1, 3))
+    b = _index(U1Group(), IN, (0, 5), (-1, 4))
+    assert BlockSchema.shape_for_key([a, b], (0, 0)) == (2, 5)
+    assert BlockSchema.shape_for_key([a, b], (1, -1), num_components=1) == (3, 4, 1)
+    assert BlockSchema.shape_for_key([a], (1,)) == (3,)
+    assert BlockSchema.shape_for_key([], ()) == ()
 
 
-def test_validate_blocks_not_torch():
-    """Test BlockSchema.validate_blocks with non-torch tensors."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    
-    blocks = {
-        (0,): [[1, 2], [3, 4]]  # List, not torch tensor
-    }
-    
-    with pytest.raises(TypeError, match="torch tensors"):
-        BlockSchema.validate_blocks([idx], blocks)
+# =======================================================
+#                validate_blocks: arguments
+# =======================================================
+
+def _su2_pair():
+    """Two outgoing spin-1/2 indices and the default bridge of their block."""
+    idx = _index(SU2Group(), OUT, (1, 2))
+    return [idx, idx], _su2_bridge((1, 1), (OUT, OUT))
 
 
-def test_validate_blocks_with_intw_valid():
-    """Test BlockSchema.validate_blocks with valid intw for non-Abelian groups."""
-    group = SU2Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    # Create Bridge with 2 components
-    bridge = dg.Bridge.from_block(group, (1, 1), [Direction.OUT, Direction.OUT], dtype=torch.float64)
-    # Block shape should be (2, 2, num_components)
-    blocks = {
-        (1, 1): torch.zeros((2, 2, bridge.num_components))
-    }
-    intw = {
-        (1, 1): bridge
-    }
-    
-    # Should not raise
-    BlockSchema.validate_blocks([idx1, idx2], blocks, intw)
+@pytest.mark.parametrize(
+    "case, error, match",
+    [
+        ("abelian-shape", ValueError, "expected"),
+        ("not-torch", TypeError, "torch tensors"),
+        ("missing-components", ValueError, "expected.*trailing reduced multiplicity"),
+        ("intertwiner-keys", ValueError, "keys must match block keys"),
+    ],
+)
+def test_validate_blocks_rejects(case, error, match):
+    """Blocks are torch tensors of the expected shape, with one trailing axis of
+    components and one intertwiner each for a generic group."""
+    if case == "abelian-shape":
+        indices = [_index(U1Group(), OUT, (0, 2), (1, 3)), _index(U1Group(), IN, (0, 5))]
+        args = (indices, {(0, 0): torch.zeros(2, 3)})
+    elif case == "not-torch":
+        args = ([_index(U1Group(), OUT, (0, 2))], {(0,): [[1, 2], [3, 4]]})
+    else:
+        indices, bridge = _su2_pair()
+        if case == "missing-components":
+            args = (indices, {(1, 1): torch.zeros(2, 2)}, {(1, 1): bridge})
+        else:
+            args = (indices, {(1, 1): torch.zeros(2, 2, 1)}, {(0, 0): bridge})
+    with pytest.raises(error, match=match):
+        BlockSchema.validate_blocks(*args)
 
 
-def test_validate_blocks_with_intw_wrong_shape():
-    """Test BlockSchema.validate_blocks raises when block shape doesn't match intw."""
-    group = SU2Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    bridge = dg.Bridge.from_block(group, (1, 1), [Direction.OUT, Direction.OUT], dtype=torch.float64)
-    # Wrong shape: missing trailing dimension
-    blocks = {
-        (1, 1): torch.zeros((2, 2))
-    }
-    intw = {
-        (1, 1): bridge
-    }
-    
-    with pytest.raises(ValueError, match="expected.*trailing reduced multiplicity"):
-        BlockSchema.validate_blocks([idx1, idx2], blocks, intw)
+# =======================================================
+#               validate_blocks: correctness
+# =======================================================
 
-
-def test_validate_blocks_with_intw_key_mismatch():
-    """Test BlockSchema.validate_blocks raises when intw keys don't match block keys."""
-    group = SU2Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    bridge = dg.Bridge.from_block(group, (1, 1), [Direction.OUT, Direction.OUT], dtype=torch.float64)
-    blocks = {
-        (1, 1): torch.zeros((2, 2, bridge.num_components))
-    }
-    # Wrong key in intw
-    intw = {
-        (0, 0): bridge
-    }
-    
-    with pytest.raises(ValueError, match="keys must match block keys"):
-        BlockSchema.validate_blocks([idx1, idx2], blocks, intw)
-
-
-def test_validate_blocks_with_intw_multiple_blocks():
-    """Test BlockSchema.validate_blocks with multiple blocks and intertwiners."""
-    group = SU2Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(1, 2), Sector(2, 3)))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    # Create bridges for different keys
-    bridge1 = dg.Bridge.from_block(group, (1, 1), [Direction.OUT, Direction.OUT], dtype=torch.float64)
-    bridge2 = dg.Bridge.from_block(group, (2, 1), [Direction.OUT, Direction.OUT], dtype=torch.float64)
-    
-    blocks = {
-        (1, 1): torch.zeros((2, 2, bridge1.num_components)),
-        (2, 1): torch.zeros((3, 2, bridge2.num_components))
-    }
-    intw = {
-        (1, 1): bridge1,
-        (2, 1): bridge2
-    }
-    
-    # Should not raise
-    BlockSchema.validate_blocks([idx1, idx2], blocks, intw)
-
-
-def test_validate_blocks_abelian_with_none_intw():
-    """Test BlockSchema.validate_blocks works for Abelian groups with intw=None."""
-    group = U1Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
-    idx2 = Index(Direction.IN, group, sectors=(Sector(0, 5), Sector(-1, 4)))
-    
-    blocks = {
-        (0, 0): torch.zeros((2, 5)),
-        (1, -1): torch.zeros((3, 4))
-    }
-    
-    # Abelian: intw=None, no trailing dimension
-    BlockSchema.validate_blocks([idx1, idx2], blocks, intw=None)
-
-
-def test_charge_totals_neutral():
-    """Test BlockSchema.charge_totals for neutral block."""
-    group = U1Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
-    idx2 = Index(Direction.IN, group, sectors=(Sector(0, 5), Sector(1, 4)))
-    
-    # Block (1, 1): OUT(1) + IN(1) = 1 + dual(1) = 1 + (-1) = 0
-    total = BlockSchema.charge_totals([idx1, idx2], (1, 1))
-    
-    assert total == 0
-
-
-def test_charge_totals_non_neutral():
-    """Test BlockSchema.charge_totals for non-neutral block."""
-    group = U1Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
-    idx2 = Index(Direction.IN, group, sectors=(Sector(0, 5), Sector(-1, 4)))
-    
-    # Block (1, 0): OUT(1) + IN(0) = 1 + 0 = 1 (not neutral)
-    total = BlockSchema.charge_totals([idx1, idx2], (1, 0))
-    
-    assert total == 1
-
-
-def test_charge_totals_multiple_out():
-    """Test BlockSchema.charge_totals with multiple OUT indices."""
-    group = U1Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(2, 3),))
-    idx3 = Index(Direction.IN, group, sectors=(Sector(3, 4),))
-    
-    # OUT(1) + OUT(2) + IN(3) = 1 + 2 - 3 = 0
-    total = BlockSchema.charge_totals([idx1, idx2, idx3], (1, 2, 3))
-    
-    assert total == 0
-
-
-def test_charge_totals_z2():
-    """Test BlockSchema.charge_totals with Z2 group."""
-    group = Z2Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 1), Sector(1, 1)))
-    idx2 = Index(Direction.IN, group, sectors=(Sector(0, 1), Sector(1, 1)))
-    
-    # OUT(1) + IN(1) = 1 XOR 1 = 0
-    total = BlockSchema.charge_totals([idx1, idx2], (1, 1))
-    
-    assert total == 0
-
-
-def test_charges_conserved_true():
-    """Test BlockSchema.charges_conserved returns True for neutral."""
-    group = U1Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
-    idx2 = Index(Direction.IN, group, sectors=(Sector(0, 5), Sector(1, 4)))
-    
-    assert BlockSchema.charges_conserved([idx1, idx2], (0, 0))
-    assert BlockSchema.charges_conserved([idx1, idx2], (1, 1))
-
-
-def test_charges_conserved_false():
-    """Test BlockSchema.charges_conserved returns False for non-neutral."""
-    group = U1Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
-    idx2 = Index(Direction.IN, group, sectors=(Sector(0, 5), Sector(-1, 4)))
-    
-    assert not BlockSchema.charges_conserved([idx1, idx2], (1, 0))
-    assert not BlockSchema.charges_conserved([idx1, idx2], (0, -1))
-
-
-def test_charges_conserved_z2():
-    """Test BlockSchema.charges_conserved with Z2 group."""
-    group = Z2Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 1), Sector(1, 1)))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(0, 1), Sector(1, 1)))
-    idx3 = Index(Direction.IN, group, sectors=(Sector(0, 1), Sector(1, 1)))
-    
-    # Conservation: q1 XOR q2 XOR q3 = 0
-    assert BlockSchema.charges_conserved([idx1, idx2, idx3], (0, 0, 0))
-    assert BlockSchema.charges_conserved([idx1, idx2, idx3], (1, 1, 0))
-    assert BlockSchema.charges_conserved([idx1, idx2, idx3], (1, 0, 1))
-    assert BlockSchema.charges_conserved([idx1, idx2, idx3], (0, 1, 1))
-    
-    assert not BlockSchema.charges_conserved([idx1, idx2, idx3], (1, 0, 0))
-    assert not BlockSchema.charges_conserved([idx1, idx2, idx3], (0, 1, 0))
-
-
-def test_block_schema_empty_indices():
-    """Test BlockSchema methods with empty indices."""
-    keys = list(BlockSchema.iter_admissible_keys([]))
-    assert keys == [()]
-    
-    shape = BlockSchema.shape_for_key([], ())
-    assert shape == ()
-    
-    # Empty blocks dict should be valid
+def test_validate_blocks_accepts_valid_blocks():
+    """Abelian blocks without intertwiners, generic blocks with them, and empty
+    dictionaries pass."""
+    a = _index(U1Group(), OUT, (0, 2), (1, 3))
+    b = _index(U1Group(), IN, (0, 5), (-1, 4))
+    BlockSchema.validate_blocks([a, b], {(0, 0): torch.zeros(2, 5), (1, -1): torch.zeros(3, 4)})
+    BlockSchema.validate_blocks([a, b], {(0, 0): torch.zeros(2, 5)}, intw=None)
+    BlockSchema.validate_blocks([a], {})
     BlockSchema.validate_blocks([], {})
 
-
-def test_validate_blocks_empty_dict():
-    """Test BlockSchema.validate_blocks with empty blocks dict."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    
-    # Should not raise
-    BlockSchema.validate_blocks([idx], {})
-
-
-# charge_avail tests (new method for non-Abelian groups)
-
-def test_charge_avail_non_abelian_su2():
-    """Test BlockSchema.charge_avail with non-Abelian SU2 group."""
     group = SU2Group()
-    # Two spin-1/2 indices (charge 1 in 2j notation)
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    # spin-1/2 ⊗ spin-1/2 → spin-0 or spin-1 (2j: 0 or 2)
-    avail = BlockSchema.charge_avail([idx1, idx2], (1, 1))
-    assert avail == (0, 2)  # Multiple channels
+    c = _index(group, OUT, (1, 2), (2, 3))
+    d = _index(group, OUT, (1, 2))
+    intw = {key: _su2_bridge(key, (OUT, OUT)) for key in ((1, 1), (2, 1))}
+    blocks = {(1, 1): torch.zeros(2, 2, 1), (2, 1): torch.zeros(3, 2, 1)}
+    BlockSchema.validate_blocks([c, d], blocks, intw)
 
 
-def test_charge_avail_non_abelian_three_spins():
-    """Test BlockSchema.charge_avail with three spin-1/2 particles."""
-    group = SU2Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    idx3 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    # Three spin-1/2: 1⊗1⊗1 → {1, 3} (only half-integer spins)
-    avail = BlockSchema.charge_avail([idx1, idx2, idx3], (1, 1, 1))
-    assert avail == (1, 3)
+@pytest.mark.parametrize("group_name", GROUPS)
+def test_validate_blocks_accepts_constructed_tensors(group_name):
+    """The blocks of any constructed tensor pass."""
+    T = Tensor.random(_indices(group_name, 3), seed=1)
+    BlockSchema.validate_blocks(T.indices, T.data, T.intw)
 
 
-def test_charge_avail_with_directions():
-    """Test BlockSchema.charge_avail respects IN/OUT directions."""
-    group = SU2Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(2, 3),))  # spin-1
-    idx2 = Index(Direction.IN, group, sectors=(Sector(1, 2),))   # spin-1/2 (dual)
-    
-    # OUT: 2, IN: dual(1) = 1 (SU2 is self-dual)
-    # So: 2 ⊗ 1 → {1, 3}
-    avail = BlockSchema.charge_avail([idx1, idx2], (2, 1))
-    assert avail == (1, 3)
-
+# =======================================================
+#        charge_totals and charge_avail: arguments
+# =======================================================
 
 @pytest.mark.parametrize("method", [BlockSchema.charge_totals, BlockSchema.charge_avail])
 def test_charge_aggregation_rejects_empty_indices(method):
-    """Test that the charge aggregation helpers reject an empty index sequence."""
+    """Charges are aggregated over at least one index."""
     with pytest.raises(ValueError, match="empty indices"):
         method((), ())
 
 
-# charges_conserved tests (uses is_abelian to switch logic)
+# =======================================================
+#       charge_totals and charge_avail: correctness
+# =======================================================
 
-def test_charges_conserved_abelian_still_works():
-    """Test that charges_conserved still works for Abelian groups."""
-    group = U1Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(1, 1), Sector(2, 1)))
-    idx2 = Index(Direction.IN, group, sectors=(Sector(1, 1), Sector(2, 1)))
-    
-    # 2 + dual(2) = 2 + (-2) = 0 (conserved)
-    assert BlockSchema.charges_conserved([idx1, idx2], (2, 2)) is True
-    
-    # 1 + dual(2) = 1 + (-2) = -1 (not conserved)
-    assert BlockSchema.charges_conserved([idx1, idx2], (1, 2)) is False
-
-
-def test_charges_conserved_non_abelian_su2():
-    """Test charges_conserved with non-Abelian SU2 group."""
-    group = SU2Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    # spin-1/2 ⊗ spin-1/2 → {0, 2}
-    # Neutral is 0, which is in the set → conserved
-    assert BlockSchema.charges_conserved([idx1, idx2], (1, 1)) is True
+@pytest.mark.parametrize(
+    "group, sectors, key, total",
+    [
+        (U1Group(), [(OUT, 1), (IN, 1)], (1, 1), 0),
+        (U1Group(), [(OUT, 1), (IN, 0)], (1, 0), 1),
+        (U1Group(), [(OUT, 1), (OUT, 2), (IN, 3)], (1, 2, 3), 0),
+        (Z2Group(), [(OUT, 1), (IN, 1)], (1, 1), 0),
+    ],
+    ids=["U1-neutral", "U1-charged", "U1-three", "Z2"],
+)
+def test_charge_totals_examples(group, sectors, key, total):
+    """Outgoing charges count as they are and incoming ones as their duals."""
+    indices = [_index(group, direction, (q, 1)) for direction, q in sectors]
+    assert BlockSchema.charge_totals(indices, key) == total
 
 
-def test_charges_conserved_non_abelian_not_conserved():
-    """Test charges_conserved returns False when neutral not in channels."""
-    group = SU2Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(2, 3),))  # spin-1
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))  # spin-1/2
-    
-    # spin-1 ⊗ spin-1/2 (2 ⊗ 1) → {1, 3}
-    # Neutral is 0, which is NOT in the set → not conserved
-    assert BlockSchema.charges_conserved([idx1, idx2], (2, 1)) is False
+@pytest.mark.parametrize(
+    "spins, key, avail",
+    [
+        ([(OUT, 1), (OUT, 1)], (1, 1), (0, 2)),
+        ([(OUT, 1), (OUT, 1), (OUT, 1)], (1, 1, 1), (1, 3)),
+        ([(OUT, 2), (IN, 1)], (2, 1), (1, 3)),
+    ],
+    ids=["two-halves", "three-halves", "mixed-directions"],
+)
+def test_charge_avail_examples(spins, key, avail):
+    """Every channel of the fusion is available."""
+    indices = [_index(SU2Group(), direction, (q, 1)) for direction, q in spins]
+    assert BlockSchema.charge_avail(indices, key) == avail
 
 
-def test_charges_conserved_non_abelian_three_spins():
-    """Test charges_conserved with three spin-1/2 particles."""
-    group = SU2Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    idx3 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
-    # Three spin-1/2: 1⊗1⊗1 → {1, 3}
-    # Neutral is 0, NOT in the set → not conserved
-    assert BlockSchema.charges_conserved([idx1, idx2, idx3], (1, 1, 1)) is False
-    
-    # But if we add one more spin-1/2 in IN direction:
-    idx4 = Index(Direction.IN, group, sectors=(Sector(1, 2),))
-    # 1⊗1⊗1⊗dual(1) = 1⊗1⊗1⊗1 → {0, 2, 4}
-    # Neutral is 0, which IS in the set → conserved
-    assert BlockSchema.charges_conserved([idx1, idx2, idx3, idx4], (1, 1, 1, 1)) is True
+# =======================================================
+#                    charges_conserved
+# =======================================================
+
+@pytest.mark.parametrize("group_name", GROUPS)
+@pytest.mark.parametrize("order", [2, 3, 4])
+def test_charges_conserved_selects_the_blocks_of_zeros(group_name, order):
+    """The conserving admissible keys are the blocks of `Tensor.zeros`."""
+    indices = _indices(group_name, order)
+    conserving = {key for key in BlockSchema.iter_admissible_keys(indices)
+                  if BlockSchema.charges_conserved(indices, key)}
+    assert conserving == set(Tensor.zeros(indices).data)
 
 
-# bridge_collinear tests
+@pytest.mark.parametrize(
+    "group, sectors, key, conserved",
+    [
+        (U1Group(), [(OUT, 1), (IN, 1)], (1, 1), True),
+        (U1Group(), [(OUT, 0), (IN, -1)], (0, -1), False),
+        (Z2Group(), [(OUT, 1), (OUT, 1), (IN, 0)], (1, 1, 0), True),
+        (Z2Group(), [(OUT, 1), (OUT, 0), (IN, 0)], (1, 0, 0), False),
+        (SU2Group(), [(OUT, 1), (OUT, 1)], (1, 1), True),
+        (SU2Group(), [(OUT, 2), (OUT, 1)], (2, 1), False),
+        (SU2Group(), [(OUT, 1)] * 3, (1, 1, 1), False),
+        (SU2Group(), [(OUT, 1)] * 3 + [(IN, 1)], (1, 1, 1, 1), True),
+    ],
+    ids=["U1-yes", "U1-no", "Z2-yes", "Z2-no", "SU2-yes", "SU2-no", "SU2-three-halves",
+         "SU2-four-halves"],
+)
+def test_charges_conserved_examples(group, sectors, key, conserved):
+    """Abelian keys conserve when their total is neutral, generic keys when the
+    neutral charge is among their channels."""
+    indices = [_index(group, direction, (q, 1)) for direction, q in sectors]
+    assert BlockSchema.charges_conserved(indices, key) is conserved
 
-def test_bridge_collinear_identical():
-    """Test bridge_collinear with identical weights."""
-    group = SU2Group()
-    key = (1, 1)
-    directions = [Direction.OUT, Direction.OUT]
-    
-    bridge_a = dg.Bridge.from_block(group, key, directions, dtype=torch.float64)
-    bridge_b = dg.Bridge.from_block(group, key, directions, dtype=torch.float64)
-    
-    compatible, scale = BlockSchema.bridge_collinear(bridge_a, bridge_b)
-    
-    assert compatible is True
-    assert math.isclose(scale, 1.0)
+
+def test_charges_conserved_without_indices():
+    """The empty key of no index conserves."""
+    assert BlockSchema.charges_conserved([], ())
 
 
-def test_bridge_collinear_parallel_vectors():
-    """Test bridge_collinear with parallel weight vectors (collinear)."""
-    group = SU2Group()
-    key = (1, 1)
-    directions = [Direction.OUT, Direction.OUT]
-    
-    bridge_a = dg.Bridge.from_block(group, key, directions, dtype=torch.float64)
-    
-    # Create bridge_b with scaled weights
-    alpha = 2.5
-    weights_b = bridge_a.weights * alpha
-    bridge_b = dg.Bridge(cgspec=bridge_a.cgspec, weights=weights_b)
-    
-    compatible, scale = BlockSchema.bridge_collinear(bridge_a, bridge_b)
-    
-    assert compatible is True
+# =======================================================
+#                     bridge_collinear
+# =======================================================
+
+# real weights
+
+@pytest.mark.parametrize("alpha", [1.0, 2.5, -1.5], ids=["identical", "parallel", "antiparallel"])
+def test_bridge_collinear_finds_the_scale(alpha):
+    """Weights `alpha * w` are collinear with `w`, of scale `alpha`."""
+    a = _su2_bridge((1, 1), (OUT, OUT))
+    compatible, scale = BlockSchema.bridge_collinear(a, _bridge(a.cgspec, a.weights * alpha))
+    assert compatible
     assert math.isclose(scale, alpha, rel_tol=1e-9)
 
 
-def test_bridge_collinear_antiparallel_vectors():
-    """Test bridge_collinear with antiparallel weight vectors (negative scale)."""
-    group = SU2Group()
-    key = (1, 1)
-    directions = [Direction.OUT, Direction.OUT]
-    
-    bridge_a = dg.Bridge.from_block(group, key, directions, dtype=torch.float64)
-    
-    # Create bridge_b with negatively scaled weights
-    alpha = -1.5
-    weights_b = bridge_a.weights * alpha
-    bridge_b = dg.Bridge(cgspec=bridge_a.cgspec, weights=weights_b)
-    
-    compatible, scale = BlockSchema.bridge_collinear(bridge_a, bridge_b)
-    
-    assert compatible is True
-    assert math.isclose(scale, alpha, rel_tol=1e-9)
+def test_bridge_collinear_rejects_independent_weights():
+    """Orthogonal single components, and several components, are not collinear."""
+    a = dg.Bridge.from_block(SU2Group(), (1, 1, 1, 1), [IN, IN, IN, OUT], dtype=torch.float64)
+    assert a.om_dimension > 1
+    orthogonal = torch.zeros(1, a.om_dimension, dtype=torch.float64)
+    orthogonal[0, 1] = 1.0
+    assert not BlockSchema.bridge_collinear(a, _bridge(a.cgspec, orthogonal))[0]
+    several = torch.randn(3, a.om_dimension, dtype=torch.float64)
+    assert not BlockSchema.bridge_collinear(a, _bridge(a.cgspec, several))[0]
 
 
-def test_bridge_collinear_nonparallel_weights():
-    """Test bridge_collinear with non-parallel (orthogonal) weight vectors."""
-    group = SU2Group()
-    key = (1, 1, 1, 1)  # 4 indices for non-trivial OM
-    directions = [Direction.IN, Direction.IN, Direction.IN, Direction.OUT]
-    
-    bridge_a = dg.Bridge.from_block(group, key, directions, dtype=torch.float64)
-    
-    # Default weights from from_block are [1, 0, 0, ...]
-    # Create bridge_b with orthogonal weights [0, 1, 0, ...]
-    om_dim = bridge_a.om_dimension
-    weights_b = torch.zeros(1, om_dim, dtype=torch.float64)
-    if om_dim > 1:
-        weights_b[0, 1] = 1.0  # Orthogonal to default
-    else:
-        # om_dim == 1 edge case: use different scalar
-        weights_b[0, 0] = 2.0
-    bridge_b = dg.Bridge(cgspec=bridge_a.cgspec, weights=weights_b)
-    
-    compatible, scale = BlockSchema.bridge_collinear(bridge_a, bridge_b)
-    
-    # Orthogonal or different vectors → incompatible
-    assert compatible is False
-
-
-def test_bridge_collinear_different_num_components():
-    """Test bridge_collinear with different num_components."""
-    group = SU2Group()
-    key = (1, 1)
-    directions = [Direction.OUT, Direction.OUT]
-    
-    bridge_a = dg.Bridge.from_block(group, key, directions, dtype=torch.float64)
-    
-    # Create bridge_b with multiple components
-    om_dim = bridge_a.om_dimension
-    weights_b = torch.randn(3, om_dim, dtype=torch.float64)
-    bridge_b = dg.Bridge(cgspec=bridge_a.cgspec, weights=weights_b)
-    
-    compatible, scale = BlockSchema.bridge_collinear(bridge_a, bridge_b)
-    
-    # Different shapes, not single component → incompatible
-    assert compatible is False
-
-
-def test_bridge_collinear_zero_weights():
-    """Test bridge_collinear with zero weight vectors."""
-    group = SU2Group()
-    key = (1, 1)
-    directions = [Direction.OUT, Direction.OUT]
-    
-    bridge_a = dg.Bridge.from_block(group, key, directions, dtype=torch.float64)
-    
-    # Create bridge with zero weights
-    om_dim = bridge_a.om_dimension
-    weights_zero = torch.zeros(1, om_dim, dtype=torch.float64)
-    bridge_zero = dg.Bridge(cgspec=bridge_a.cgspec, weights=weights_zero)
-    
-    # Both zero
-    compatible, scale = BlockSchema.bridge_collinear(bridge_zero, bridge_zero)
-    assert compatible is True
-    
-    # One zero, one non-zero
-    compatible, scale = BlockSchema.bridge_collinear(bridge_a, bridge_zero)
-    assert compatible is False
-
+# vanishing weights
 
 def _single_component_bridges():
-    """Return two single-component bridges whose weight matrices differ in shape."""
-    from nicole import Tensor
-
-    group = SU2Group()
-    idx_pair = Index(Direction.IN, group, sectors=(Sector(1, 2),))
-    pair = Tensor.random([idx_pair, idx_pair.flip()], seed=1)
-    bridge_narrow = next(iter(pair.intw.values()))
-
-    idx_quad = Index(Direction.IN, group, sectors=(Sector(1, 1), Sector(2, 1)))
-    quad = Tensor.random([idx_quad, idx_quad, idx_quad.flip(), idx_quad.flip()], seed=1)
-    bridge_wide = next(
-        bridge for bridge in quad.intw.values() if bridge.weights.shape[1] > 1
-    )
-
-    assert bridge_narrow.num_components == bridge_wide.num_components == 1
-    return bridge_narrow, bridge_wide
+    """Two single-component bridges whose weight matrices differ in shape."""
+    pair_index = _index(SU2Group(), IN, (1, 2))
+    narrow = next(iter(Tensor.random([pair_index, pair_index.flip()], seed=1).intw.values()))
+    quad_index = _index(SU2Group(), IN, (1, 1), (2, 1))
+    quad = Tensor.random([quad_index, quad_index, quad_index.flip(), quad_index.flip()], seed=1)
+    wide = next(bridge for bridge in quad.intw.values() if bridge.weights.shape[1] > 1)
+    assert narrow.num_components == wide.num_components == 1
+    return narrow, wide
 
 
-def test_bridge_collinear_two_vanishing_weight_matrices():
-    """Test that two zero weight matrices of different shapes count as collinear."""
+def test_bridge_collinear_with_vanishing_weights():
+    """Two zero weight matrices are collinear whatever their shapes; a zero and a
+    nonzero one are not."""
+    a = _su2_bridge((1, 1), (OUT, OUT))
+    zero = _bridge(a.cgspec, torch.zeros_like(a.weights))
+    assert BlockSchema.bridge_collinear(zero, zero)[0]
+    assert not BlockSchema.bridge_collinear(a, zero)[0]
+
     narrow, wide = _single_component_bridges()
-    zero_narrow = dg.Bridge(cgspec=narrow.cgspec, weights=torch.zeros_like(narrow.weights))
-    zero_wide = dg.Bridge(cgspec=wide.cgspec, weights=torch.zeros_like(wide.weights))
+    zero_narrow = _bridge(narrow.cgspec, torch.zeros_like(narrow.weights))
+    zero_wide = _bridge(wide.cgspec, torch.zeros_like(wide.weights))
+    assert BlockSchema.bridge_collinear(zero_narrow, zero_wide) == (True, 1.0)
+    ones_wide = _bridge(wide.cgspec, torch.ones_like(wide.weights))
+    assert BlockSchema.bridge_collinear(zero_narrow, ones_wide) == (False, 1.0)
 
-    compatible, scale = BlockSchema.bridge_collinear(zero_narrow, zero_wide)
 
+# complex weights
+
+@pytest.mark.parametrize(
+    "alpha",
+    [cmath.exp(0.7j), 2.5 - 1.25j],
+    ids=["phase", "scaled"],
+)
+def test_bridge_collinear_recovers_a_complex_scale(alpha):
+    """Weights differing by a complex factor, a pure phase included, are collinear
+    and the exact factor is recovered; this needs the conjugating inner
+    product."""
+    cgspec = _cgspec(4)
+    weights = torch.randn(1, cgspec.om_dimension(), dtype=torch.complex128)
+    scaled = weights * torch.tensor(alpha, dtype=torch.complex128)
+    compatible, scale = BlockSchema.bridge_collinear(_bridge(cgspec, weights),
+                                                     _bridge(cgspec, scaled))
     assert compatible
-    assert scale == 1.0
-
-
-def test_bridge_collinear_one_vanishing_weight_matrix():
-    """Test that a zero weight matrix is not collinear with a non-zero one."""
-    narrow, wide = _single_component_bridges()
-    zero_narrow = dg.Bridge(cgspec=narrow.cgspec, weights=torch.zeros_like(narrow.weights))
-    ones_wide = dg.Bridge(cgspec=wide.cgspec, weights=torch.ones_like(wide.weights))
-
-    compatible, scale = BlockSchema.bridge_collinear(zero_narrow, ones_wide)
-
-    assert not compatible
-    assert scale == 1.0
-
-
-def _multi_component_cgspec():
-    """Build a CGSpec with om_dimension > 1, so a phase test is not trivial."""
-    edges = [yuzuha.Edge.outgoing(yuzuha.Spin(1)) for _ in range(4)]
-    cgspec = yuzuha.CGSpec.from_edges(edges)
-    assert cgspec.om_dimension() > 1
-    return cgspec
-
-
-def test_bridge_collinear_complex_phase():
-    """Test that weights differing by a pure phase are collinear.
-
-    Over the complex numbers collinearity needs the conjugating inner product
-    and the modulus of the overlap. A plain dot product would report a
-    phase-shifted pair as non-collinear.
-    """
-    cgspec = _multi_component_cgspec()
-    om_dim = cgspec.om_dimension()
-    
-    weights_a = torch.randn(1, om_dim, dtype=torch.complex128)
-    phase = torch.exp(torch.tensor(1j * 0.7, dtype=torch.complex128))
-    bridge_a = dg.Bridge(cgspec=cgspec, weights=weights_a)
-    bridge_b = dg.Bridge(cgspec=cgspec, weights=weights_a * phase)
-    
-    compatible, scale = BlockSchema.bridge_collinear(bridge_a, bridge_b)
-    
-    assert compatible is True
-    # The exact complex factor is recovered, not just its modulus
     assert isinstance(scale, complex)
-    assert cmath.isclose(scale, complex(phase), rel_tol=1e-9)
-
-
-def test_bridge_collinear_complex_scaled():
-    """Test that a complex scale factor is recovered exactly."""
-    cgspec = _multi_component_cgspec()
-    om_dim = cgspec.om_dimension()
-    
-    weights_a = torch.randn(1, om_dim, dtype=torch.complex128)
-    alpha = 2.5 - 1.25j
-    bridge_a = dg.Bridge(cgspec=cgspec, weights=weights_a)
-    bridge_b = dg.Bridge(cgspec=cgspec,
-                         weights=weights_a * torch.tensor(alpha, dtype=torch.complex128))
-    
-    compatible, scale = BlockSchema.bridge_collinear(bridge_a, bridge_b)
-    
-    assert compatible is True
     assert cmath.isclose(scale, alpha, rel_tol=1e-9)
 
 
-def test_bridge_collinear_complex_not_collinear():
-    """Test that genuinely independent complex weights are rejected."""
-    cgspec = _multi_component_cgspec()
-    om_dim = cgspec.om_dimension()
-    
-    torch.manual_seed(77)
-    bridge_a = dg.Bridge(cgspec=cgspec,
-                         weights=torch.randn(1, om_dim, dtype=torch.complex128))
-    bridge_b = dg.Bridge(cgspec=cgspec,
-                         weights=torch.randn(1, om_dim, dtype=torch.complex128))
-    
-    compatible, _ = BlockSchema.bridge_collinear(bridge_a, bridge_b)
-    
-    assert compatible is False
+def test_bridge_collinear_rejects_independent_complex_weights():
+    """Independent complex weights are not collinear."""
+    cgspec = _cgspec(4)
+    gen = torch.Generator().manual_seed(77)
+    a, b = (_bridge(cgspec, torch.randn(1, cgspec.om_dimension(), dtype=torch.complex128,
+                                        generator=gen)) for _ in range(2))
+    assert not BlockSchema.bridge_collinear(a, b)[0]
 
 
-# =============================================================================
-# block_add tests
-# =============================================================================
+# =======================================================
+#                   block_add: arguments
+# =======================================================
 
-
-def test_block_add_only_first_block():
-    """Test block_add when only the first block is present."""
-    # Create a data block and Bridge with om_dim > 1
-    edges = [
-        yuzuha.Edge.outgoing(yuzuha.Spin(1)),
-        yuzuha.Edge.outgoing(yuzuha.Spin(1)),
-        yuzuha.Edge.outgoing(yuzuha.Spin(1)),
-        yuzuha.Edge.outgoing(yuzuha.Spin(1))
-    ]
-    cgspec_a = yuzuha.CGSpec.from_edges(edges)
-    om_dim = cgspec_a.om_dimension()
-    data_a = torch.randn(2, 3, 2, 2, om_dim, dtype=torch.float64)
-    weights_a = torch.randn(1, om_dim, dtype=torch.float64)
-    bridge_a = dg.Bridge(cgspec=cgspec_a, weights=weights_a)
-    
-    data_result, bridge_result = BlockSchema.block_add(
-        data_a, bridge_a, None, None
-    )
-    
-    # Should return clones
-    assert torch.allclose(data_result, data_a)
-    assert data_result is not data_a
-    assert bridge_result.cgspec == bridge_a.cgspec
-    assert torch.allclose(bridge_result.weights, bridge_a.weights)
-    assert bridge_result is not bridge_a
-
-
-def test_block_add_only_second_block():
-    """Test block_add when only the second block is present."""
-    # Create a data block and Bridge with om_dim > 1
-    edges = [
-        yuzuha.Edge.outgoing(yuzuha.Spin(1)),
-        yuzuha.Edge.outgoing(yuzuha.Spin(1)),
-        yuzuha.Edge.outgoing(yuzuha.Spin(1)),
-        yuzuha.Edge.outgoing(yuzuha.Spin(1))
-    ]
-    cgspec_b = yuzuha.CGSpec.from_edges(edges)
-    om_dim = cgspec_b.om_dimension()
-    data_b = torch.randn(2, 3, 2, 2, om_dim, dtype=torch.float64)
-    weights_b = torch.randn(1, om_dim, dtype=torch.float64)
-    bridge_b = dg.Bridge(cgspec=cgspec_b, weights=weights_b)
-    
-    data_result, bridge_result = BlockSchema.block_add(
-        None, None, data_b, bridge_b
-    )
-    
-    # Should return clones
-    assert torch.allclose(data_result, data_b)
-    assert data_result is not data_b
-    assert bridge_result.cgspec == bridge_b.cgspec
-    assert torch.allclose(bridge_result.weights, bridge_b.weights)
-    assert bridge_result is not bridge_b
-
-
-def test_block_add_identical_weights():
-    """Test block_add with identical weights."""
-    # Create blocks with identical weights and om_dim > 1
-    edges = [
-        yuzuha.Edge.outgoing(yuzuha.Spin(1)),
-        yuzuha.Edge.outgoing(yuzuha.Spin(1)),
-        yuzuha.Edge.outgoing(yuzuha.Spin(1)),
-        yuzuha.Edge.outgoing(yuzuha.Spin(1))
-    ]
-    cgspec = yuzuha.CGSpec.from_edges(edges)
-    om_dim = cgspec.om_dimension()
-    weights = torch.randn(1, om_dim, dtype=torch.float64)
-    bridge_a = dg.Bridge(cgspec=cgspec, weights=weights)
-    bridge_b = dg.Bridge(cgspec=cgspec, weights=weights.clone())
-    
-    data_a = torch.randn(2, 3, 2, 2, om_dim, dtype=torch.float64)
-    data_b = torch.randn(2, 3, 2, 2, om_dim, dtype=torch.float64)
-    
-    data_result, bridge_result = BlockSchema.block_add(
-        data_a, bridge_a, data_b, bridge_b
-    )
-    
-    # Should add data directly and return clone of bridge_a
-    expected_data = data_a + data_b
-    assert torch.allclose(data_result, expected_data)
-    assert bridge_result.cgspec == bridge_a.cgspec
-    assert torch.allclose(bridge_result.weights, bridge_a.weights)
-    assert bridge_result is not bridge_a
-
-
-def test_block_add_collinear_weights():
-    """Test block_add with collinear weights."""
-    # Create blocks with collinear weights (scaled) and om_dim > 1
-    # Use 6 spin-1/2 edges (even number of fermions)
-    edges = [
-        yuzuha.Edge.outgoing(yuzuha.Spin(1)),
-        yuzuha.Edge.outgoing(yuzuha.Spin(1)),
-        yuzuha.Edge.outgoing(yuzuha.Spin(1)),
-        yuzuha.Edge.outgoing(yuzuha.Spin(1)),
-        yuzuha.Edge.outgoing(yuzuha.Spin(1)),
-        yuzuha.Edge.outgoing(yuzuha.Spin(1))
-    ]
-    cgspec = yuzuha.CGSpec.from_edges(edges)
-    om_dim = cgspec.om_dimension()
-    weights_a = torch.randn(1, om_dim, dtype=torch.float64)
-    scale_factor = 2.5
-    weights_b = weights_a * scale_factor
-    
-    bridge_a = dg.Bridge(cgspec=cgspec, weights=weights_a)
-    bridge_b = dg.Bridge(cgspec=cgspec, weights=weights_b)
-    
-    data_a = torch.randn(2, 3, 2, 2, 2, 2, om_dim, dtype=torch.float64)
-    data_b = torch.randn(2, 3, 2, 2, 2, 2, om_dim, dtype=torch.float64)
-    
-    data_result, bridge_result = BlockSchema.block_add(
-        data_a, bridge_a, data_b, bridge_b
-    )
-    
-    # Should add with scaling: data_a + data_b * scale_factor
-    expected_data = data_a + data_b * scale_factor
-    assert torch.allclose(data_result, expected_data)
-    assert bridge_result.cgspec == bridge_a.cgspec
-    assert torch.allclose(bridge_result.weights, bridge_a.weights)
-
-
-def test_block_add_incompatible_weights():
-    """Test block_add with incompatible weights."""
-    # Create blocks with different, non-collinear weights and om_dim > 1
-    # Use 6 spin-1/2 edges (even number of fermions)
-    edges = [
-        yuzuha.Edge.outgoing(yuzuha.Spin(1)),
-        yuzuha.Edge.outgoing(yuzuha.Spin(1)),
-        yuzuha.Edge.outgoing(yuzuha.Spin(1)),
-        yuzuha.Edge.outgoing(yuzuha.Spin(1)),
-        yuzuha.Edge.outgoing(yuzuha.Spin(1)),
-        yuzuha.Edge.outgoing(yuzuha.Spin(1))
-    ]
-    cgspec = yuzuha.CGSpec.from_edges(edges)
-    om_dim = cgspec.om_dimension()
-    weights_a = torch.randn(1, om_dim, dtype=torch.float64)
-    weights_b = torch.randn(2, om_dim, dtype=torch.float64)
-    
-    bridge_a = dg.Bridge(cgspec=cgspec, weights=weights_a)
-    bridge_b = dg.Bridge(cgspec=cgspec, weights=weights_b)
-    
-    data_a = torch.randn(2, 3, 2, 2, 2, 2, om_dim, dtype=torch.float64)
-    data_b = torch.randn(2, 3, 2, 2, 2, 2, om_dim, dtype=torch.float64)
-    
-    data_result, bridge_result = BlockSchema.block_add(
-        data_a, bridge_a, data_b, bridge_b
-    )
-    
-    # Should concatenate along reduced multiplicity axis (last dimension)
-    expected_data = torch.cat([data_a, data_b], dim=-1)
-    assert torch.allclose(data_result, expected_data)
-    
-    # Weights should be concatenated along component axis
-    expected_weights = torch.cat([bridge_a.weights, bridge_b.weights], dim=0)
-    assert torch.allclose(bridge_result.weights, expected_weights)
-    assert bridge_result.cgspec == bridge_a.cgspec
-
-
-def test_block_add_subtraction():
-    """Test block_add for subtraction by negating data_b."""
-    # Create blocks with compatible weights and om_dim > 1
-    edges = [
-        yuzuha.Edge.outgoing(yuzuha.Spin(1)),
-        yuzuha.Edge.outgoing(yuzuha.Spin(1)),
-        yuzuha.Edge.outgoing(yuzuha.Spin(1)),
-        yuzuha.Edge.outgoing(yuzuha.Spin(1))
-    ]
-    cgspec = yuzuha.CGSpec.from_edges(edges)
-    om_dim = cgspec.om_dimension()
-    weights = torch.randn(1, om_dim, dtype=torch.float64)
-    bridge_a = dg.Bridge(cgspec=cgspec, weights=weights)
-    bridge_b = dg.Bridge(cgspec=cgspec, weights=weights.clone())
-    
-    data_a = torch.randn(2, 3, 2, 2, om_dim, dtype=torch.float64)
-    data_b = torch.randn(2, 3, 2, 2, om_dim, dtype=torch.float64)
-    
-    # For subtraction, negate data_b
-    data_result, bridge_result = BlockSchema.block_add(
-        data_a, bridge_a, -data_b, bridge_b
-    )
-    
-    # Should compute: data_a - data_b
-    expected_data = data_a - data_b
-    assert torch.allclose(data_result, expected_data)
-
-
-def test_block_add_both_none_raises():
-    """Test block_add raises ValueError when both blocks are absent."""
+def test_block_add_rejects_two_absent_blocks():
+    """At least one block is needed."""
     with pytest.raises(ValueError, match="At least one data block must be provided"):
         BlockSchema.block_add(None, None, None, None)
 
 
-def test_block_add_clones_bridge():
-    """Test that block_add clones Bridge objects for independence."""
-    # Create blocks with identical weights and om_dim > 1
-    edges = [
-        yuzuha.Edge.outgoing(yuzuha.Spin(1)),
-        yuzuha.Edge.outgoing(yuzuha.Spin(1)),
-        yuzuha.Edge.outgoing(yuzuha.Spin(1)),
-        yuzuha.Edge.outgoing(yuzuha.Spin(1))
-    ]
-    cgspec = yuzuha.CGSpec.from_edges(edges)
-    om_dim = cgspec.om_dimension()
-    weights = torch.randn(1, om_dim, dtype=torch.float64)
-    bridge_a = dg.Bridge(cgspec=cgspec, weights=weights)
-    bridge_b = dg.Bridge(cgspec=cgspec, weights=weights.clone())
-    
-    data_a = torch.randn(2, 3, 2, 2, om_dim, dtype=torch.float64)
-    data_b = torch.randn(2, 3, 2, 2, om_dim, dtype=torch.float64)
-    
-    data_result, bridge_result = BlockSchema.block_add(
-        data_a, bridge_a, data_b, bridge_b
-    )
-    
-    # Bridge should be cloned (not same object)
-    assert bridge_result is not bridge_a
-    assert bridge_result is not bridge_b
-    assert torch.allclose(bridge_result.weights, bridge_a.weights)
+# =======================================================
+#                  block_add: correctness
+# =======================================================
+
+def _blocks(edges, components=(1, 1), scale=None, seed=0):
+    """Two random reduced blocks of `edges` spin-1/2 edges and their bridges; the
+    second bridge is `scale` times the first when given."""
+    gen = torch.Generator().manual_seed(seed)
+    cgspec = _cgspec(edges)
+    om = cgspec.om_dimension()
+    wa = torch.randn(components[0], om, dtype=torch.float64, generator=gen)
+    wb = wa * scale if scale is not None else torch.randn(components[1], om, dtype=torch.float64,
+                                                          generator=gen)
+    shape = (2, 3) + (2,) * (edges - 2)
+    da = torch.randn(shape + (components[0],), dtype=torch.float64, generator=gen)
+    db = torch.randn(shape + (components[1],), dtype=torch.float64, generator=gen)
+    return da, _bridge(cgspec, wa), db, _bridge(cgspec, wb)
 
 
-# ---------------------------------------------------------------------------
-# block_compress tests
-# ---------------------------------------------------------------------------
-
-def _make_cgspec_and_bridge(n_comp: int, om_dim: int, seed: int = 0) -> tuple:
-    """Helper: build a CGSpec with the given om_dimension and a Bridge with n_comp rows."""
-    # Four spin-1/2 edges give om_dim = 2 for the coupled spin-0 channel.
-    edges = [
-        yuzuha.Edge.outgoing(yuzuha.Spin(1)),
-        yuzuha.Edge.outgoing(yuzuha.Spin(1)),
-        yuzuha.Edge.outgoing(yuzuha.Spin(1)),
-        yuzuha.Edge.outgoing(yuzuha.Spin(1)),
-    ]
-    cgspec = yuzuha.CGSpec.from_edges(edges)
-    assert cgspec.om_dimension() == om_dim, (
-        f"Expected om_dim={om_dim}, got {cgspec.om_dimension()}"
-    )
-    gen = torch.Generator()
-    gen.manual_seed(seed)
-    weights = torch.randn(n_comp, om_dim, dtype=torch.float64, generator=gen)
-    bridge = dg.Bridge(cgspec=cgspec, weights=weights)
-    return cgspec, bridge
+@pytest.mark.parametrize("side", ["first", "second"])
+def test_block_add_of_one_block_clones_it(side):
+    """A block present on one side is cloned with its bridge."""
+    data, bridge, _, _ = _blocks(4)
+    args = (data, bridge, None, None) if side == "first" else (None, None, data, bridge)
+    added, added_bridge = BlockSchema.block_add(*args)
+    assert torch.equal(added, data) and added is not data
+    assert added_bridge.cgspec == bridge.cgspec
+    assert torch.equal(added_bridge.weights, bridge.weights) and added_bridge is not bridge
 
 
-def test_block_compress_single_component_no_op():
-    """block_compress must return the original objects unchanged when num_components == 1."""
-    cgspec, bridge = _make_cgspec_and_bridge(n_comp=1, om_dim=2, seed=0)
-    data = torch.randn(3, 4, 1, dtype=torch.float64)
-
-    data_out, bridge_out = BlockSchema.block_compress(data, bridge)
-
-    # Must be the same objects — no copy, no SVD.
-    assert data_out is data
-    assert bridge_out is bridge
-
-
-def test_block_compress_independent_rows_unchanged():
-    """block_compress must not reduce num_components when rows are linearly independent."""
-    cgspec, bridge = _make_cgspec_and_bridge(n_comp=2, om_dim=2, seed=7)
-    data = torch.randn(3, 2, dtype=torch.float64)
-
-    original_weights = bridge.weights.clone()
-    data_out, bridge_out = BlockSchema.block_compress(data, bridge)
-
-    assert bridge_out.num_components == 2
-    # Physical content preserved: R_out @ W_out ≈ data @ original_weights
-    assert torch.allclose(
-        data_out.flatten(0, -2) @ bridge_out.weights,
-        data.flatten(0, -2) @ original_weights,
-        atol=1e-10,
-    )
+@pytest.mark.parametrize("edges, scale", [(4, 1.0), (6, 2.5), (6, -0.5)],
+                         ids=["identical", "collinear", "anticollinear"])
+@pytest.mark.parametrize("sign", [1, -1], ids=["add", "subtract"])
+def test_block_add_of_collinear_weights_adds_the_data(edges, scale, sign):
+    """Collinear weights keep the first bridge, cloned, and add the scaled data;
+    subtraction passes the negated second block."""
+    da, ba, db, bb = _blocks(edges, scale=scale)
+    added, bridge = BlockSchema.block_add(da, ba, sign * db, bb)
+    assert torch.allclose(added, da + sign * scale * db)
+    assert bridge is not ba and bridge is not bb
+    assert torch.equal(bridge.weights, ba.weights)
+    assert torch.allclose(_physical(added, bridge), _physical(da, ba) + sign * _physical(db, bb))
 
 
-def test_block_compress_dependent_rows_reduced():
-    """block_compress must reduce num_components when rows span a lower-dimensional subspace."""
-    cgspec, bridge = _make_cgspec_and_bridge(n_comp=1, om_dim=2, seed=3)
-    W = bridge.weights  # (1, 2) independent base row
-
-    # Append two rows that are multiples of the base.
-    dep = torch.cat([W * 2.0, W * 0.5], dim=0)
-    weights_red = torch.cat([W, dep], dim=0)  # (3, 2), rank 1
-    bridge_red = dg.Bridge(cgspec=cgspec, weights=weights_red)
-    data = torch.randn(4, 3, dtype=torch.float64)
-
-    original_physical = data.flatten(0, -2) @ weights_red
-
-    data_out, bridge_out = BlockSchema.block_compress(data, bridge_red, cutoff=1e-12)
-
-    assert bridge_out.num_components < 3
-    assert bridge_out.num_components >= 1
-    # Physical tensor content must be preserved.
-    assert torch.allclose(
-        data_out.flatten(0, -2) @ bridge_out.weights,
-        original_physical,
-        atol=1e-10,
-    )
+def test_block_add_of_independent_weights_stacks_the_components():
+    """Independent weights stack the components of both blocks."""
+    da, ba, db, bb = _blocks(6, components=(1, 2))
+    added, bridge = BlockSchema.block_add(da, ba, db, bb)
+    assert torch.equal(added, torch.cat([da, db], dim=-1))
+    assert torch.equal(bridge.weights, torch.cat([ba.weights, bb.weights], dim=0))
+    assert bridge.cgspec == ba.cgspec
+    assert torch.allclose(_physical(added, bridge), _physical(da, ba) + _physical(db, bb))
 
 
-def test_block_compress_cutoff_sensitivity():
-    """block_compress cutoff controls which singular values are retained."""
-    # Use a CGSpec whose om_dim == 2 so we can have a genuine 2×2 weight matrix.
-    cgspec, _ = _make_cgspec_and_bridge(n_comp=1, om_dim=2, seed=5)
+# =======================================================
+#                      block_compress
+# =======================================================
 
-    # Construct a 2×2 weight matrix with known singular values [1, 1e-16].
-    # Both rows are independent, so num_components cannot be reduced by rank-deficiency
-    # detection alone — only the cutoff decides which singular values survive.
-    weights2 = torch.tensor([[1.0, 0.0], [0.0, 1e-16]], dtype=torch.float64)
-    bridge2 = dg.Bridge(cgspec=cgspec, weights=weights2)
-    data = torch.randn(3, 2, dtype=torch.float64)
-
-    # Tight cutoff (1e-14): singular value 1e-16 is below threshold → removed.
-    _, bridge_tight = BlockSchema.block_compress(data, bridge2, cutoff=1e-14)
-    assert bridge_tight.num_components == 1
-
-    # Loose cutoff (1e-20): singular value 1e-16 exceeds threshold → kept.
-    _, bridge_loose = BlockSchema.block_compress(data, bridge2, cutoff=1e-20)
-    assert bridge_loose.num_components == 2
+def _compressible(weights, seed=0):
+    """A random reduced block of four spin-1/2 edges with the given weights."""
+    gen = torch.Generator().manual_seed(seed)
+    data = torch.randn(4, weights.shape[0], dtype=torch.float64, generator=gen)
+    return data, _bridge(_cgspec(4), weights)
 
 
-def test_block_compress_does_not_mutate_inputs():
-    """block_compress must not modify the original data or bridge objects."""
-    cgspec, bridge = _make_cgspec_and_bridge(n_comp=1, om_dim=2, seed=9)
-    W = bridge.weights  # (1, 2)
-    dep = torch.cat([W * 3.0], dim=0)
-    weights_red = torch.cat([W, dep], dim=0)
-    bridge_red = dg.Bridge(cgspec=cgspec, weights=weights_red)
-    weights_copy = weights_red.clone()
-    data = torch.randn(4, 2, dtype=torch.float64)
-    data_copy = data.clone()
+def test_block_compress_skips_a_single_component():
+    """One component returns the very same objects."""
+    data, bridge = _compressible(torch.randn(1, 2, dtype=torch.float64))
+    assert BlockSchema.block_compress(data, bridge) == (data, bridge)
 
-    BlockSchema.block_compress(data, bridge_red, cutoff=1e-12)
 
-    assert torch.allclose(data, data_copy)
-    assert torch.allclose(bridge_red.weights, weights_copy)
+@pytest.mark.parametrize(
+    "weights, kept",
+    [
+        (torch.tensor([[1.0, 0.3], [-0.2, 1.0]], dtype=torch.float64), 2),
+        (torch.tensor([[1.0, 0.3], [2.0, 0.6], [0.5, 0.15]], dtype=torch.float64), 1),
+    ],
+    ids=["independent", "dependent"],
+)
+def test_block_compress_keeps_the_rank(weights, kept):
+    """Components reduce to the rank of the weights, and the physical block is
+    unchanged, as are the inputs."""
+    data, bridge = _compressible(weights)
+    data_copy, weights_copy = data.clone(), weights.clone()
+    compressed, compressed_bridge = BlockSchema.block_compress(data, bridge, cutoff=1e-12)
+    assert compressed_bridge.num_components == kept
+    assert torch.allclose(_physical(compressed, compressed_bridge), _physical(data, bridge),
+                          atol=1e-10)
+    assert torch.equal(data, data_copy) and torch.equal(bridge.weights, weights_copy)
+
+
+@pytest.mark.parametrize("cutoff, kept", [(1e-14, 1), (1e-20, 2)])
+def test_block_compress_cutoff(cutoff, kept):
+    """Singular values of the weights below the cutoff are dropped."""
+    weights = torch.tensor([[1.0, 0.0], [0.0, 1e-16]], dtype=torch.float64)
+    data, bridge = _compressible(weights)
+    assert BlockSchema.block_compress(data, bridge, cutoff=cutoff)[1].num_components == kept

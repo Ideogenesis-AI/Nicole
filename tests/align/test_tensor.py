@@ -75,8 +75,9 @@ PROMOTED = (
 )
 
 
-# Tensors
-
+# =======================================================
+#                         tensors
+# =======================================================
 
 def small_charges(spec: Spec) -> st.SearchStrategy:
     """Valid charges of a spec, few enough that random indices share many."""
@@ -198,8 +199,9 @@ def assert_same(recipe: Callable[[ModuleType], Any], ordered: bool = True) -> No
     assert_same_tensor(prototype, engine, ordered)
 
 
-# Construction
-
+# =======================================================
+#                       construction
+# =======================================================
 
 @few
 @given(families(min_size=0), seeds, st.sampled_from(DTYPES))
@@ -313,8 +315,9 @@ def test_sum_promotes_as_torch(left):
         assert_same_outcome(recipe)
 
 
-# Norm and display
-
+# =======================================================
+#                     norm and display
+# =======================================================
 
 @few
 @given(families(), seeds, st.sampled_from(DTYPES))
@@ -388,8 +391,9 @@ def test_show(family, seed):
     assert_same_outcome(recipe)
 
 
-# Arithmetic
-
+# =======================================================
+#                        arithmetic
+# =======================================================
 
 @few
 @given(families(), seeds, seeds, st.sampled_from(DTYPES), st.sampled_from(DTYPES))
@@ -450,8 +454,9 @@ def test_equality(family, seed_a, seed_b):
     assert_same_outcome(recipe)
 
 
-# Structure
-
+# =======================================================
+#                        structure
+# =======================================================
 
 @few
 @given(families(), seeds, st.sampled_from(DTYPES))
@@ -492,17 +497,35 @@ def test_real_and_imag(family, seed, dtype):
     assert_same(lambda nicole: random_tensor(nicole, family, seed, dtype).imag)
 
 
+def with_second_component(nicole: ModuleType, tensor: Any, seed: int) -> Any:
+    """A tensor whose generic blocks each gain a component of seeded data and weights.
+
+    A sum gives a block several components only where the bridges of its terms are not
+    collinear, which never happens for a matrix, so the components are added directly.
+    """
+    generator = torch.Generator().manual_seed(seed)
+    for key in list(tensor.intw or {}):
+        block, bridge = tensor.data[key], tensor.intw[key]
+        extra = torch.randn(block.shape, generator=generator, dtype=torch.float64)
+        row = torch.randn(1, bridge.weights.shape[1], generator=generator, dtype=torch.float64)
+        tensor.data[key] = torch.cat([block, extra.to(block.dtype)], dim=-1)
+        tensor.intw[key] = nicole.symmetry.delegate.Bridge(
+            bridge.cgspec, torch.cat([bridge.weights, row.to(bridge.weights.dtype)])
+        )
+    return tensor
+
+
 @few
 @given(families(), seeds, seeds)
 def test_regularize(family, seed_a, seed_b):
-    """Regularizing a sum, whose generic blocks have several components, agrees."""
+    """Regularizing a tensor whose generic blocks have two components agrees."""
 
     def recipe(nicole):
-        total = random_tensor(nicole, family, seed_a) + random_tensor(nicole, family, seed_b)
-        total.regularize()
-        return total
+        tensor = with_second_component(nicole, random_tensor(nicole, family, seed_a), seed_b)
+        tensor.regularize()
+        return tensor
 
-    assert_same(recipe, ordered=False)
+    assert_same(recipe)
 
 
 @few

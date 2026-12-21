@@ -93,6 +93,10 @@ def run_python(code: str, engine: Optional[str]) -> subprocess.CompletedProcess:
     )
 
 
+# =======================================================
+#                     engine selection
+# =======================================================
+
 def test_explicit_python_selects_the_prototype():
     """`NICOLE_ENGINE=python` activates the prototype, silently."""
     process = run_python(PRINT_ENGINE, PYTHON_ENGINE)
@@ -209,8 +213,9 @@ def test_submodule_import_alone_triggers_selection():
     assert process.stdout.strip() == f"{PYTHON_ENGINE} True"
 
 
-# Torch guard
-
+# =======================================================
+#                       torch guard
+# =======================================================
 
 def test_explicit_rust_built_against_another_torch_fails_to_import():
     """`NICOLE_ENGINE=rust` with a stale extension is an import error naming both versions."""
@@ -222,8 +227,9 @@ def test_explicit_rust_built_against_another_torch_fails_to_import():
     assert "built against torch 0.0.0" in process.stderr
 
 
-# Rust engine
-
+# =======================================================
+#                       rust engine
+# =======================================================
 
 @needs_rust_engine
 def test_explicit_rust_selects_the_engine():

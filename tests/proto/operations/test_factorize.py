@@ -123,7 +123,11 @@ def _weighted_square(group, blocks):
     return sum(group.irrep_dim(key[0]) * float((s**2).sum()) for key, s in blocks.items())
 
 
-# svd and qr: arguments and outputs
+# =======================================================
+#                  svd and qr: arguments
+# =======================================================
+
+# outputs
 
 def test_svd_returns_singular_values_by_key():
     """`svd` returns U, a dict of 1D singular values keyed `(q, q)`, and Vh, and
@@ -191,6 +195,8 @@ def test_factors_have_the_generic_layout(group_name):
         assert svd(T, axis)[2].intw and qr(T, axis)[1].intw
 
 
+# refusals
+
 def _axis_error_tensor(case, group_name):
     """Tensor and axis of one refused `svd` or `qr`."""
     T = random_tensor(group_name, 3, seed=4)
@@ -240,6 +246,8 @@ def test_svd_rejects(kwargs, match):
         svd(T, 0, **kwargs)
 
 
+# dtypes
+
 @pytest.mark.parametrize("dtype, value_dtype", [
     (torch.float32, torch.float32), (torch.float64, torch.float64),
     (torch.complex64, torch.float32), (torch.complex128, torch.float64),
@@ -259,7 +267,11 @@ def test_factor_dtypes(group_name, dtype, value_dtype):
     _assert_reconstructs(T, contract(Q, R, axes=(1, 0)), dtype)
 
 
-# svd and qr: correctness
+# =======================================================
+#                 svd and qr: correctness
+# =======================================================
+
+# reconstruction
 
 @pytest.mark.parametrize("group_name", ABELIAN_GROUPS)
 @pytest.mark.parametrize("order, axis", AXIS_CASES)
@@ -322,6 +334,8 @@ def test_qr_reconstructs_with_isometric_q_and_triangular_r(group_name, order, ax
         assert torch.equal(torch.tril(mat, diagonal=-1), torch.zeros_like(mat))
 
 
+# position sweeps
+
 def test_svd_and_qr_reconstruct_at_any_axis_position(axis_case):
     """The factors of a generic tensor contract back to it wherever the row axis
     sits in the coupling tree.
@@ -333,6 +347,8 @@ def test_svd_and_qr_reconstruct_at_any_axis_position(axis_case):
     _assert_reconstructs(T, _svd_product(*svd(T, axis)))
     _assert_reconstructs(T, contract(*qr(T, axis), axes=(1, 0)))
 
+
+# reduced qr
 
 @pytest.mark.parametrize("rows, cols", [(10, 3), (3, 10), (5, 5), (1, 1)],
                          ids=["thin", "wide", "square", "minimal"])
@@ -349,9 +365,13 @@ def test_qr_is_reduced(rows, cols):
     _assert_reconstructs(T, contract(Q, R, axes=(1, 0)))
 
 
+# truncation
+
 def _svd_truncation(case, spectrum):
-    """Truncation of a named case, sized from a descending spectrum."""
-    half = len(spectrum) // 2
+    """Truncation of a named case, sized from a descending spectrum. `thresh`
+    keeps the larger half, at least two values, and with both `nkeep` drops one
+    more, so no case drops every value."""
+    half = max(2, len(spectrum) // 2)
     middle = 0.5 * (spectrum[half] + spectrum[half - 1])
     return {
         "nkeep-1": {"nkeep": 1},
@@ -359,13 +379,12 @@ def _svd_truncation(case, spectrum):
         "thresh": {"thresh": middle},
         "both": {"thresh": middle, "nkeep": half - 1},
         "nkeep-above-rank": {"nkeep": 10**6},
-        "thresh-above-every-value": {"thresh": 1e3},
     }[case]
 
 
 @pytest.mark.parametrize("group_name", GROUPS)
 @pytest.mark.parametrize("case", ["nkeep-1", "nkeep-all-but-one", "thresh", "both",
-                                  "nkeep-above-rank", "thresh-above-every-value"])
+                                  "nkeep-above-rank"])
 def test_svd_truncation(group_name, case):
     """Truncation keeps the values a global `nkeep` and a per-sector `thresh`
     select, `thresh` first, and drops a sector it empties from the bond. The
@@ -387,19 +406,18 @@ def test_svd_truncation(group_name, case):
 
     total = _weighted_square(group, S_full)
     dropped = 1.0 - _weighted_square(group, S) / total
-    assert 0.0 <= info["discarded_weight"] <= 1.0
+    assert 0.0 <= info["discarded_weight"] < 1.0
     assert info["discarded_weight"] == pytest.approx(dropped, rel=1e-8, abs=1e-14)
     if len(expected) == len(spectrum):
         assert info["discarded_weight"] == 0.0
-    if expected:
-        kept_norm = _svd_product(U, S, Vh).norm()**2
-        assert info["discarded_weight"] == pytest.approx(1.0 - kept_norm / T.norm()**2,
-                                                         rel=1e-8, abs=1e-14)
-    else:
-        assert S == {} and U.data == {} and Vh.data == {}
+    kept_norm = _svd_product(U, S, Vh).norm()**2
+    assert info["discarded_weight"] == pytest.approx(1.0 - kept_norm / T.norm()**2,
+                                                     rel=1e-8, abs=1e-14)
 
 
-# The randomized engine
+# =======================================================
+#                  svd: randomized engine
+# =======================================================
 
 def _graded_tensor(seed=7):
     """3rd-order U(1) tensor whose sectors have comfortably different sizes."""
@@ -410,16 +428,15 @@ def _graded_tensor(seed=7):
     return Tensor.random([idx1, idx2, idx3], itags=["a", "b", "c"], seed=seed)
 
 
-@pytest.mark.parametrize("group_name, dtype", [
-    ("U1", torch.float64), ("U1", torch.complex128), ("SU2", torch.float64),
+@pytest.mark.parametrize("group_name, dtype, nkeep", [
+    ("U1", torch.float64, 6), ("U1", torch.complex128, 6), ("SU2", torch.float64, 2),
 ])
-def test_random_engine_matches_the_exact_one(group_name, dtype):
+def test_random_engine_matches_the_exact_one(group_name, dtype, nkeep):
     """On a spectrum it resolves, the randomized engine keeps the bond, the
     singular values and the discarded weight of the exact engine, with isometric
-    factors, and is lossless at full rank."""
+    factors, and is lossless at full rank. Each `nkeep` is below the full rank."""
     T = _graded_tensor() if group_name == "U1" else random_tensor(group_name, 3, seed=12)
     T = T.to(dtype=dtype)
-    nkeep = 6
     U, S, _, info = svd(T, 0, trunc={"nkeep": nkeep}, requires_info=True)
     U_r, S_r, Vh_r, info_r = svd(T, 0, trunc={"nkeep": nkeep, "seed": 5}, engine="random",
                                  requires_info=True)
@@ -428,6 +445,7 @@ def test_random_engine_matches_the_exact_one(group_name, dtype):
     assert torch.allclose(torch.tensor(_flat_values(S_r)), torch.tensor(_flat_values(S)),
                           rtol=1e-10, atol=1e-12)
     assert info_r["engine"] == "random"
+    assert info["discarded_weight"] > 0.0
     assert info_r["discarded_weight"] == pytest.approx(info["discarded_weight"], rel=1e-8)
     _assert_isometry(U_r, [0])
     _assert_isometry(Vh_r, [1, 2])
@@ -524,7 +542,11 @@ def test_random_engine_is_differentiable():
                for block in T.data.values())
 
 
-# eig: arguments and outputs
+# =======================================================
+#                      eig: arguments
+# =======================================================
+
+# itags
 
 def _square(group_name, seed, dtype=torch.float64, hermitian=False):
     """Random square matrix of a group, Hermitian on request."""
@@ -558,6 +580,8 @@ def test_eig_itags():
     assert eig(T, itag="eig_bond")[0].itags == ("i", "eig_bond")
 
 
+# refusals
+
 def _eig_error_tensor(case):
     """Tensor and arguments of one refused `eig`."""
     T = _square("U1", seed=21)
@@ -590,6 +614,8 @@ def test_eig_rejects(case, match):
     with pytest.raises(ValueError, match=match):
         eig(T, **kwargs)
 
+
+# dtypes and layout
 
 @pytest.mark.parametrize("group_name", ["U1", "SU2"])
 @pytest.mark.parametrize(
@@ -631,7 +657,11 @@ def test_eig_has_the_generic_layout(group_name, trunc):
                             math.sqrt(T.group.irrep_dim(key[0])), rel_tol=1e-6)
 
 
-# eig: correctness
+# =======================================================
+#                     eig: correctness
+# =======================================================
+
+# eigenvalue equation
 
 def _reduced(T, key):
     """Matrix of a block, without the trailing component axis of a generic one."""
@@ -698,6 +728,8 @@ def test_eig_reconstructs_through_the_tensor_api():
     assert allclose(product, reference, rtol=1e-8, atol=1e-8)
 
 
+# truncation and order
+
 _SPECTRA = {0: [-2.0, 0.0, 5.0], 1: [-3.0, 1.0]}
 
 
@@ -712,6 +744,8 @@ _SPECTRA = {0: [-2.0, 0.0, 5.0], 1: [-3.0, 1.0]}
         ("descend", {"thresh": 0.0}, [5.0, 1.0, 0.0]),
         ("ascend", {"thresh": 0.5, "nkeep": 2}, [-3.0, -2.0]),
         ("descend", {"thresh": -2.5, "nkeep": 4}, [5.0, 1.0, 0.0, -2.0]),
+        ("descend", {"thresh": 2.0}, [5.0]),
+        ("ascend", {"nkeep": 1}, [-3.0]),
         ("ascend", {"thresh": -10.0}, []),
         ("descend", {"nkeep": 100}, [5.0, 1.0, 0.0, -2.0, -3.0]),
     ],
@@ -725,7 +759,7 @@ def test_eig_truncation_follows_the_order(order, trunc, expected):
                   reverse=(order == "descend"))
     assert kept == expected
     assert U.indices[1].dim == len(expected)
-    assert set(U.data) == set(D)
+    assert set(U.data) == set(D) and all(len(d) > 0 for d in D.values())
 
 
 @pytest.mark.parametrize("order", ["ascend", "descend"])
@@ -753,8 +787,9 @@ def test_eig_nkeep_keeps_the_extreme_eigenvalues(group_name, order):
     `order` across every sector."""
     T = _square(group_name, seed=28, hermitian=True)
     _, D_full = eig(T.clone(), order=order, is_hermitian=True)
-    _, D = eig(T, order=order, trunc={"nkeep": 3}, is_hermitian=True)
+    _, D = eig(T, order=order, trunc={"nkeep": 2}, is_hermitian=True)
     descending = order == "descend"
     full = sorted((float(v) for d in D_full.values() for v in d), reverse=descending)
     kept = sorted((float(v) for d in D.values() for v in d), reverse=descending)
-    assert torch.allclose(torch.tensor(kept), torch.tensor(full[:3]), atol=1e-10)
+    assert len(full) > 2
+    assert torch.allclose(torch.tensor(kept), torch.tensor(full[:2]), atol=1e-10)

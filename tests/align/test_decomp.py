@@ -112,8 +112,9 @@ def axes_of(draw: Callable, family: List[IndexSpec]) -> Any:
     return draw(st.sampled_from([axis, f"t{axis}"]))
 
 
-# SVD
-
+# =======================================================
+#                           SVD
+# =======================================================
 
 @few
 @given(families(), seeds, st.sampled_from(DTYPES), truncations, st.data())
@@ -147,8 +148,9 @@ def test_randomized_svd(family, seed, dtype, nkeep, seed_rsvd, data):
     assert_same_factors(recipe)
 
 
-# QR
-
+# =======================================================
+#                            QR
+# =======================================================
 
 @few
 @given(families(), seeds, st.sampled_from(DTYPES), st.data())
@@ -160,8 +162,9 @@ def test_qr(family, seed, dtype, data):
     )
 
 
-# Eigendecomposition
-
+# =======================================================
+#                    eigendecomposition
+# =======================================================
 
 @st.composite
 def squares(draw: Callable) -> List[IndexSpec]:
@@ -204,7 +207,9 @@ def test_hermitian_eig(family, seed, dtype, order, trunc):
     assert_same_factors(recipe, ordered=False)
 
 
-# Decompositions
+# =======================================================
+#                      decompositions
+# =======================================================
 
 modes = st.sampled_from(["SVD", "RSVD", "UR", "LV", "QR", "svd", "qr"])
 flows = st.sampled_from([">>", "<<", "><"])
@@ -240,8 +245,9 @@ def test_decomp_of_several_axes(family, seed, mode, flow, itag, nkeep, data):
     assert_same_factors(recipe)
 
 
-# Refusals
-
+# =======================================================
+#                         refusals
+# =======================================================
 
 @pytest.mark.parametrize(
     "call",

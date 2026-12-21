@@ -69,8 +69,9 @@ needs_complete_engine = pytest.mark.skipif(
 )
 
 
-# Engine report
-
+# =======================================================
+#                      engine report
+# =======================================================
 
 def test_get_engine_reports_a_known_engine():
     """The active engine is one of the selectable engines."""
@@ -96,8 +97,9 @@ def test_version_matches_the_installed_distribution():
     assert nicole.__version__ == version("nicole")
 
 
-# Public names
-
+# =======================================================
+#                       public names
+# =======================================================
 
 def test_all_has_no_duplicates():
     """Each public name is listed once."""
@@ -178,8 +180,9 @@ def test_star_import_yields_exactly_the_public_api():
     assert set(namespace) == set(nicole.__all__)
 
 
-# Prototype access
-
+# =======================================================
+#                     prototype access
+# =======================================================
 
 def test_prototype_is_always_importable():
     """`nicole.proto` addresses the prototype whichever engine is active."""
@@ -206,8 +209,9 @@ def test_decomp_logger_name_is_independent_of_the_engine_layout():
     assert module.logger.name == "nicole.decomp"
 
 
-# Submodule aliases
-
+# =======================================================
+#                    submodule aliases
+# =======================================================
 
 @needs_prototype
 @pytest.mark.parametrize("relative", PROTO_SUBMODULES)
@@ -262,8 +266,9 @@ def test_unshadowed_submodules_are_package_attributes():
         assert getattr(nicole, name) is sys.modules[f"nicole.proto.{name}"]
 
 
-# Precedence of public functions over same-named submodules
-
+# =======================================================
+#              functions shadowing submodules
+# =======================================================
 
 def test_some_public_functions_share_a_submodule_name():
     """The precedence rule below has cases to apply to."""

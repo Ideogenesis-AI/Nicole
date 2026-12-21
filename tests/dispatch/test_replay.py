@@ -65,8 +65,9 @@ def restore_engine_variable(monkeypatch):
     monkeypatch.delenv(config.ENGINE_ENV_VAR)
 
 
-# Agreement with the library
-
+# =======================================================
+#                agreement with the library
+# =======================================================
 
 def test_conftest_constants_mirror_the_library():
     """The names conftest cannot import from `nicole.config` match it."""
@@ -94,8 +95,9 @@ def test_proto_only_marker_is_registered(pytestconfig):
     assert PROTO_ONLY_MARKER in registered
 
 
-# activate_engine
-
+# =======================================================
+#                     activate_engine
+# =======================================================
 
 def test_activate_engine_without_a_request_reports_the_active_engine():
     """With no request, the session follows whatever `nicole` selected."""
@@ -164,8 +166,9 @@ def _raiser(exc: Exception):
     return import_module
 
 
-# replay_skip_reason
-
+# =======================================================
+#                    replay_skip_reason
+# =======================================================
 
 def test_proto_only_tests_are_skipped_everywhere():
     """The marker wins, even inside a directory enabled for replay."""
@@ -253,8 +256,9 @@ def test_default_replay_list_is_the_module_constant():
     assert replay_skip_reason(path, proto_only=False) == expected
 
 
-# replay_ignores
-
+# =======================================================
+#                      replay_ignores
+# =======================================================
 
 def leads_to_a_replayed_path(directory: str) -> bool:
     """Whether a top-level directory is enabled, or contains an enabled path."""
@@ -324,8 +328,9 @@ def test_default_ignore_list_is_the_module_constant():
         assert replay_ignores(PROTO_SUITE / directory) == expected, directory
 
 
-# Collection hooks
-
+# =======================================================
+#                     collection hooks
+# =======================================================
 
 @pytest.mark.parametrize("directory", PROTO_DIRECTORIES)
 def test_prototype_session_collects_every_directory(directory):
@@ -348,8 +353,9 @@ def test_rust_session_collects_other_suites():
     assert conftest.pytest_ignore_collect(TESTS_ROOT / "dispatch", session) is None
 
 
-# Report header
-
+# =======================================================
+#                      report header
+# =======================================================
 
 def test_header_names_the_prototype_engine():
     """A prototype session is announced by its engine alone."""
@@ -364,8 +370,9 @@ def test_header_lists_what_a_rust_session_replays():
     assert header == f"nicole engine: rust (replaying from tests/proto: {replayed})"
 
 
-# require_rust_engine
-
+# =======================================================
+#                   require_rust_engine
+# =======================================================
 
 def test_require_rust_engine_returns_a_usable_extension(monkeypatch):
     """With nothing wrong, the extension module itself is returned."""

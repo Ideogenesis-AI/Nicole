@@ -27,6 +27,54 @@ from nicole import Direction, Index, Tensor
 from nicole import U1Group, Z2Group, SU2Group,ProductGroup
 
 
+# =======================================================
+#                  spin spaces: arguments
+# =======================================================
+
+class TestErrorHandling:
+    """Test error handling."""
+    
+    def test_unsupported_preset(self):
+        """Test error for unsupported preset."""
+        with pytest.raises(ValueError, match="Unsupported system preset"):
+            load_space("Boson", "U1", {})
+    
+    def test_unsupported_symmetry(self):
+        """Test error for unsupported symmetry."""
+        with pytest.raises(ValueError, match="Unsupported symmetry"):
+            load_space("Spin", "Z2", {"J": 0.5})
+    
+    def test_missing_j_option(self):
+        """Test error when J option is missing."""
+        with pytest.raises(ValueError, match="Option 'J' .* is required"):
+            load_space("Spin", "U1", {})
+        
+        with pytest.raises(ValueError, match="Option 'J' .* is required"):
+            load_space("Spin", "U1", None)
+    
+    def test_invalid_j_type(self):
+        """Test error for invalid J type."""
+        with pytest.raises(ValueError, match="J must be a number"):
+            load_space("Spin", "U1", {"J": "invalid"})
+    
+    def test_negative_j(self):
+        """Test error for negative J."""
+        with pytest.raises(ValueError, match="J must be non-negative"):
+            load_space("Spin", "U1", {"J": -1})
+    
+    def test_non_half_integer_j(self):
+        """Test error for non-half-integer J."""
+        with pytest.raises(ValueError, match="J must be a half-integer"):
+            load_space("Spin", "U1", {"J": 0.3})
+        
+        with pytest.raises(ValueError, match="J must be a half-integer"):
+            load_space("Spin", "U1", {"J": 1.7})
+
+
+# =======================================================
+#                 spin spaces: correctness
+# =======================================================
+
 class TestLoadSpaceBasic:
     """Test basic functionality of load_space."""
     
@@ -351,46 +399,6 @@ class TestMatrixElements:
             assert block.item() == math.sqrt(J * (J + 1) - m_z * (m_z - 1)) / math.sqrt(2.0)
 
 
-class TestErrorHandling:
-    """Test error handling."""
-    
-    def test_unsupported_preset(self):
-        """Test error for unsupported preset."""
-        with pytest.raises(ValueError, match="Unsupported system preset"):
-            load_space("Boson", "U1", {})
-    
-    def test_unsupported_symmetry(self):
-        """Test error for unsupported symmetry."""
-        with pytest.raises(ValueError, match="Unsupported symmetry"):
-            load_space("Spin", "Z2", {"J": 0.5})
-    
-    def test_missing_j_option(self):
-        """Test error when J option is missing."""
-        with pytest.raises(ValueError, match="Option 'J' .* is required"):
-            load_space("Spin", "U1", {})
-        
-        with pytest.raises(ValueError, match="Option 'J' .* is required"):
-            load_space("Spin", "U1", None)
-    
-    def test_invalid_j_type(self):
-        """Test error for invalid J type."""
-        with pytest.raises(ValueError, match="J must be a number"):
-            load_space("Spin", "U1", {"J": "invalid"})
-    
-    def test_negative_j(self):
-        """Test error for negative J."""
-        with pytest.raises(ValueError, match="J must be non-negative"):
-            load_space("Spin", "U1", {"J": -1})
-    
-    def test_non_half_integer_j(self):
-        """Test error for non-half-integer J."""
-        with pytest.raises(ValueError, match="J must be a half-integer"):
-            load_space("Spin", "U1", {"J": 0.3})
-        
-        with pytest.raises(ValueError, match="J must be a half-integer"):
-            load_space("Spin", "U1", {"J": 1.7})
-
-
 class TestOperatorRelations:
     """Test physical relations between operators."""
     
@@ -438,6 +446,38 @@ class TestOperatorRelations:
             assert Spc.dim == expected_dim
             assert len(Spc.sectors) == expected_dim
 
+
+# =======================================================
+#                fermion spaces: arguments
+# =======================================================
+
+class TestFermionErrorHandling:
+    """Test error handling for fermionic systems."""
+    
+    def test_unsupported_symmetry(self):
+        """Test error for unsupported symmetry."""
+        with pytest.raises(ValueError, match="Unsupported symmetry"):
+            load_space("Ferm", "SU2")
+    
+    def test_ferm_z2_and_u1_are_different(self):
+        """Test that Z2 and U1 produce different auxiliary charges."""
+        Spc_u1, Op_u1 = load_space("Ferm", "U1")
+        Spc_z2, Op_z2 = load_space("Ferm", "Z2")
+        
+        # Both have same dimension
+        assert Spc_u1.dim == Spc_z2.dim == 2
+        
+        # But auxiliary indices have different charges
+        aux_u1 = Op_u1["F"].indices[2]
+        aux_z2 = Op_z2["F"].indices[2]
+        
+        assert aux_u1.sectors[0].charge == -2  # U1
+        assert aux_z2.sectors[0].charge == 1   # Z2
+
+
+# =======================================================
+#               fermion spaces: correctness
+# =======================================================
 
 class TestFermionBasic:
     """Test basic functionality of spinless fermion space."""
@@ -677,30 +717,6 @@ class TestFermionMatrixElements:
             assert all(abs(a - b) < 1e-7 for a, b in zip(eigenvalues, expected))
 
 
-class TestFermionErrorHandling:
-    """Test error handling for fermionic systems."""
-    
-    def test_unsupported_symmetry(self):
-        """Test error for unsupported symmetry."""
-        with pytest.raises(ValueError, match="Unsupported symmetry"):
-            load_space("Ferm", "SU2")
-    
-    def test_ferm_z2_and_u1_are_different(self):
-        """Test that Z2 and U1 produce different auxiliary charges."""
-        Spc_u1, Op_u1 = load_space("Ferm", "U1")
-        Spc_z2, Op_z2 = load_space("Ferm", "Z2")
-        
-        # Both have same dimension
-        assert Spc_u1.dim == Spc_z2.dim == 2
-        
-        # But auxiliary indices have different charges
-        aux_u1 = Op_u1["F"].indices[2]
-        aux_z2 = Op_z2["F"].indices[2]
-        
-        assert aux_u1.sectors[0].charge == -2  # U1
-        assert aux_z2.sectors[0].charge == 1   # Z2
-
-
 class TestFermionVacuumIndex:
     """Test vacuum index for fermionic systems."""
     
@@ -734,6 +750,38 @@ class TestFermionVacuumIndex:
         assert vac.sectors[0].charge == 0
         assert vac.sectors[0].dim == 1
 
+
+# =======================================================
+#                  band spaces: arguments
+# =======================================================
+
+class TestBandErrorHandling:
+    """Test error handling for Band systems."""
+    
+    def test_unsupported_symmetry(self):
+        """Test error for unsupported symmetry."""
+        with pytest.raises(ValueError, match="Unsupported symmetry"):
+            load_space("Band", "U1")
+        
+        with pytest.raises(ValueError, match="Unsupported symmetry"):
+            load_space("Band", "Z2")
+    
+    def test_band_different_symmetries(self):
+        """Test that different symmetries produce different structures."""
+        Spc_u1u1, Op_u1u1 = load_space("Band", "U1, U1")
+        Spc_z2u1, Op_z2u1 = load_space("Band", "Z2, U1")
+        
+        # Different number of sectors
+        assert len(Spc_u1u1.sectors) == 4
+        assert len(Spc_z2u1.sectors) == 3
+        
+        # But same total dimension
+        assert Spc_u1u1.dim == Spc_z2u1.dim == 4
+
+
+# =======================================================
+#                 band spaces: correctness
+# =======================================================
 
 class TestBandBasic:
     """Test basic functionality of spinful fermion (Band) space."""
@@ -978,29 +1026,9 @@ class TestBandMatrixElements:
         assert Sm.item() == 1.0 / math.sqrt(2.0)
 
 
-class TestBandErrorHandling:
-    """Test error handling for Band systems."""
-    
-    def test_unsupported_symmetry(self):
-        """Test error for unsupported symmetry."""
-        with pytest.raises(ValueError, match="Unsupported symmetry"):
-            load_space("Band", "U1")
-        
-        with pytest.raises(ValueError, match="Unsupported symmetry"):
-            load_space("Band", "Z2")
-    
-    def test_band_different_symmetries(self):
-        """Test that different symmetries produce different structures."""
-        Spc_u1u1, Op_u1u1 = load_space("Band", "U1, U1")
-        Spc_z2u1, Op_z2u1 = load_space("Band", "Z2, U1")
-        
-        # Different number of sectors
-        assert len(Spc_u1u1.sectors) == 4
-        assert len(Spc_z2u1.sectors) == 3
-        
-        # But same total dimension
-        assert Spc_u1u1.dim == Spc_z2u1.dim == 4
-
+# =======================================================
+#                      generic spaces
+# =======================================================
 
 class TestLoadSpinSU2:
     """Test SU(2)-symmetric spin space and operator construction."""

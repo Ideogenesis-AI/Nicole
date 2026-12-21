@@ -69,8 +69,9 @@ def assert_same(a, b) -> None:
             assert a.intw[key] == b.intw[key]
 
 
-# Layout
-
+# =======================================================
+#                          layout
+# =======================================================
 
 def test_module_is_importable_by_its_path():
     """The submodule is registered under its full name, with both functions exported."""
@@ -89,8 +90,9 @@ def test_module_has_the_names_the_prototype_imports():
         assert getattr(serialize_module, name) is getattr(engine.symmetry, name)
 
 
-# The payload
-
+# =======================================================
+#                       the payload
+# =======================================================
 
 def test_payload_has_the_prototype_form():
     """The entries come in the prototype's order, of Python primitives and tensors."""
@@ -156,8 +158,9 @@ def test_serialize_refuses_anything_but_a_tensor():
         serialize({"version": 1})
 
 
-# Restoring
-
+# =======================================================
+#                        restoring
+# =======================================================
 
 @pytest.mark.parametrize("make", [u1_tensor, su2_tensor])
 def test_restored_tensor_is_the_original(make):

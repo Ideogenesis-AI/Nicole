@@ -42,10 +42,18 @@ charges = st.one_of(
 dims = st.integers(-3, 3) | st.integers(-(2**62), 2**62)
 
 
+# =======================================================
+#                          Charge
+# =======================================================
+
 def test_charge():
     """`Charge` is the same alias in both."""
     assert_same_outcome(lambda nicole: nicole.Charge)
 
+
+# =======================================================
+#                        Direction
+# =======================================================
 
 @given(st.integers(-3, 3))
 def test_direction_from_value(value):
@@ -61,6 +69,10 @@ def test_direction_members():
     assert_same_outcome(lambda nicole: [repr(m.reverse()) for m in nicole.Direction])
     assert_same_outcome(lambda nicole: [m == int(m) for m in nicole.Direction])
 
+
+# =======================================================
+#                          Sector
+# =======================================================
 
 @given(charges, dims)
 def test_sector_construction(charge, dim):

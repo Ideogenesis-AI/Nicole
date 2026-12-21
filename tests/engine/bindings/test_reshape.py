@@ -51,8 +51,9 @@ def three_index_tensor():
     return Tensor.random(indices, seed=3, itags=["i", "j", "k"])
 
 
-# Module layout
-
+# =======================================================
+#                      module layout
+# =======================================================
 
 def test_module_is_importable_by_its_path():
     """The submodule is registered under its full name, and exports its names."""
@@ -77,8 +78,9 @@ def test_module_has_the_names_the_prototype_imports():
     assert reshape_module.dg is engine.symmetry.delegate
 
 
-# Forms of the outcomes
-
+# =======================================================
+#                  forms of the outcomes
+# =======================================================
 
 def test_outcomes_share_the_group_object_of_their_operands():
     """The merged tensor, the map, its indices, and the split tensor carry the very group
@@ -104,6 +106,8 @@ def test_slots_are_tuples_of_named_fields():
             assert isinstance(charges, tuple) and isinstance(path, tuple)
             assert isinstance(dims, tuple) and isinstance(fused_charge, int)
             assert offset == 0 and component == 0
+        case _:
+            pytest.fail("the pattern did not match")
     assert slot.rows == dims[0] * dims[1]
     assert slot == reshape_map.slots_of(slot.charges)[0]
     assert hash(slot) == hash(reshape_map.slots_of(slot.charges)[0])
@@ -122,8 +126,9 @@ def test_a_compact_map_has_a_frozen_support():
     assert all(isinstance(pair, tuple) and len(pair) == 2 for pair in compact.support)
 
 
-# Forms of the arguments
-
+# =======================================================
+#                  forms of the arguments
+# =======================================================
 
 def test_build_takes_a_default_direction_and_a_support_of_any_iterable():
     """The direction defaults to OUT, and a support may come as a list."""

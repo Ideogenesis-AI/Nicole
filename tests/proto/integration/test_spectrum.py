@@ -46,9 +46,11 @@ def _hopping_eigenvalues() -> list:
     return [-1.0, 1.0]
 
 
-# ---------------------------------------------------------------------------
-# U(1) Heisenberg spectrum
-# ---------------------------------------------------------------------------
+# =======================================================
+#                   Heisenberg spectrum
+# =======================================================
+
+# U(1)
 
 
 def _build_heisenberg_u1(j_site: float):
@@ -172,9 +174,7 @@ def test_heisenberg_two_site_spectrum_generic_u1(j_site: float):
         )
 
 
-# ---------------------------------------------------------------------------
-# SU(2) Heisenberg spectrum
-# ---------------------------------------------------------------------------
+# SU(2)
 
 
 def _build_heisenberg_su2(j_site: float):
@@ -279,9 +279,11 @@ def test_heisenberg_two_site_spectrum_generic_su2(j_site: float):
         )
 
 
-# ---------------------------------------------------------------------------
-# U(1) hopping spectrum
-# ---------------------------------------------------------------------------
+# =======================================================
+#                     hopping spectrum
+# =======================================================
+
+# U(1)
 
 
 def _build_hopping_u1():
@@ -343,9 +345,7 @@ def test_hopping_two_site_spectrum_u1():
     )
 
 
-# ---------------------------------------------------------------------------
-# Z2 hopping spectrum
-# ---------------------------------------------------------------------------
+# Z2
 
 
 def _build_hopping_z2():
@@ -397,9 +397,11 @@ def test_hopping_two_site_spectrum_z2():
     )
 
 
-# ---------------------------------------------------------------------------
-# U(1)×U(1) band hopping spectrum
-# ---------------------------------------------------------------------------
+# =======================================================
+#                  band hopping spectrum
+# =======================================================
+
+# U(1)×U(1)
 
 
 def _build_band_hopping(preserv: str):
@@ -501,9 +503,7 @@ def test_hopping_two_site_spectrum_band_u1u1():
     )
 
 
-# ---------------------------------------------------------------------------
-# Z2×U(1) band hopping spectrum
-# ---------------------------------------------------------------------------
+# Z2×U(1)
 
 
 def test_hopping_two_site_spectrum_band_z2u1():
@@ -550,9 +550,7 @@ def test_hopping_two_site_spectrum_band_z2u1():
         )
 
 
-# ---------------------------------------------------------------------------
-# U(1)×SU(2) band hopping spectrum
-# ---------------------------------------------------------------------------
+# U(1)×SU(2)
 
 
 def _build_band_hopping_su2(preserv: str):
@@ -634,9 +632,7 @@ def test_hopping_two_site_spectrum_band_u1su2():
     )
 
 
-# ---------------------------------------------------------------------------
-# Z2×SU(2) band hopping spectrum
-# ---------------------------------------------------------------------------
+# Z2×SU(2)
 
 
 def test_hopping_two_site_spectrum_band_z2su2():
@@ -684,9 +680,11 @@ def test_hopping_two_site_spectrum_band_z2su2():
     )
 
 
-# ---------------------------------------------------------------------------
-# Band spin-spin operator: S₁·S₂ via Op["S"] and Op["F"] consistency
-# ---------------------------------------------------------------------------
+# =======================================================
+#                 band spin-spin operator
+# =======================================================
+
+# S₁·S₂ from Op["S"], from Op["F"] and from the Fierz identity agree
 
 
 def _build_ss_band_from_S(preserv: str):
@@ -763,7 +761,8 @@ def _build_ss_band_from_F(preserv: str):
     # conj().permute([1,2,0]): (ket*/IN, bra*/OUT, aux*/OUT)
     Sconj = S_from_F.conj().permute([1, 2, 0])
     SS = contract(Sconj, S_from_F, axes=(2, 0))  # (ket1*/IN, bra1*/OUT, ket2/OUT, bra2/IN)
-    SS = SS.permute([0, 1, 3, 2])                # → standard (ket1*/IN, bra1*/OUT, bra2/IN, ket2/OUT)
+    # Standard layout (ket1*/IN, bra1*/OUT, bra2/IN, ket2/OUT).
+    SS = SS.permute([0, 1, 3, 2])
     SS, _ = merge_axes(SS, (0, 2), merged_tag="ss", direction=Direction.IN)
     SS, _ = merge_axes(SS, (1, 2), merged_tag="ss")
     SS.regularize()
@@ -798,8 +797,8 @@ def _build_ss_band_from_fierz(preserv: str):
     4. N₁N₂ outer product: extend N by inserting a dummy OUT/IN index pair, then
        contract those trivial indices to tensor-product the two on-site operators.
     5. Combine: SS = (1/4)(2·exchange − N₁N₂); merge and regularize.
-    6. regularize() collapses the num_components > 1 that arise from the sum of
-       two tensors back to 1, making _eigvalsh_block applicable.
+    6. regularize() brings the weights of the merged matrix to sqrt(irrep_dim),
+       making _eigvalsh_block applicable.
     """
     Spc, Op = load_space("Band", preserv=preserv)
     F = Op["F"]
@@ -841,9 +840,8 @@ def _build_ss_band_from_fierz(preserv: str):
     # Merge physical indices and normalize.
     SS_fierz, _ = merge_axes(SS_fierz, (0, 2), merged_tag="ss", direction=Direction.IN)
     SS_fierz, _ = merge_axes(SS_fierz, (1, 2), merged_tag="ss")
-    # The sum 2·exchange − N₁N₂ inflates num_components (each summand contributes
-    # its own weight row). regularize() normalizes each row then calls block_compress
-    # internally to remove linearly dependent components in one step.
+    # The merge leaves one component per block, whose weight regularize() sets
+    # to sqrt(irrep_dim), folding any further components into it.
     SS_fierz.regularize()
     # exchange and N₁N₂ each populate sectors where spin is zero (e.g. empty or
     # doubly-occupied sites); after cancellation those blocks are numerically tiny

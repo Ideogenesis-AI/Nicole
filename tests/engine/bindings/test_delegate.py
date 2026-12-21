@@ -43,8 +43,9 @@ def doublet_pair():
     return Bridge.from_block(SU2Group(), (1, 1), [Direction.IN, Direction.OUT])
 
 
-# Module
-
+# =======================================================
+#                          module
+# =======================================================
 
 def test_module_is_importable_by_its_path():
     """The submodule is registered in `sys.modules` under its full name."""
@@ -86,8 +87,9 @@ def test_bridge_is_a_class_of_the_module():
     assert delegate.deserialize.__text_signature__ == "(d, device='cpu', dtype=None)"
 
 
-# Construction
-
+# =======================================================
+#                       construction
+# =======================================================
 
 def test_bridge_keeps_the_objects_it_is_built_from():
     """The specification and the weights are the objects given, not copies."""
@@ -151,8 +153,9 @@ def test_bridge_is_frozen():
         bridge.weights = torch.ones(1, 1)
 
 
-# Methods
-
+# =======================================================
+#                         methods
+# =======================================================
 
 def test_to_returns_the_bridge_itself_where_nothing_changes():
     """A conversion to the current device and dtype is the bridge itself."""
@@ -204,8 +207,9 @@ def test_edges_out_of_range_are_an_index_error(operation, message):
         operation(doublet_pair())
 
 
-# Object protocols
-
+# =======================================================
+#                     object protocols
+# =======================================================
 
 def test_bridge_equality_follows_the_fields():
     """Bridges of equal specifications and weights are equal."""
@@ -231,8 +235,9 @@ def test_bridge_supports_pattern_matching():
             pytest.fail("the pattern did not match")
 
 
-# Functions
-
+# =======================================================
+#                        functions
+# =======================================================
 
 def test_canonical_bridge_is_memoized_by_lru_cache():
     """The cache is that of `functools.lru_cache`, and serves the identical object."""

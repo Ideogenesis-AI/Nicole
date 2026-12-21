@@ -47,6 +47,10 @@ def u1(itags, directions=(Direction.IN, Direction.OUT), dtype=torch.float64):
     return Tensor.random(indices, dtype=dtype, seed=0, itags=list(itags))
 
 
+# =======================================================
+#                          module
+# =======================================================
+
 def test_module_is_importable_by_its_path():
     """The submodule is registered under its full name, and the top-level `einsum` is the
     function, as in the prototype."""
@@ -62,11 +66,19 @@ def test_module_has_the_names_the_prototype_imports():
     assert einsum_module.Tensor is Tensor
 
 
+# =======================================================
+#                  forms of the arguments
+# =======================================================
+
 def test_operands_must_be_tensors():
     """An operand other than a tensor is refused, naming its type."""
     with pytest.raises(TypeError, match="einsum operands must be tensors, got int"):
         einsum("ij->ij", 1)
 
+
+# =======================================================
+#                         outcomes
+# =======================================================
 
 def test_unchanged_operands_are_returned_themselves():
     """An equation that leaves its operand as it is returns the same object."""

@@ -81,8 +81,9 @@ def delegate(nicole: ModuleType) -> ModuleType:
     return nicole.symmetry.delegate
 
 
-# Construction
-
+# =======================================================
+#                       construction
+# =======================================================
 
 @few
 @given(bridge_specs(), num_components, dtypes)
@@ -125,8 +126,9 @@ def test_from_block_of_a_product(spec, num_abelian):
     assert_same_bridge(recipe)
 
 
-# Methods
-
+# =======================================================
+#                         methods
+# =======================================================
 
 @few
 @given(bridge_specs(), num_components, st.data(), directions)
@@ -182,8 +184,9 @@ def test_equality(a, b, components):
     assert_same_outcome(lambda nicole: build_bridge(nicole, a) == build_bridge(nicole, a).clone())
 
 
-# Module functions
-
+# =======================================================
+#                     module functions
+# =======================================================
 
 @few
 @given(bridge_specs(), st.data(), dtypes)

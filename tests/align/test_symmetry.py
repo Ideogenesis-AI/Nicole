@@ -46,8 +46,9 @@ def offers(spec: Spec, method: str) -> bool:
     return hasattr(build(PROTOTYPE, spec), method)
 
 
-# Construction
-
+# =======================================================
+#                       construction
+# =======================================================
 
 @given(st.lists(st.sampled_from(ELEMENTARY + ("ProductGroup", "str")), max_size=4))
 def test_product_construction(names):
@@ -97,8 +98,9 @@ def test_group_equality(a, b):
     assert_same_outcome(lambda nicole: build(nicole, a) == build(nicole, b))
 
 
-# Validation
-
+# =======================================================
+#                        validation
+# =======================================================
 
 @given(st.data())
 def test_validate_charge(data):
@@ -117,8 +119,9 @@ def test_valid_charges_are_valid(data):
         build(nicole, spec).validate_charge(q)
 
 
-# Charge arithmetic on integers
-
+# =======================================================
+#              charge arithmetic on integers
+# =======================================================
 
 @given(spec_and_charges(min_size=1, max_size=1))
 def test_dual(case):
@@ -157,8 +160,9 @@ def test_fuse_channels(case):
     assert_same_outcome(lambda nicole: build(nicole, spec).fuse_channels(*qs))
 
 
-# Charge arithmetic on foreign values
-
+# =======================================================
+#           charge arithmetic on foreign values
+# =======================================================
 
 @given(specs, foreign)
 def test_dual_of_a_foreign_value(spec, q):

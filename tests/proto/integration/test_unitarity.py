@@ -71,7 +71,9 @@ def _assert_identity_on_fused(V, n):
     assert allclose(X, expected, rtol=1e-10, atol=1e-12)
 
 
-# Orthonormality
+# =======================================================
+#                      orthonormality
+# =======================================================
 
 @pytest.mark.parametrize("group_name", GROUPS)
 @pytest.mark.parametrize("directions", list(itertools.product([OUT, IN], repeat=2)),
@@ -99,7 +101,9 @@ def test_isometry_n_is_orthonormal(group_name, directions):
     _assert_identity_on_fused(V, n)
 
 
-# Fusion round trip
+# =======================================================
+#                    fusion round trip
+# =======================================================
 
 @pytest.mark.parametrize("group_name", GROUPS)
 @pytest.mark.parametrize("order", [3, 4, 5])
@@ -136,7 +140,9 @@ def test_isometry_n_fusion_round_trip(group_name, n, order):
     assert allclose(unfused, A, **tolerance(A.dtype))
 
 
-# Linearity
+# =======================================================
+#                        linearity
+# =======================================================
 
 def _on_fused(group_name, V, order, seed, dtype):
     """Random tensor whose first index pairs with the fused index of V."""

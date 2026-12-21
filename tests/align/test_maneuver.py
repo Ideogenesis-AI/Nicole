@@ -60,8 +60,9 @@ def assert_same_tensors(recipe: Callable[[ModuleType], Tuple[Any, ...]]) -> None
         assert_same_tensor(expected, actual)
 
 
-# Copies
-
+# =======================================================
+#                          copies
+# =======================================================
 
 @few
 @given(families(), seeds, st.sampled_from(DTYPES), st.data())
@@ -103,8 +104,9 @@ def test_filter_blocks(family, seed, data):
     assert_same(lambda nicole: nicole.filter_blocks(random_tensor(nicole, family, seed), ids[0]))
 
 
-# Direct sums
-
+# =======================================================
+#                       direct sums
+# =======================================================
 
 @few
 @given(families(), seeds, seeds, st.data())
@@ -128,8 +130,9 @@ def test_oplus(family, seed_a, seed_b, data):
     assert_same(lambda nicole: recipe(nicole, by_tag), ordered=False)
 
 
-# Diagonal matrices
-
+# =======================================================
+#                    diagonal matrices
+# =======================================================
 
 @st.composite
 def spectra(draw: Callable) -> Tuple[IndexSpec, Dict[Any, List[float]]]:
@@ -159,8 +162,9 @@ def test_diag_and_inv(spectrum, dtype):
     assert_same(lambda nicole: nicole.inv(diagonal(nicole, bond, diagonals, dtype)))
 
 
-# Inverting bonds
-
+# =======================================================
+#                     inverting bonds
+# =======================================================
 
 @few
 @given(partners(), seeds, seeds, st.data())
@@ -196,8 +200,9 @@ def test_capcup_within_a_tensor(spec, seed, data):
     assert_same_tensors(recipe)
 
 
-# Refusals
-
+# =======================================================
+#                         refusals
+# =======================================================
 
 @pytest.mark.parametrize(
     "call",

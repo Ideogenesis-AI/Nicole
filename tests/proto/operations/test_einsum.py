@@ -92,7 +92,11 @@ def _evaluate(group_name, equation, dtype=torch.float64, seed=0):
     return tensors, einsum(equation, *tensors)
 
 
-# Arguments and errors
+# =======================================================
+#                    einsum: arguments
+# =======================================================
+
+# output itags
 
 @pytest.mark.parametrize("group_name", ["U1", "SU2"])
 @pytest.mark.parametrize("equation", EQUATIONS)
@@ -124,6 +128,8 @@ def test_einsum_letters_are_independent_of_itags(group_name):
     assert traced.itags == ("c", "b")
 
 
+# storage
+
 def test_einsum_permutation_shares_storage_with_its_input():
     """A pure permutation returns permuted views of the input blocks, as
     `Tensor.permute` does."""
@@ -134,6 +140,8 @@ def test_einsum_permutation_shares_storage_with_its_input():
         source = A.data[(key[1], key[0])]
         assert block.untyped_storage().data_ptr() == source.untyped_storage().data_ptr()
 
+
+# refusals
 
 def _error_case(case, group_name):
     """Equation and operands of one refused einsum."""
@@ -187,6 +195,8 @@ def test_einsum_rejects(group_name, case, match):
         einsum(equation, *tensors)
 
 
+# dtype promotion
+
 @pytest.mark.parametrize("group_name", ["U1", "SU2"])
 @pytest.mark.parametrize(
     "dtypes, expected",
@@ -234,7 +244,11 @@ def test_einsum_promotes_before_the_first_contraction():
     assert allclose(chained, widened, rtol=1e-12, atol=1e-14)
 
 
-# Correctness
+# =======================================================
+#                   einsum: correctness
+# =======================================================
+
+# references
 
 @pytest.mark.parametrize("group_name", ABELIAN_GROUPS)
 @pytest.mark.parametrize("equation", EQUATIONS)
@@ -256,6 +270,8 @@ def test_einsum_generic_matches_dense_reference(group_name, equation, dtype):
     assert reference.abs().max() > 0
     assert torch.allclose(computed, reference, **tolerance(dtype))
 
+
+# symmetries of the equation
 
 @pytest.mark.parametrize("group_name", GENERIC_GROUPS)
 @pytest.mark.parametrize("equation", EQUATIONS)

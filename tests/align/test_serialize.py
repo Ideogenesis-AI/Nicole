@@ -56,8 +56,9 @@ def assert_same_payload(prototype: Any, engine: Any) -> None:
         assert engine == prototype
 
 
-# Round trips
-
+# =======================================================
+#                       round trips
+# =======================================================
 
 @few
 @given(families(), seeds, st.sampled_from(DTYPES))
@@ -114,8 +115,9 @@ def test_scalars(dtype):
     assert_same_tensor(PROTOTYPE.deserialize(engine), ENGINE.deserialize(prototype))
 
 
-# Refusals
-
+# =======================================================
+#                         refusals
+# =======================================================
 
 def u1_payload(nicole) -> Dict[str, Any]:
     """The payload of a small U(1) tensor."""
