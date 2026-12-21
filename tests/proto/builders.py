@@ -60,6 +60,8 @@ blockwise_einsum:
     Dense reference of an einsum equation over Abelian tensors.
 assert_matches_reference:
     Compare an Abelian tensor with the blocks of a reference.
+dense:
+    Dense arrays of several tensors in one layout, for any group.
 dense_einsum:
     Dense arrays of a computed tensor and of an einsum over its operands, for
     any group.
@@ -624,6 +626,19 @@ def _to_dense(T: Tensor, layout: Dict[str, Tuple[Dict[tuple, Tuple[int, int]], i
         target = tuple(slice(start, start + size) for start, size in spans)
         dense[target] += block.reshape([size for _, size in spans])
     return dense
+
+
+def dense(*tensors: Tensor) -> Tuple[torch.Tensor, ...]:
+    """Dense arrays of `tensors` in one layout, keyed by itag.
+
+    An axis spans the union of the sectors that its itag carries across all
+    `tensors`, in sorted order of the charges, so arrays of tensors that share
+    itags line up axis by axis whatever sectors each of them keeps. A generic
+    block expands through its intertwiner weights and the canonical CG basis of
+    `yuzuha`, which makes the array independent of the intertwiner gauge.
+    """
+    layout = _dense_layout(tensors)
+    return tuple(_to_dense(T, layout) for T in tensors)
 
 
 def dense_einsum(equation: str, computed: Tensor, *tensors: Tensor
