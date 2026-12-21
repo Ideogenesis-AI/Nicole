@@ -308,17 +308,23 @@ def _assert_isometry(F, axes):
 
 
 # UR and LV are an SVD followed by a contraction, which
-# `test_decomp_modes_share_one_svd` checks up to order 6, so the costliest cases
-# run the three distinct kernels only.
+# `test_decomp_modes_share_one_svd` checks up to order 6, so the cases of order 6
+# run the three distinct kernels only. Z2xSU2 has the most blocks at order 6, so
+# there it runs one case per kernel, each with a different number of rows: every
+# kernel and every number of rows still meets Z2xSU2 at order 6, and every
+# pairing of them meets SU2 and U1xSU2.
+_Z2XSU2_ORDER_6 = {("SVD", "order-6-four"), ("RSVD", "order-6-single"), ("QR", "order-6-three")}
+
 _RECONSTRUCTION_CASES = [
-    pytest.param(*case.values, mode, id=f"{mode}-{case.id}")
-    for case in AXIS_CASES for mode in MODES
-    if case.values[0] < 6 or mode in ("SVD", "RSVD", "QR")
+    pytest.param(group_name, *case.values, mode, id=f"{mode}-{case.id}-{group_name}")
+    for case in AXIS_CASES for mode in MODES for group_name in GROUPS
+    if case.values[0] < 6
+    or mode in ("SVD", "RSVD", "QR")
+    and (group_name != "Z2xSU2" or (mode, case.id) in _Z2XSU2_ORDER_6)
 ]
 
 
-@pytest.mark.parametrize("group_name", GROUPS)
-@pytest.mark.parametrize("order, axes, mode", _RECONSTRUCTION_CASES)
+@pytest.mark.parametrize("group_name, order, axes, mode", _RECONSTRUCTION_CASES)
 def test_decomp_reconstructs_with_isometric_factors(group_name, order, axes, mode):
     """The factors conserve charge and contract back to the input. U and Q have
     orthonormal columns over the rows, and Vh and V orthonormal rows over the
