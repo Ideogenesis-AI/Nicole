@@ -1,0 +1,468 @@
+# CircleCI translation of .github/workflows/build-wheels.yml.
+#
+# The engine links the libtorch inside the `torch` package of the interpreter
+# it is built for, and through `tch/python-extension` also that interpreter's
+# `libtorch_python`. Every wheel is therefore built natively, one per CPython
+# version, with torch installed into the very interpreter maturin targets.
+version: 2.1
+
+executors:
+  linux-x86_64-build:
+    machine:
+      image: ubuntu-2404:current
+    resource_class: large
+  linux-x86_64-test:
+    machine:
+      image: ubuntu-2404:current
+    resource_class: large
+  linux-aarch64-build:
+    machine:
+      image: ubuntu-2404:current
+    resource_class: arm.large
+  linux-aarch64-test:
+    machine:
+      image: ubuntu-2404:current
+    resource_class: arm.large
+  macos-arm64:
+    macos:
+      xcode: 27.1.0
+    resource_class: m4pro.medium
+  windows-x86_64:
+    machine:
+      image: windows-server-2022-gui:current
+      shell: bash.exe
+    resource_class: windows.medium
+
+commands:
+  set-torch-env:
+    steps:
+      - run:
+          name: Set torch environment
+          command: |
+            {
+              echo 'export TORCH_VERSION="2.15.0"'
+              echo 'export TORCH_CPU_VERSION="2.15.0+cpu"'
+              echo 'export TORCH_INDEX="https://download.pytorch.org/whl/cpu"'
+              echo 'export LIBTORCH_USE_PYTORCH="1"'
+            } >> "$BASH_ENV"
+
+  install-rust-unix:
+    steps:
+      - run:
+          name: Set up Rust toolchain
+          command: |
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable
+            echo 'export PATH="$HOME/.cargo/bin:$PATH"' >> "$BASH_ENV"
+
+  install-uv-unix:
+    steps:
+      - run:
+          name: Install uv
+          command: |
+            curl -LsSf https://astral.sh/uv/install.sh | sh
+            echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$BASH_ENV"
+
+  install-windows-tools:
+    steps:
+      - run:
+          name: Install uv and Rust
+          command: |
+            curl -LsSf https://astral.sh/uv/install.sh | sh
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable
+            echo 'export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"' >> "$BASH_ENV"
+
+jobs:
+  linux-x86_64-wheel:
+    parameters:
+      python-version:
+        type: string
+    executor: linux-x86_64-build
+    steps:
+      - checkout
+      - set-torch-env
+      - run:
+          name: Build manylinux wheel
+          no_output_timeout: 30m
+          command: |
+            set -euo pipefail
+            tag="cp$(echo '<< parameters.python-version >>' | tr -d .)"
+            docker pull quay.io/pypa/manylinux_2_28_x86_64
+            docker run --rm \
+              -v "$PWD":/workspace \
+              -w /workspace \
+              -e LIBTORCH_USE_PYTORCH=1 \
+              -e TORCH_CPU_VERSION \
+              -e TORCH_INDEX \
+              -e TAG="$tag" \
+              quay.io/pypa/manylinux_2_28_x86_64 \
+              bash -lc '
+                set -euo pipefail
+                curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable
+                . "$HOME/.cargo/env"
+                export PATH="/opt/python/${TAG}-${TAG}/bin:$PATH"
+                python3 -m pip install "maturin>=1.0,<2.0"
+                python3 -m pip install "torch==${TORCH_CPU_VERSION}" \
+                  --index-url "${TORCH_INDEX}" \
+                  --extra-index-url https://pypi.org/simple
+                maturin build --release --out dist --interpreter python3 --compatibility manylinux_2_28
+              '
+            sudo chown -R "$(id -u):$(id -g)" dist
+            ls dist/*.whl
+      - persist_to_workspace:
+          root: .
+          paths:
+            - dist
+      - store_artifacts:
+          path: dist
+
+  linux-aarch64-wheel:
+    parameters:
+      python-version:
+        type: string
+    executor: linux-aarch64-build
+    steps:
+      - checkout
+      - set-torch-env
+      - run:
+          name: Build manylinux wheel
+          no_output_timeout: 30m
+          command: |
+            set -euo pipefail
+            tag="cp$(echo '<< parameters.python-version >>' | tr -d .)"
+            docker pull quay.io/pypa/manylinux_2_28_aarch64
+            docker run --rm \
+              -v "$PWD":/workspace \
+              -w /workspace \
+              -e LIBTORCH_USE_PYTORCH=1 \
+              -e TORCH_CPU_VERSION \
+              -e TORCH_INDEX \
+              -e TAG="$tag" \
+              quay.io/pypa/manylinux_2_28_aarch64 \
+              bash -lc '
+                set -euo pipefail
+                curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable
+                . "$HOME/.cargo/env"
+                export PATH="/opt/python/${TAG}-${TAG}/bin:$PATH"
+                python3 -m pip install "maturin>=1.0,<2.0"
+                python3 -m pip install "torch==${TORCH_CPU_VERSION}" \
+                  --index-url "${TORCH_INDEX}" \
+                  --extra-index-url https://pypi.org/simple
+                maturin build --release --out dist --interpreter python3 --compatibility manylinux_2_28
+              '
+            sudo chown -R "$(id -u):$(id -g)" dist
+            ls dist/*.whl
+      - persist_to_workspace:
+          root: .
+          paths:
+            - dist
+      - store_artifacts:
+          path: dist
+
+  macos-wheel:
+    parameters:
+      python-version:
+        type: string
+    executor: macos-arm64
+    steps:
+      - checkout
+      - set-torch-env
+      - install-rust-unix
+      - install-uv-unix
+      - run:
+          name: Build wheel
+          no_output_timeout: 30m
+          command: |
+            set -euo pipefail
+            uv python install << parameters.python-version >>
+            uv venv --python << parameters.python-version >> .venv-build
+            . .venv-build/bin/activate
+            python -m pip install "maturin>=1.0,<2.0" "torch==${TORCH_VERSION}"
+            maturin build --release --out dist --interpreter python
+            ls dist/*.whl
+      - persist_to_workspace:
+          root: .
+          paths:
+            - dist
+      - store_artifacts:
+          path: dist
+
+  windows-wheel:
+    parameters:
+      python-version:
+        type: string
+    executor: windows-x86_64
+    steps:
+      - checkout
+      - set-torch-env
+      - install-windows-tools
+      - run:
+          name: Build wheel
+          no_output_timeout: 30m
+          command: |
+            set -euo pipefail
+            uv python install << parameters.python-version >>
+            uv venv --python << parameters.python-version >> .venv-build
+            . .venv-build/Scripts/activate
+            python -m pip install "maturin>=1.0,<2.0" "torch==${TORCH_VERSION}"
+            # MSVC, compiling as C++20, reads a line that begins with `module` as a
+            # module declaration, and torch-sys 0.27.0 uses that word as a type name.
+            # LaurentMazare/tch-rs#1083 renames the type, still as version 0.27.0, so
+            # the build takes torch-sys from that commit until a release carries it.
+            maturin build --release --out dist --interpreter python \
+              --config "patch.crates-io.torch-sys.git='https://github.com/LaurentMazare/tch-rs'" \
+              --config "patch.crates-io.torch-sys.rev='1322892fa4cc4888085d75ad53131f734a44caff'"
+            ls dist/*.whl
+      - persist_to_workspace:
+          root: .
+          paths:
+            - dist
+      - store_artifacts:
+          path: dist
+
+  sdist:
+    executor: linux-x86_64-build
+    steps:
+      - checkout
+      - set-torch-env
+      - install-rust-unix
+      - install-uv-unix
+      - run:
+          name: Build source distribution
+          no_output_timeout: 20m
+          command: |
+            set -euo pipefail
+            uvx --from 'maturin>=1.0,<2.0' maturin sdist --out dist
+            ls dist/*.tar.gz
+      - persist_to_workspace:
+          root: .
+          paths:
+            - dist
+      - store_artifacts:
+          path: dist
+
+  rust-tests:
+    executor: linux-x86_64-test
+    steps:
+      - checkout
+      - set-torch-env
+      - install-rust-unix
+      - install-uv-unix
+      - run:
+          name: Run Rust tests
+          no_output_timeout: 30m
+          command: |
+            set -euo pipefail
+            uv python install 3.11
+            uv venv --python 3.11 .venv-rust
+            . .venv-rust/bin/activate
+            uv pip install "torch==${TORCH_CPU_VERSION}" \
+              --index-url "${TORCH_INDEX}" \
+              --extra-index-url https://pypi.org/simple
+            cargo test --features test-utils
+
+  test-linux-x86_64:
+    parameters:
+      python-version:
+        type: string
+      engine:
+        type: string
+    executor: linux-x86_64-test
+    steps:
+      - checkout
+      - attach_workspace:
+          at: .
+      - set-torch-env
+      - install-uv-unix
+      - run:
+          name: Install wheel and run tests
+          no_output_timeout: 30m
+          command: |
+            set -euo pipefail
+            uv python install << parameters.python-version >>
+            uv venv --python << parameters.python-version >> .venv-test
+            . .venv-test/bin/activate
+            python -m pip install "torch==${TORCH_CPU_VERSION}" \
+              --index-url "${TORCH_INDEX}" \
+              --extra-index-url https://pypi.org/simple
+            python -m pip install "numpy>=2.0" "yuzuha>=0.3" "pytest>=7.0" "hypothesis>=6.0"
+            python -m pip install --no-index --no-deps --find-links dist nicole
+            python -m pytest --engine << parameters.engine >> --tb=short
+
+  test-linux-aarch64:
+    parameters:
+      python-version:
+        type: string
+      engine:
+        type: string
+    executor: linux-aarch64-test
+    steps:
+      - checkout
+      - attach_workspace:
+          at: .
+      - set-torch-env
+      - install-uv-unix
+      - run:
+          name: Install wheel and run tests
+          no_output_timeout: 30m
+          command: |
+            set -euo pipefail
+            uv python install << parameters.python-version >>
+            uv venv --python << parameters.python-version >> .venv-test
+            . .venv-test/bin/activate
+            python -m pip install "torch==${TORCH_CPU_VERSION}" \
+              --index-url "${TORCH_INDEX}" \
+              --extra-index-url https://pypi.org/simple
+            python -m pip install "numpy>=2.0" "yuzuha>=0.3" "pytest>=7.0" "hypothesis>=6.0"
+            python -m pip install --no-index --no-deps --find-links dist nicole
+            python -m pytest --engine << parameters.engine >> --tb=short
+
+  test-macos:
+    parameters:
+      python-version:
+        type: string
+      engine:
+        type: string
+    executor: macos-arm64
+    steps:
+      - checkout
+      - attach_workspace:
+          at: .
+      - set-torch-env
+      - install-uv-unix
+      - run:
+          name: Install wheel and run tests
+          no_output_timeout: 30m
+          command: |
+            set -euo pipefail
+            uv python install << parameters.python-version >>
+            uv venv --python << parameters.python-version >> .venv-test
+            . .venv-test/bin/activate
+            python -m pip install "torch==${TORCH_VERSION}"
+            python -m pip install "numpy>=2.0" "yuzuha>=0.3" "pytest>=7.0" "hypothesis>=6.0"
+            python -m pip install --no-index --no-deps --find-links dist nicole
+            python -m pytest --engine << parameters.engine >> --tb=short
+
+  test-windows:
+    parameters:
+      python-version:
+        type: string
+      engine:
+        type: string
+    executor: windows-x86_64
+    steps:
+      - checkout
+      - attach_workspace:
+          at: .
+      - set-torch-env
+      - install-windows-tools
+      - run:
+          name: Install wheel and run tests
+          no_output_timeout: 30m
+          command: |
+            set -euo pipefail
+            uv python install << parameters.python-version >>
+            uv venv --python << parameters.python-version >> .venv-test
+            . .venv-test/Scripts/activate
+            python -m pip install "torch==${TORCH_VERSION}"
+            python -m pip install "numpy>=2.0" "yuzuha>=0.3" "pytest>=7.0" "hypothesis>=6.0"
+            python -m pip install --no-index --no-deps --find-links dist nicole
+            python -m pytest --engine << parameters.engine >> --tb=short
+
+  test-sdist:
+    executor: linux-x86_64-test
+    steps:
+      - checkout
+      - attach_workspace:
+          at: .
+      - set-torch-env
+      - install-rust-unix
+      - install-uv-unix
+      - run:
+          name: Build from sdist and run tests
+          no_output_timeout: 30m
+          environment:
+            CARGO_TARGET_DIR: /home/circleci/project/target
+          command: |
+            set -euo pipefail
+            uv python install 3.11
+            uv venv --python 3.11 .venv-sdist
+            . .venv-sdist/bin/activate
+            python -m pip install "torch==${TORCH_CPU_VERSION}" \
+              --index-url "${TORCH_INDEX}" \
+              --extra-index-url https://pypi.org/simple
+            python -m pip install "maturin>=1.0,<2.0" "numpy>=2.0" "yuzuha>=0.3" \
+              "pytest>=7.0" "hypothesis>=6.0"
+            python -m pip install --no-build-isolation --no-deps dist/*.tar.gz
+            python -m pytest --engine rust --tb=short
+
+workflows:
+  build-wheels-and-test:
+    when: pipeline.git.branch == "workflow"
+    jobs:
+      - linux-x86_64-wheel:
+          name: linux-x86_64-wheel-<< matrix.python-version >>
+          matrix:
+            parameters:
+              python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+      - linux-aarch64-wheel:
+          name: linux-aarch64-wheel-<< matrix.python-version >>
+          matrix:
+            parameters:
+              python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+      - macos-wheel:
+          name: macos-wheel-<< matrix.python-version >>
+          matrix:
+            parameters:
+              python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+      - windows-wheel:
+          name: windows-wheel-<< matrix.python-version >>
+          matrix:
+            parameters:
+              python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+      - sdist
+      - rust-tests
+      - test-linux-x86_64:
+          name: test-linux-x86_64-<< matrix.python-version >>-<< matrix.engine >>
+          matrix:
+            parameters:
+              python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+              engine: [rust, python]
+          requires:
+            - linux-x86_64-wheel-<< matrix.python-version >>:
+                - success
+                - failed
+      - test-linux-aarch64:
+          name: test-linux-aarch64-<< matrix.python-version >>-<< matrix.engine >>
+          matrix:
+            parameters:
+              python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+              engine: [rust, python]
+          requires:
+            - linux-aarch64-wheel-<< matrix.python-version >>:
+                - success
+                - failed
+      - test-macos:
+          name: test-macos-<< matrix.python-version >>-<< matrix.engine >>
+          matrix:
+            parameters:
+              python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+              engine: [rust, python]
+          requires:
+            - macos-wheel-<< matrix.python-version >>:
+                - success
+                - failed
+      - test-windows:
+          name: test-windows-<< matrix.python-version >>-<< matrix.engine >>
+          matrix:
+            parameters:
+              python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+              engine: [rust, python]
+          requires:
+            - windows-wheel-<< matrix.python-version >>:
+                - success
+                - failed
+      - test-sdist:
+          requires:
+            - sdist:
+                - success
+                - failed
