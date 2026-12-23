@@ -174,7 +174,7 @@ jobs:
           command: |
             set -euo pipefail
             uv python install << parameters.python-version >>
-            uv venv --python << parameters.python-version >> .venv-build
+            uv venv --seed --python << parameters.python-version >> .venv-build
             . .venv-build/bin/activate
             python -m pip install "maturin>=1.0,<2.0" "torch==${TORCH_VERSION}"
             maturin build --release --out dist --interpreter python
@@ -201,7 +201,7 @@ jobs:
           command: |
             set -euo pipefail
             uv python install << parameters.python-version >>
-            uv venv --python << parameters.python-version >> .venv-build
+            uv venv --seed --python << parameters.python-version >> .venv-build
             . .venv-build/Scripts/activate
             python -m pip install "maturin>=1.0,<2.0" "torch==${TORCH_VERSION}"
             # MSVC, compiling as C++20, reads a line that begins with `module` as a
@@ -253,9 +253,9 @@ jobs:
           command: |
             set -euo pipefail
             uv python install 3.11
-            uv venv --python 3.11 .venv-rust
+            uv venv --seed --python 3.11 .venv-rust
             . .venv-rust/bin/activate
-            uv pip install "torch==${TORCH_CPU_VERSION}" \
+            python -m pip install "torch==${TORCH_CPU_VERSION}" \
               --index-url "${TORCH_INDEX}" \
               --extra-index-url https://pypi.org/simple
             cargo test --features test-utils
@@ -279,7 +279,7 @@ jobs:
           command: |
             set -euo pipefail
             uv python install << parameters.python-version >>
-            uv venv --python << parameters.python-version >> .venv-test
+            uv venv --seed --python << parameters.python-version >> .venv-test
             . .venv-test/bin/activate
             python -m pip install "torch==${TORCH_CPU_VERSION}" \
               --index-url "${TORCH_INDEX}" \
@@ -307,7 +307,7 @@ jobs:
           command: |
             set -euo pipefail
             uv python install << parameters.python-version >>
-            uv venv --python << parameters.python-version >> .venv-test
+            uv venv --seed --python << parameters.python-version >> .venv-test
             . .venv-test/bin/activate
             python -m pip install "torch==${TORCH_CPU_VERSION}" \
               --index-url "${TORCH_INDEX}" \
@@ -335,7 +335,7 @@ jobs:
           command: |
             set -euo pipefail
             uv python install << parameters.python-version >>
-            uv venv --python << parameters.python-version >> .venv-test
+            uv venv --seed --python << parameters.python-version >> .venv-test
             . .venv-test/bin/activate
             python -m pip install "torch==${TORCH_VERSION}"
             python -m pip install "numpy>=2.0" "yuzuha>=0.3" "pytest>=7.0" "hypothesis>=6.0"
@@ -361,7 +361,7 @@ jobs:
           command: |
             set -euo pipefail
             uv python install << parameters.python-version >>
-            uv venv --python << parameters.python-version >> .venv-test
+            uv venv --seed --python << parameters.python-version >> .venv-test
             . .venv-test/Scripts/activate
             python -m pip install "torch==${TORCH_VERSION}"
             python -m pip install "numpy>=2.0" "yuzuha>=0.3" "pytest>=7.0" "hypothesis>=6.0"
@@ -385,7 +385,7 @@ jobs:
           command: |
             set -euo pipefail
             uv python install 3.11
-            uv venv --python 3.11 .venv-sdist
+            uv venv --seed --python 3.11 .venv-sdist
             . .venv-sdist/bin/activate
             python -m pip install "torch==${TORCH_CPU_VERSION}" \
               --index-url "${TORCH_INDEX}" \
