@@ -67,9 +67,17 @@ commands:
       - run:
           name: Install uv and Rust
           command: |
+            set -euo pipefail
             curl -LsSf https://astral.sh/uv/install.sh | sh
-            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable
-            echo 'export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"' >> "$BASH_ENV"
+            # The Windows image ships a GNU Rust that needs dlltool.exe, which
+            # is not installed. GitHub Actions builds with MSVC, so rustup is
+            # installed for that host and placed ahead of the image toolchain.
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --default-host x86_64-pc-windows-msvc
+            export PATH="$HOME/.cargo/bin:$HOME/.local/bin:$PATH"
+            rustup set default-host x86_64-pc-windows-msvc
+            rustup default stable-x86_64-pc-windows-msvc
+            rustc -vV
+            echo 'export PATH="$HOME/.cargo/bin:$HOME/.local/bin:$PATH"' >> "$BASH_ENV"
 
 jobs:
   linux-x86_64-wheel:
