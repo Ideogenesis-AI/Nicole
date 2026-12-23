@@ -1045,6 +1045,16 @@ impl Field {
         })
     }
 
+    /// A dict of the entries of the field, in order, sharing their values.
+    fn to_dict<'py>(self, py: Python<'py>, state: &State) -> PyResult<Bound<'py, PyDict>> {
+        let entries = self.entries(&*lock(state)?)?;
+        let dict = PyDict::new(py);
+        for (key, entry) in entries {
+            dict.set_item(charges_to_py(py, &key)?, entry_to_py(py, entry)?)?;
+        }
+        Ok(dict)
+    }
+
     /// The number of entries of the field.
     fn len(self, fields: &Fields) -> PyResult<usize> {
         Ok(match self {
@@ -1346,12 +1356,7 @@ impl PyTensorField {
 
     /// A dict of the entries, a shallow copy as `dict.copy` makes.
     fn copy<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
-        let entries = self.field.entries(&*lock(&self.state)?)?;
-        let dict = PyDict::new(py);
-        for (key, entry) in entries {
-            dict.set_item(charges_to_py(py, &key)?, entry_to_py(py, entry)?)?;
-        }
-        Ok(dict)
+        self.field.to_dict(py, &self.state)
     }
 
     fn __eq__(&self, other: &Bound<'_, PyAny>) -> PyResult<bool> {
