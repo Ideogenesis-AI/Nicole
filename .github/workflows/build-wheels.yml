@@ -10,6 +10,9 @@ on:
 
 permissions:
   contents: read
+  # Test cells look up the matching wheel job when its artifact is missing, so
+  # a cancelled build can skip the test instead of failing the install.
+  actions: read
 
 env:
   TORCH_VERSION: "2.15.0"
@@ -213,7 +216,9 @@ jobs:
     name: Test (${{ matrix.os }}, Python ${{ matrix.python-version }}, ${{ matrix.engine }})
     needs: [linux, macos, windows]
     # A failed build would otherwise skip every cell. Cells whose wheel exists
-    # still run, and the others fail at the install with the missing wheel.
+    # still run. A missing wheel fails the cell when that build failed, and
+    # skips it when that build was cancelled, so a cancelled runner does not
+    # turn the run into a failure.
     if: ${{ !cancelled() }}
     runs-on: ${{ matrix.os }}
     strategy:
@@ -226,6 +231,19 @@ jobs:
           - windows-latest
         python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
         engine: [rust, python]
+        include:
+          - os: ubuntu-latest
+            artifact: wheels-linux-x86_64
+            build-job: Linux (x86_64
+          - os: ubuntu-24.04-arm
+            artifact: wheels-linux-aarch64
+            build-job: Linux (aarch64
+          - os: macos-latest
+            artifact: wheels-macos-arm64
+            build-job: macOS (arm64
+          - os: windows-latest
+            artifact: wheels-windows-x86_64
+            build-job: Windows (x86_64
     steps:
       - uses: actions/checkout@v7
 
@@ -234,17 +252,45 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: Download built wheels
+      - name: Download built wheel
+        id: download
+        continue-on-error: true
         uses: actions/download-artifact@v8
         with:
-          pattern: wheels-*
-          merge-multiple: true
+          name: ${{ matrix.artifact }}-${{ matrix.python-version }}
           path: dist
+
+      - name: Skip if the wheel build was cancelled
+        if: ${{ steps.download.outcome != 'success' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_JOB: ${{ matrix.build-job }}, Python ${{ matrix.python-version }})
+        run: |
+          set -euo pipefail
+          conclusion=""
+          page=1
+          while true; do
+            payload="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/jobs?per_page=100&page=${page}")"
+            conclusion="$(printf '%s' "$payload" | jq -r --arg name "$BUILD_JOB" '.jobs[] | select(.name == $name) | .conclusion')"
+            count="$(printf '%s' "$payload" | jq '.jobs | length')"
+            if [ -n "$conclusion" ] || [ "$count" -lt 100 ]; then
+              break
+            fi
+            page=$((page + 1))
+          done
+          if [ "$conclusion" = "cancelled" ]; then
+            echo "The ${BUILD_JOB} job was cancelled, so this test is skipped."
+            exit 0
+          fi
+          echo "The wheel from ${BUILD_JOB} is missing (build result: ${conclusion:-unknown})."
+          exit 1
 
       # NumPy and Yuzuha are not on the CPU index, so torch is installed on its
       # own. Off Linux, PyPI's torch is already the CPU build, at exactly
       # TORCH_VERSION. On Linux the CPU wheel is TORCH_CPU_VERSION.
       - name: Install dependencies
+        if: ${{ steps.download.outcome == 'success' }}
         shell: bash
         run: |
           if [ "${RUNNER_OS}" = "Linux" ]; then
@@ -259,12 +305,14 @@ jobs:
       # --no-index keeps pip from substituting a published release for the wheel
       # under test; dependencies are already installed above.
       - name: Install wheel
+        if: ${{ steps.download.outcome == 'success' }}
         run: python -m pip install --no-index --no-deps --find-links dist nicole
 
       # The checkout holds no importable `nicole`, the package living under
       # `src/`, so the tests import the installed wheel. Naming the engine makes
       # an extension that fails to load an error, not a fallback.
       - name: Run tests
+        if: ${{ steps.download.outcome == 'success' }}
         run: python -m pytest --engine ${{ matrix.engine }} --tb=short
 
   test-sdist:
