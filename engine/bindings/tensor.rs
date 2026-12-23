@@ -602,6 +602,40 @@ impl PyTensor {
         self.derived(py, core, true)
     }
 
+    /// Pickle the tensor as its fields, which the constructor takes back.
+    #[allow(clippy::type_complexity, reason = "the tuple pickle expects")]
+    fn __reduce__<'py>(
+        slf: &Bound<'py, Self>,
+    ) -> PyResult<(
+        Bound<'py, PyType>,
+        (
+            Py<PyTuple>,
+            Bound<'py, PyTuple>,
+            Bound<'py, PyDict>,
+            Option<Bound<'py, PyDict>>,
+            Bound<'py, PyAny>,
+            String,
+        ),
+    )> {
+        let py = slf.py();
+        let this = slf.get();
+        let has_intw = lock(&this.state)?.tensor.intw().is_some();
+        let intw = if has_intw {
+            Some(Field::Intertwiners.to_dict(py, &this.state)?)
+        } else {
+            None
+        };
+        let fields = (
+            this.indices(py)?,
+            this.itags(py)?,
+            Field::Blocks.to_dict(py, &this.state)?,
+            intw,
+            this.dtype(py)?,
+            this.label()?,
+        );
+        Ok((slf.get_type(), fields))
+    }
+
     /// Return block keys sorted in display order.
     #[getter]
     fn sorted_keys<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
