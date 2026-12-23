@@ -37,7 +37,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Optional, Sequence, Tuple, Union
+from typing import Callable, Optional, Sequence, Tuple, Union
 
 import torch
 import yuzuha
@@ -161,6 +161,11 @@ class Bridge:
     # __eq__. The generated hash is identity-based for the torch.Tensor field and
     # therefore not consistent with value-based __eq__, but Bridge is only ever a
     # mapping value (in intw), never a key, so this causes no practical issues.
+
+    def __reduce__(self) -> Tuple[Callable[..., Bridge], Tuple[dict, torch.device]]:
+        """Pickle the Bridge as the dict of `serialize`, rebuilt by `deserialize`."""
+        # A `yuzuha.CGSpec` does not pickle, and its edges do.
+        return deserialize, (serialize(self), self.device)
 
     @property
     def om_dimension(self) -> int:
