@@ -33,8 +33,10 @@ operation keeps the order of its keys alike.
 from __future__ import annotations
 
 import contextlib
+import copy
 import io
 import math
+import pickle
 import re
 from types import ModuleType
 from typing import Any, Callable, List
@@ -313,6 +315,72 @@ def test_sum_promotes_as_torch(left):
             return total.dtype, total.item()
 
         assert_same_outcome(recipe)
+
+
+# =======================================================
+#                    copies and pickle
+# =======================================================
+
+def pickled(tensor: Any) -> Any:
+    """The tensor after a round trip through pickle."""
+    return pickle.loads(pickle.dumps(tensor))
+
+
+@few
+@given(families(min_size=0), seeds, st.sampled_from([copy.copy, copy.deepcopy, pickled]))
+def test_copies(family, seed, duplicate):
+    """A shallow copy, a deep copy, and a round trip through pickle agree, generic
+    tensors included."""
+    if len(family) == 1:
+        family = family * 2
+    assert_same(lambda nicole: duplicate(random_tensor(nicole, family, seed)))
+
+
+def test_copies_share_storage_alike():
+    """A shallow copy shares the blocks and the weights in dicts of its own, and a deep
+    copy owns them."""
+
+    def recipe(nicole):
+        index = nicole.Index(
+            nicole.Direction.OUT, nicole.SU2Group(), (nicole.Sector(0, 1), nicole.Sector(1, 2))
+        )
+        tensor = nicole.Tensor.random([index, index.flip()], seed=0)
+        key = (1, 1)
+        shared = tuple(
+            (
+                twin.data[key].data_ptr() == tensor.data[key].data_ptr(),
+                twin.intw[key].weights.data_ptr() == tensor.intw[key].weights.data_ptr(),
+            )
+            for twin in (copy.copy(tensor), copy.deepcopy(tensor))
+        )
+        shallow = copy.copy(tensor)
+        del shallow.data[key]
+        del shallow.intw[key]
+        return shared, key in tensor.data, key in tensor.intw
+
+    assert_same_outcome(recipe)
+
+
+def test_deep_copies_follow_torch_on_autograd():
+    """A block that tracks gradients is copied into a leaf with its gradient, and one
+    computed from others is refused, message included."""
+
+    def leaf(nicole):
+        scalar = nicole.Tensor.from_scalar(2.0)
+        scalar.requires_grad = True
+        with torch.enable_grad():
+            (scalar * 3).backward()
+        block = copy.deepcopy(scalar).data[()]
+        return block.requires_grad, block.is_leaf, block.grad.item()
+
+    def computed(nicole):
+        scalar = nicole.Tensor.from_scalar(2.0)
+        scalar.requires_grad = True
+        with torch.enable_grad():
+            copy.deepcopy(scalar * 3)
+
+    assert_same_outcome(leaf)
+    assert_same_outcome(computed)
 
 
 # =======================================================
