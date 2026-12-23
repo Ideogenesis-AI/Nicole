@@ -67,8 +67,9 @@ def nan_tensor():
     return tensor
 
 
-# Module layout
-
+# =======================================================
+#                      module layout
+# =======================================================
 
 def test_module_is_importable_by_its_path():
     """The submodule is registered under its full name, and exports its functions."""
@@ -96,8 +97,9 @@ def test_module_has_the_names_the_prototype_imports():
     assert decomp_module.dg is engine.symmetry.delegate
 
 
-# Forms of the outcomes
-
+# =======================================================
+#                  forms of the outcomes
+# =======================================================
 
 def test_svd_returns_factors_and_plain_blocks():
     """The singular values are plain tensors keyed by pairs of charges."""
@@ -158,8 +160,9 @@ def test_decomp_returns_two_or_three_factors():
         assert len(engine.decomp(tensor, 0, mode)) == 2
 
 
-# Forms of the arguments
-
+# =======================================================
+#                  forms of the arguments
+# =======================================================
 
 def test_svd_takes_keywords_only_after_the_truncation():
     """`requires_info` and `engine` are keyword-only, as in the prototype."""
@@ -235,8 +238,9 @@ def test_decomp_refuses_positions_out_of_range_and_axes_of_other_types():
         engine.decomp(tensor, 0.5)
 
 
-# Generators
-
+# =======================================================
+#                        generators
+# =======================================================
 
 def test_a_seed_reproduces_the_randomized_svd_and_spares_the_global_generator():
     """Two runs of one seed agree, and the generator of the caller is left as it was."""
@@ -263,8 +267,9 @@ def test_without_a_seed_the_randomized_svd_draws_from_the_global_generator():
     assert not torch.equal(torch.get_rng_state(), state)
 
 
-# Failed convergence
-
+# =======================================================
+#                    failed convergence
+# =======================================================
 
 def test_a_failed_svd_raises_the_error_of_torch_and_logs_the_ladder(caplog):
     """Every step of the fallback ladder is logged, and the last failure is raised as a

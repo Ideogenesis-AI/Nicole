@@ -81,8 +81,9 @@ def pair(
     return a, b
 
 
-# Contraction
-
+# =======================================================
+#                       contraction
+# =======================================================
 
 @few
 @given(partners(), seeds, seeds, st.sampled_from(DTYPES), st.sampled_from(DTYPES))
@@ -141,8 +142,9 @@ def test_outer_product(left, right, seed_a, seed_b):
         recipe(ENGINE)
 
 
-# Trace
-
+# =======================================================
+#                          trace
+# =======================================================
 
 @st.composite
 def traceable(draw: Callable) -> Tuple[List[IndexSpec], List[str]]:
@@ -187,8 +189,9 @@ def test_given_and_excluded_trace(spec, seed, data):
         assert_same(lambda nicole: recipe(nicole, excl=[pairs[0][1]]))
 
 
-# Refusals
-
+# =======================================================
+#                         refusals
+# =======================================================
 
 def u1_pair(nicole: ModuleType, itags: Sequence[str], directions=(1, -1)) -> Any:
     """A U(1) tensor of two indices of the given tags and directions."""

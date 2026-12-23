@@ -47,6 +47,10 @@ PRESETS = [
 ]
 
 
+# =======================================================
+#                         presets
+# =======================================================
+
 @pytest.mark.parametrize("preset, preserv, option", PRESETS)
 def test_presets(preset, preserv, option):
     """The space, the operators in order, and the vacuum agree."""
@@ -61,6 +65,10 @@ def test_presets(preset, preserv, option):
         else:
             assert_same_tensor(operator, engine[name])
 
+
+# =======================================================
+#                         refusals
+# =======================================================
 
 @pytest.mark.parametrize(
     "preset, preserv, option",

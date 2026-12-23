@@ -2,6 +2,199 @@
 
 All notable changes to Nicole will be documented in this file.
 
+## [0.6.3] - 2026-12-24
+
+**Operation, Group, and Support Tests**
+
+The remaining prototype tests now share the builders of the contraction
+suite and run over the Abelian, generic, and product groups. Each
+function has an arguments section and a correctness section. Correctness
+is checked against the dense expansion of the tensors through the
+Clebsch-Gordan bases of yuzuha, which holds for every group and does not
+depend on the intertwiner gauge. `regularize` of a generic matrix now
+folds the components of each block into one of weight
+`sqrt(irrep_dim(q))`, matching `identity`. Both engines now support
+`copy.copy`, `copy.deepcopy`, and pickle on tensors and bridges. The
+alignment, binding, and dispatch suites gained the same section banners
+and kept their checks.
+
+### Builders
+
+- `make_index` is the public palette index of a letter, with default
+  direction and palette switches
+- `dense` expands any number of tensors, of any group, into arrays that
+  share one layout keyed by itag, so two computations can be compared
+  without an einsum equation
+- The module is divided into banner sections for groups, builders, axis
+  positions, and references and helpers
+
+### Regularize
+
+- A generic matrix block with several components used to end with weight
+  1 instead of `sqrt(irrep_dim(q))`. The compression that followed the
+  rescaling merged the identical weight rows into one of unit weight, and
+  a second call then changed the stored blocks again
+- Schur's lemma gives every component of a matrix block the same CG
+  tensor, so the components are now summed into one carrying the
+  canonical weight. Compression runs only for higher orders, and a
+  single call reaches the canonical form
+- A tensor with an intertwiner but no block is rejected before any block
+  is rescaled. Dense values are unchanged. Both engines implement the
+  same fold
+- The matrix test starts from several components and asserts that one
+  component per block remains at weight `sqrt(irrep_dim(q))`. The
+  idempotency test starts from several components at every order. The
+  alignment test appends a seeded component of data and weights to each
+  generic block
+
+### Copies and pickle
+
+- A `yuzuha.CGSpec` does not pickle, so an SU(2) tensor could be neither
+  deep-copied nor pickled. `Bridge` now reduces to the dict of
+  `serialize`, rebuilt by `deserialize` on the device of the weights. A
+  shallow copy keeps sharing the weights
+- The engine `Tensor` could not be copied at all, since Python fell back
+  to pickling it. A shallow copy now shares the blocks, the
+  intertwiners, and the `Index` objects, and has mappings of its own
+- A deep copy of an engine tensor copies each block and each weight
+  matrix by `copy.deepcopy`, so it follows the rules of torch on
+  autograd. `Tensor.clone` keeps its own semantics
+- Pickling an engine tensor reduces it to its six fields, which the
+  constructor takes back, so tensors can cross process boundaries in
+  `multiprocessing` and be saved by `torch.save`
+- A shallow copy of the prototype `Tensor` now has dicts of its own, so
+  removing a block from a copy leaves the original as it was. The copy
+  still shares the blocks and the bridges
+- Binding and alignment tests cover copies and pickle on Abelian and
+  SU(2) tensors, and require both engines to agree on storage sharing
+  and on the autograd rules of a deep copy
+
+### Operation tests
+
+- `maneuver`, arithmetic, `oplus`, `diag` and `inv`, reshape, and
+  `capcup` each have arguments and correctness sections, and the
+  correctness checks run over every builder group against the dense
+  reference
+- `maneuver` checks `conj`, `permute`, `transpose`, `insert_index`, and
+  `squeeze` against the same operation on the dense tensor. `invert`
+  keeps the data and undoes itself, `allclose` compares physical
+  tensors, and `trim_zero_blocks` drops the negligible blocks
+- Arithmetic checks equality, addition, scaling, and the norm against
+  the dense reference, then the laws of a vector space. Dtype promotion
+  has a section of its own
+- `oplus` compares the dense result with a block-diagonal arrangement of
+  the operands, including operands whose merged axes carry different
+  sectors, and checks that the squared norms add and that the sum is
+  associative
+- `diag` is the diagonal matrix of the values, each repeated over the
+  irrep of its sector, and `inv` is the inverse of the dense input
+- Reshape checks a merge against contraction with `isometry_n`, and the
+  round trips of merge and split, including decompositions over merged
+  axes
+- `capcup` checks that every contraction over the bond is unchanged, at
+  every position of the bond on either operand
+- `contract`, `einsum`, `decomp`, factorize, and `randsvd` keep their
+  checks and now use banners. The costliest Z₂×SU(2) dense references
+  of `contract` and `trace` run at complex128 only, and order-6
+  Z₂×SU(2) reconstruction runs one case per decomposition kernel
+
+### Primary, symmetry, and support
+
+- Index, construction, identity, and blocks have arguments and
+  correctness sections over every group. Construction checks that
+  `zeros` and `random` fill exactly the charge-conserving keys, found
+  here by brute force. `identity`, `isometry`, and `isometry_n` are
+  checked as dense identity and unitary matrices
+- The group axioms run once over every group. U(1), Z₂, SU(2), and the
+  product groups then check their own rules. Bridge has one section for
+  each method, from construction and conjugation to the R- and
+  X-symbols
+- `clone`, the block accessors, `filter_blocks`, `regularize`, `real`
+  and `imag`, and serialization each have arguments and correctness
+  sections over every group
+- Gradients through `permute`, `contract`, `trace`, and a chain of them
+  are checked over every group by pairing the gradient of a real loss
+  with a random direction
+- Device tests cover `Tensor.to`, operations keeping the device, and the
+  CUDA and MPS backends, comparing tensors moved between devices through
+  the dense reference
+
+### Integration
+
+- Consistency now also checks that `contract` distributes over `oplus`
+  on an axis that is not merged
+- The workflow, spectrum, device-propagation, and property tests keep
+  their physical examples under banners. The property tests use the
+  Tensor methods and the inverse of the builders
+
+### Alignment, bindings, and dispatch
+
+- `tests/align`, `tests/engine/bindings`, and `tests/dispatch` gained
+  section banners. Their checks are unchanged, apart from the
+  regularize alignment test, which now compares blocks of two
+  components, and the new copy and pickle tests
+
+### Tightened checks
+
+- Combined SVD and `decomp` truncation now keeps at least two values
+  and then drops one more, so every case cuts something and keeps
+  something
+- The randomized SVD comparison truncates the SU(2) case below its
+  rank. `eig` `nkeep` keeps two eigenvalues, fewer than every group has
+  at that seed, and `eig` truncation now empties one sector while
+  keeping the other
+- Pattern matching tests of `Tensor`, `Sector`, and the reshape slot
+  fail when no case matches. The truncated tensor summary asserts the
+  block count before the more indicator
+- The combined threshold and `nkeep` case of SVD used to keep no value
+  on the three-value spectra of U(1)×Z₂, SU(2), and U(1)×SU(2), and
+  its discarded weight rounded to one ulp above 1 on the Linux
+  runners. Every case now cuts something and keeps something, and the
+  bound on the discarded weight is below 1
+
+### Test Suite (7968 Python tests, 427 Rust tests)
+
+- Python, on the Python engine: **7961 passed**, 7 skipped (5 CUDA
+  unavailable, 2 where MPS has no `torch.linalg.eig`)
+- Python, on the Rust engine: **7463 passed**, 505 skipped (420 of
+  prototype internals, 78 namespace checks against the prototype, 5 CUDA
+  unavailable, 2 where MPS has no `torch.linalg.eig`)
+- Rust: **427 passed** (246 unit, 174 integration, 7 doc), 0 skipped
+- The 67 changed test files keep their names, so `ENGINE_REPLAY_PATHS`
+  is unchanged. Tests of prototype internals carry the `proto_only`
+  marker
+- The default suite runs the representative position sweeps. `pytest
+  --exhaustive` is not part of the counts above
+
+### Statistics
+
+- **104 commits** since v0.6.2
+- **75 files changed**: 7994 insertions, 19155 deletions
+- Source modules touched: `src/nicole/proto/tensor.py`,
+  `src/nicole/proto/symmetry/delegate.py`,
+  `engine/foundation/tensor.rs`, `engine/bindings/tensor.rs`, and
+  `engine/bindings/bridge.rs`
+- Test modules touched: the 67 files under `tests/` changed since
+  v0.6.2, including `tests/proto/builders.py` and the prototype,
+  alignment, binding, and dispatch suites
+- Documentation touched: `docs/getting-started/changelog.md`
+- Metadata touched: `pyproject.toml`, `Cargo.toml`
+
+### Compatibility
+
+**Breaking Changes:** None. No signature, return structure, or default
+changes. `regularize` of a generic matrix with several components now
+leaves one component per block at the canonical weight. The dense tensor
+is unchanged. A shallow copy of a prototype tensor now has dicts of its
+own, so storing or removing a block in the copy leaves the original as
+it was.
+
+**Requirements:** Python ≥ 3.11, PyTorch ≥ 2.5 (the engine is built against
+2.15.0 and loads only beside that release), Yuzuha ≥ 0.3, and Rust ≥ 1.85 to
+build from source.
+
+---
+
 ## [0.6.2] - 2026-12-21
 
 **Contraction and Decomposition Tests**
@@ -2094,6 +2287,7 @@ Researchers and students in quantum many-body physics, condensed matter theory, 
 
 ---
 
+[0.6.3]: https://github.com/Ideogenesis-AI/Nicole/releases/tag/v0.6.3
 [0.6.2]: https://github.com/Ideogenesis-AI/Nicole/releases/tag/v0.6.2
 [0.6.1]: https://github.com/Ideogenesis-AI/Nicole/releases/tag/v0.6.1
 [0.6.0]: https://github.com/Ideogenesis-AI/Nicole/releases/tag/v0.6.0

@@ -16,788 +16,263 @@
 # along with Nicole. If not, see <https://www.gnu.org/licenses/>.
 
 
-"""Tests for autograd control."""
+"""Tests for autograd control.
 
-import torch
+Gradient mode follows torch, and `requires_grad` reaches every block. Through a
+linear operation, the gradient of a linear loss must reproduce the change of the
+loss along any direction; this pins the gradient values of permutation,
+contraction and trace over every group. Nonlinear operations are checked for a
+connected graph.
+"""
+
 import pytest
+import torch
 
-from nicole import Direction, Index, Sector, Tensor, U1Group, SU2Group
-from nicole import contract, trace, permute, decomp
-from ..utils import populate_random_weights
+from nicole import Tensor, contract, decomp, trace
 
-
-def test_autograd_disabled_by_default():
-    """Test that autograd is disabled globally by default."""
-    # Check global state
-    assert not torch.is_grad_enabled()
-    
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
-    tensor = Tensor.random([idx, idx.flip()], seed=42)
-    
-    # Tensors should not track gradients by default
-    for block in tensor.data.values():
-        assert not block.requires_grad
+from ..builders import GENERIC_GROUPS, GROUPS, operands, random_tensor, tolerance
 
 
-def test_torch_enable_grad_context_manager():
-    """Test torch.enable_grad() context manager works with Nicole tensors."""
-    # Before context: autograd disabled
-    assert not torch.is_grad_enabled()
-    
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
-    
+def _pairing(T, weights):
+    """The real part of the sum over blocks of `T` times `weights`."""
+    terms = [(T.data[k] * weights[k]).sum() for k in T.data if k in weights]
+    return torch.real(torch.stack(terms).sum())
+
+
+def _direction(T, seed):
+    """A detached copy of `T` with random blocks and the same intertwiners."""
+    D = T.clone()
+    D.requires_grad = False
+    gen = torch.Generator().manual_seed(seed)
+    for key, block in D.data.items():
+        D.data[key] = torch.randn(block.shape, dtype=block.dtype, generator=gen)
+    return D
+
+
+def _assert_linear_gradient(f, T, seed=0):
+    """Assert that the gradient of `Re <W, f(T)>` gives `Re <W, f(D)>` along a
+    random direction `D`, as it must for a linear `f`. Torch stores the gradient
+    of a real loss in a complex block `z` as `dL/dRe z + i dL/dIm z`, so the
+    change along `D` is `Re sum(conj(grad) D)`."""
     with torch.enable_grad():
-        # Inside context: autograd enabled
-        assert torch.is_grad_enabled()
-        
-        # Create tensor with requires_grad=True to track gradients
-        tensor = Tensor.random([idx, idx.flip()], seed=42, requires_grad=True)
-        
-        # Tensors with requires_grad=True track gradients
-        for block in tensor.data.values():
-            assert block.requires_grad
-    
-    # After context: autograd disabled again
-    assert not torch.is_grad_enabled()
+        T.requires_grad = True
+        out = f(T)
+        gen = torch.Generator().manual_seed(seed)
+        weights = {
+            k: torch.randn(b.shape, dtype=b.dtype, generator=gen) for k, b in out.data.items()
+        }
+        _pairing(out, weights).backward()
+    D = _direction(T, seed + 1)
+    predicted = torch.real(sum(
+        (T.data[k].grad.conj() * D.data[k]).sum() for k in T.data if T.data[k].grad is not None
+    ))
+    torch.testing.assert_close(predicted, _pairing(f(D), weights), **tolerance(T.dtype))
 
 
-def test_requires_grad_property():
-    """Test Tensor.requires_grad property for querying gradient status."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
-    
-    # Create tensor without gradients
-    t1 = Tensor.random([idx, idx.flip()], seed=42)
-    assert not t1.requires_grad
-    
-    # Create tensor with gradients
-    t2 = Tensor.random([idx, idx.flip()], seed=43, requires_grad=True)
-    assert t2.requires_grad
-    
-    # Use property setter to enable gradients
-    t1.requires_grad = True
-    assert t1.requires_grad
-    for block in t1.data.values():
-        assert block.requires_grad
-    
-    # Use property setter to disable gradients
-    t2.requires_grad = False
-    assert not t2.requires_grad
-    for block in t2.data.values():
-        assert not block.requires_grad
-
-
-def test_requires_grad_is_false_without_blocks():
-    """Test that a tensor carrying no block reports no gradient tracking."""
-    scalar = Tensor.from_scalar(1.0, requires_grad=True)
-    scalar.data.clear()
-
-    assert scalar.requires_grad is False
-
-
-def test_requires_grad_property_setter():
-    """Test Tensor.requires_grad property setter for fine-grained control."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
-    
-    with torch.enable_grad():
-        # Create tensors with requires_grad=True
-        t1 = Tensor.random([idx, idx.flip()], seed=42, requires_grad=True)
-        t2 = Tensor.random([idx, idx.flip()], seed=43, requires_grad=True)
-        
-        # Both should track gradients
-        assert t1.requires_grad
-        assert t2.requires_grad
-        
-        # Disable gradients for t2 using property setter
-        t2.requires_grad = False
-        assert not t2.requires_grad
-        
-        # t1 still tracks gradients
-        assert t1.requires_grad
-
-
-def test_gradient_computation():
-    """Test that gradients can be computed when enabled."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
-    
-    with torch.enable_grad():
-        # Create tensor with requires_grad=True
-        tensor = Tensor.random([idx, idx.flip()], seed=42, requires_grad=True)
-        
-        # Verify requires_grad is set
-        for block in tensor.data.values():
-            assert block.requires_grad
-        
-        # Compute a simple loss (sum of squares)
-        loss = sum((block ** 2).sum() for block in tensor.data.values())
-        
-        # Compute gradients
-        loss.backward()
-        
-        # Check that gradients exist
-        for block in tensor.data.values():
-            assert block.grad is not None
+def _assert_connected(T, *outs):
+    """Assert that a loss over `outs` reaches the blocks of `T`, with gradients
+    of the shape of the blocks."""
+    for out in outs:
+        assert any(block.grad_fn is not None for block in out.data.values())
+    torch.stack([b.sum() for out in outs for b in out.data.values()]).sum().backward()
+    grads = [block.grad for block in T.data.values()]
+    assert any(g is not None for g in grads)
+    for block in T.data.values():
+        if block.grad is not None:
             assert block.grad.shape == block.shape
 
 
-def test_no_gradients_outside_context():
-    """Test that operations outside context don't track gradients."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
-    
-    tensor = Tensor.random([idx, idx.flip()], seed=42)
-    
-    # No gradients should be tracked
-    for block in tensor.data.values():
+# =======================================================
+#                      gradient mode
+# =======================================================
+
+def test_autograd_is_disabled_by_default():
+    assert not torch.is_grad_enabled()
+    T = random_tensor("U1", 2, seed=42)
+    assert not T.requires_grad
+    for block in T.data.values():
         assert not block.requires_grad
-    
-    # Operations shouldn't create gradient tape
-    loss = sum((block ** 2).sum() for block in tensor.data.values())
-    
-    # This should not raise an error, just no gradients
-    # (backward() would raise error if requires_grad=False)
 
 
-def test_device_and_autograd_interaction():
-    """Test that device management and autograd work together."""
-    torch.set_default_device('cpu')
-    
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
-    
+def test_enable_grad_nests_and_restores_on_exception():
     with torch.enable_grad():
-        # Create tensor with requires_grad=True
-        tensor_cpu = Tensor.random([idx, idx.flip()], seed=42, requires_grad=True)
-        
-        # Should have gradients on CPU
-        for block in tensor_cpu.data.values():
+        assert torch.is_grad_enabled()
+        with torch.enable_grad():
+            assert torch.is_grad_enabled()
+        assert torch.is_grad_enabled()
+    assert not torch.is_grad_enabled()
+    with pytest.raises(ValueError):
+        with torch.enable_grad():
+            raise ValueError("Test exception")
+    assert not torch.is_grad_enabled()
+
+
+# =======================================================
+#                      requires_grad
+# =======================================================
+
+@pytest.mark.parametrize("group_name", GROUPS)
+def test_requires_grad_reaches_every_block(group_name):
+    """Construction and the setter switch tracking for every block at once; the
+    intertwiner weights, which are fixed constants, never track."""
+    T = random_tensor(group_name, 3, seed=42)
+    assert not T.requires_grad
+    T.requires_grad = True
+    assert T.requires_grad
+    assert all(block.requires_grad for block in T.data.values())
+    if T.intw is not None:
+        assert not any(bridge.weights.requires_grad for bridge in T.intw.values())
+    T.requires_grad = False
+    assert not T.requires_grad
+    assert not any(block.requires_grad for block in T.data.values())
+
+
+@pytest.mark.parametrize("group_name", GROUPS)
+def test_random_takes_requires_grad(group_name):
+    with torch.enable_grad():
+        T = operands(group_name, "ab", seed=42, components=None)[0]
+        T = Tensor.random(T.indices, seed=42, itags=T.itags, requires_grad=True)
+    assert all(block.requires_grad for block in T.data.values())
+
+
+def test_requires_grad_is_false_without_blocks():
+    scalar = Tensor.from_scalar(1.0, requires_grad=True)
+    scalar.data.clear()
+    assert scalar.requires_grad is False
+
+
+def test_moving_to_the_cpu_keeps_tracking():
+    with torch.enable_grad():
+        T = random_tensor("U1", 2, seed=42)
+        T.requires_grad = True
+        for block in T.cpu().data.values():
             assert block.requires_grad
-            assert block.device == torch.device('cpu')
-        
-        # Move to CPU (no-op) should preserve requires_grad
-        tensor_cpu2 = tensor_cpu.cpu()
-        for block in tensor_cpu2.data.values():
-            assert block.requires_grad
-            assert block.device == torch.device('cpu')
+            assert block.device == torch.device("cpu")
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA not available")
-def test_move_to_cuda_preserves_gradients():
-    """Test that moving to CUDA preserves gradient tracking."""
-    torch.set_default_device('cpu')
-    
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
-    
+def test_moving_to_cuda_keeps_tracking():
     with torch.enable_grad():
-        # Create tensor with requires_grad=True
-        tensor_cpu = Tensor.random([idx, idx.flip()], seed=42, requires_grad=True)
-        
-        # Verify gradients on CPU
-        for block in tensor_cpu.data.values():
+        T = random_tensor("U1", 2, seed=42)
+        T.requires_grad = True
+        for block in T.cuda().data.values():
             assert block.requires_grad
-        
-        # Move to CUDA
-        tensor_gpu = tensor_cpu.cuda()
-        
-        # Should still have gradients on GPU
-        for block in tensor_gpu.data.values():
-            assert block.requires_grad
-            assert block.device.type == 'cuda'
+            assert block.device.type == "cuda"
 
 
-def test_nested_enable_grad():
-    """Test that torch.enable_grad() can be nested."""
-    assert not torch.is_grad_enabled()
-    
+# =======================================================
+#                   backward: arguments
+# =======================================================
+
+def test_backward_rejects_a_tensor_that_is_not_a_scalar():
     with torch.enable_grad():
-        assert torch.is_grad_enabled()
-        
-        with torch.enable_grad():
-            assert torch.is_grad_enabled()
-        
-        assert torch.is_grad_enabled()
-    
-    assert not torch.is_grad_enabled()
-
-
-def test_enable_grad_restores_state_on_exception():
-    """Test that torch.enable_grad() restores grad state even on exception."""
-    assert not torch.is_grad_enabled()
-    
-    try:
-        with torch.enable_grad():
-            assert torch.is_grad_enabled()
-            raise ValueError("Test exception")
-    except ValueError:
-        pass
-    
-    # Grad mode should be restored
-    assert not torch.is_grad_enabled()
-
-
-def test_backward_on_scalar():
-    """Test that backward() works on scalar tensors."""
-    with torch.enable_grad():
-        # Create a scalar tensor with gradient tracking
-        scalar = Tensor.from_scalar(5.0, requires_grad=True)
-        
-        # Verify it's a scalar
-        assert scalar.is_scalar()
-        assert scalar.data[()].numel() == 1
-        
-        # Compute some operation
-        result = scalar * 2.0
-        
-        # Call backward
-        result.backward()
-        
-        # Check that gradients were computed
-        assert scalar.data[()].grad is not None
-        # Gradient of 2*x with respect to x is 2
-        assert torch.isclose(scalar.data[()].grad, torch.tensor(2.0, dtype=torch.float64))
-
-
-def test_backward_raises_on_non_scalar():
-    """Test that backward() raises error on non-scalar tensors."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
-    
-    with torch.enable_grad():
-        # Create a non-scalar tensor
-        tensor = Tensor.random([idx, idx.flip()], seed=42, requires_grad=True)
-        
-        # Verify it's not a scalar
-        assert not tensor.is_scalar()
-        
-        # backward() should raise ValueError
+        T = random_tensor("U1", 2, seed=42)
+        T.requires_grad = True
         with pytest.raises(ValueError, match="backward.*can only be called on scalars"):
-            tensor.backward()
+            T.backward()
 
 
-def test_backward_validates_numel():
-    """Test that backward() raises when the scalar block has numel != 1.
-
-    The constructor enforces shape () for data[()], but data[()] can be
-    replaced directly after construction.  The numel check inside backward()
-    guards against such cases.
-    """
+def test_backward_rejects_a_scalar_block_of_several_elements():
+    """The constructor enforces shape () for `data[()]`, but the block can be
+    replaced afterwards."""
     with torch.enable_grad():
         scalar = Tensor.from_scalar(1.0)
-        # Replace the data block with a multi-element tensor, bypassing
-        # constructor validation.
         scalar.data[()] = torch.tensor([1.0, 2.0], requires_grad=True)
-
         with pytest.raises(ValueError, match="backward.*requires a scalar"):
             scalar.backward()
 
 
-def test_backward_through_operations():
-    """Test backward() computes gradients through tensor operations."""
-    with torch.enable_grad():
-        # Create scalar tensors
-        a = Tensor.from_scalar(3.0, requires_grad=True)
-        b = Tensor.from_scalar(4.0, requires_grad=True)
-        
-        # Perform operations: result = a * 2 + b * 3
-        result = a * 2.0 + b * 3.0
-        
-        # Backward from result
-        result.backward()
-        
-        # Check gradients
-        # d(2a + 3b)/da = 2
-        assert torch.isclose(a.data[()].grad, torch.tensor(2.0, dtype=torch.float64))
-        # d(2a + 3b)/db = 3
-        assert torch.isclose(b.data[()].grad, torch.tensor(3.0, dtype=torch.float64))
-
-
-def test_backward_with_multiplication_chain():
-    """Test backward() with chained multiplications."""
-    with torch.enable_grad():
-        x = Tensor.from_scalar(2.0, requires_grad=True)
-        
-        # Compute x * 3 * 4
-        temp = x * 3.0
-        result = temp * 4.0
-        
-        # Backward
-        result.backward()
-        
-        # Gradient should be 3 * 4 = 12
-        assert torch.isclose(x.data[()].grad, torch.tensor(12.0, dtype=torch.float64))
-
-
-def test_backward_preserves_graph():
-    """Test backward() with retain_graph behavior."""
-    with torch.enable_grad():
-        # Create scalar with gradient tracking
-        x = Tensor.from_scalar(5.0, requires_grad=True)
-        
-        # Compute result
-        result = x * 2.0
-        
-        # First backward should work
-        result.backward()
-        assert x.data[()].grad is not None
-        
-        # Note: PyTorch doesn't retain graph by default, so a second backward
-        # on the same result would fail. We just verify the first one works.
-
-
-def test_backward_complex_dtype():
-    """Test backward() with complex scalar tensors.
-    
-    Note: PyTorch does not support automatic gradient creation for complex
-    scalars (grad must be explicitly provided). This is a PyTorch limitation.
-    """
-    with torch.enable_grad():
-        # Create complex scalar
-        scalar = Tensor.from_scalar(3.0 + 4.0j, dtype=torch.complex128, requires_grad=True)
-        
-        # Multiply by 2
-        result = scalar * 2.0
-        
-        # PyTorch doesn't support backward() on complex scalars without explicit grad
-        with pytest.raises(RuntimeError, match="grad can be implicitly created only for real scalar"):
-            result.backward()
-
-
-def test_backward_without_requires_grad():
-    """Test backward() behavior when requires_grad is False."""
-    # Create scalar without gradient tracking
-    scalar = Tensor.from_scalar(5.0, requires_grad=False)
-    
-    # Multiply by 2
-    result = scalar * 2.0
-    
-    # backward() will raise an error from PyTorch because no graph was built
+def test_backward_needs_a_graph():
     with pytest.raises(RuntimeError):
-        result.backward()
+        (Tensor.from_scalar(5.0) * 2.0).backward()
 
 
-def test_backward_on_zero_scalar():
-    """Test backward() on zero-valued scalar."""
+def test_backward_of_a_complex_scalar_needs_an_explicit_gradient():
+    """Torch creates no implicit gradient for a complex output."""
     with torch.enable_grad():
-        zero = Tensor.from_scalar(0.0, requires_grad=True)
-        
-        # Compute result
-        result = zero * 5.0
-        
-        # Backward should work even though value is zero
-        result.backward()
-        
-        # Gradient should be 5.0
-        assert torch.isclose(zero.data[()].grad, torch.tensor(5.0, dtype=torch.float64))
+        scalar = Tensor.from_scalar(3.0 + 4.0j, dtype=torch.complex128, requires_grad=True)
+        with pytest.raises(RuntimeError, match="grad can be implicitly created only for real"):
+            (scalar * 2.0).backward()
 
 
-# ============================================================================
-#   Tests for autograd with tensor operations
-# ============================================================================
+# =======================================================
+#                  backward: correctness
+# =======================================================
 
-def test_autograd_with_contraction():
-    """Test that gradients flow through tensor contraction."""
-    group = U1Group()
-    idx_a = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 2)))
-    idx_b = Index(Direction.IN, group, sectors=(Sector(0, 2), Sector(1, 2)))
-    idx_c = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 2)))
-    
+@pytest.mark.parametrize(
+    "values, f, grads",
+    [
+        ((5.0,), lambda x: x * 2.0, (2.0,)),
+        ((0.0,), lambda x: x * 5.0, (5.0,)),
+        ((2.0,), lambda x: x * 3.0 * 4.0, (12.0,)),
+        ((3.0, 4.0), lambda a, b: a * 2.0 + b * 3.0, (2.0, 3.0)),
+    ],
+    ids=["scale", "zero", "chain", "sum"],
+)
+def test_backward_of_scalar_expressions(values, f, grads):
     with torch.enable_grad():
-        # Create tensors with gradient tracking
-        A = Tensor.random([idx_a, idx_b], itags=["a", "b"], seed=42, requires_grad=True)
-        B = Tensor.random([idx_b.flip(), idx_c], itags=["b", "c"], seed=43, requires_grad=True)
-        
-        # Verify output has requires_grad and is part of computational graph
-        assert A.requires_grad and B.requires_grad
-        
-        # Contract along matching indices
-        C = contract(A, B)
-        
-        # Verify C blocks are part of computational graph
-        assert any(block.requires_grad for block in C.data.values())
-        assert any(block.grad_fn is not None for block in C.data.values())
-        
-        # Compute a scalar loss (sum of all elements) using torch.stack
-        loss = torch.stack([block.sum() for block in C.data.values()]).sum()
-        
-        # Backward
-        loss.backward()
-        
-        # Check that at least some gradients exist (blocks that contributed to output)
-        # Not all blocks may have gradients due to charge conservation
-        has_grad_A = sum(1 for block in A.data.values() if block.grad is not None)
-        has_grad_B = sum(1 for block in B.data.values() if block.grad is not None)
-        
-        assert has_grad_A > 0, "At least some blocks in A should have gradients"
-        assert has_grad_B > 0, "At least some blocks in B should have gradients"
-        
-        # Check shapes of existing gradients
-        for block in A.data.values():
-            if block.grad is not None:
-                assert block.grad.shape == block.shape
-        
-        for block in B.data.values():
-            if block.grad is not None:
-                assert block.grad.shape == block.shape
+        scalars = [Tensor.from_scalar(v, requires_grad=True) for v in values]
+        f(*scalars).backward()
+    for scalar, grad in zip(scalars, grads):
+        assert scalar.data[()].grad.item() == grad
 
 
-def test_autograd_with_trace():
-    """Test that gradients flow through trace operation."""
-    group = U1Group()
-    idx_a = Index(Direction.OUT, group, sectors=(Sector(0, 3), Sector(1, 2)))
-    idx_b = Index(Direction.IN, group, sectors=(Sector(0, 3), Sector(1, 2)))
-    idx_c = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
-    idx_d = Index(Direction.IN, group, sectors=(Sector(0, 2), Sector(1, 1)))
-    
+@pytest.mark.parametrize("group_name", GROUPS)
+def test_backward_through_full_contraction_and_trace(group_name):
+    """A scalar from a full contraction or a full trace has the gradient of the
+    other operand, or of the identity."""
     with torch.enable_grad():
-        # Create tensor with gradient tracking (4 indices to avoid single-index result)
-        T = Tensor.random([idx_a, idx_b, idx_c, idx_d], itags=["a", "a", "c", "d"], seed=42, requires_grad=True)
-        
-        # Trace over the first two indices (leaves 2 indices in result)
-        result = trace(T, axes=(0, 1))
-        
-        # Verify result is part of computational graph
-        assert any(block.requires_grad for block in result.data.values())
-        
-        # Compute a scalar loss using torch.stack
-        loss = torch.stack([block.sum() for block in result.data.values()]).sum()
-        
-        # Backward
-        loss.backward()
-        
-        # Check that at least some gradients exist
-        has_grad = sum(1 for block in T.data.values() if block.grad is not None)
-        assert has_grad > 0, "At least some blocks should have gradients"
-        
-        # Check shapes of existing gradients
-        for block in T.data.values():
-            if block.grad is not None:
-                assert block.grad.shape == block.shape
+        A, B = operands(group_name, "ab,ab", seed=46)
+        A.requires_grad = True
+        contract(A, B).backward()
+        grad_a = {k: b.grad for k, b in A.data.items()}
+
+        T = operands(group_name, "aa", seed=47)[0]
+        T.requires_grad = True
+        trace(T).backward()
+    assert any(g is not None for g in grad_a.values())
+    assert all(block.grad is not None for block in T.data.values())
 
 
-def test_autograd_with_permute():
-    """Test that gradients flow through permutation."""
-    group = U1Group()
-    idx_a = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 2)))
-    idx_b = Index(Direction.IN, group, sectors=(Sector(0, 3), Sector(1, 1)))
-    idx_c = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 2)))
-    
+# =======================================================
+#               gradients through operations
+# =======================================================
+
+# linear operations
+
+@pytest.mark.parametrize("group_name", GROUPS)
+@pytest.mark.parametrize("dtype", [torch.float64, torch.complex128])
+def test_gradient_through_permute(group_name, dtype):
+    T = random_tensor(group_name, 3, seed=44, dtype=dtype)
+    _assert_linear_gradient(lambda X: X.permute([2, 0, 1]), T)
+
+
+@pytest.mark.parametrize("group_name", GROUPS)
+def test_gradient_through_contraction(group_name):
+    A, B = operands(group_name, "abc,cd", seed=42)
+    _assert_linear_gradient(lambda X: contract(X, B), A)
+    _assert_linear_gradient(lambda X: contract(A, X), B)
+
+
+@pytest.mark.parametrize("group_name", GROUPS)
+def test_gradient_through_trace(group_name):
+    T = operands(group_name, "abcb", seed=42)[0]
+    _assert_linear_gradient(lambda X: trace(X, axes=(1, 3)), T)
+
+
+@pytest.mark.parametrize("group_name", GROUPS)
+def test_gradient_through_chained_operations(group_name):
+    A, B = operands(group_name, "ab,bc", seed=42)
+    _assert_linear_gradient(lambda X: contract(X, B).permute([1, 0]) * 2.0, A)
+
+
+# decomposition
+
+@pytest.mark.parametrize("group_name", ["U1", *GENERIC_GROUPS])
+def test_gradient_through_svd(group_name):
+    """The factors of an SVD stay connected to the decomposed tensor."""
     with torch.enable_grad():
-        # Create tensor with gradient tracking
-        T = Tensor.random([idx_a, idx_b, idx_c], itags=["a", "b", "c"], seed=42, requires_grad=True)
-        
-        # Permute axes
-        T_perm = permute(T, [2, 0, 1])
-        
-        # Verify permuted tensor is part of computational graph
-        assert any(block.requires_grad for block in T_perm.data.values())
-        
-        # Compute a scalar loss using torch.stack
-        loss = torch.stack([block.sum() for block in T_perm.data.values()]).sum()
-        
-        # Backward
-        loss.backward()
-        
-        # Permutation should preserve all blocks, so all should have gradients
-        for block in T.data.values():
-            assert block.grad is not None, "All blocks should have gradients after permute"
-            assert block.grad.shape == block.shape
-
-
-def test_autograd_with_decomposition():
-    """Test that gradients flow through SVD decomposition."""
-    group = U1Group()
-    idx_a = Index(Direction.OUT, group, sectors=(Sector(0, 3), Sector(1, 2)))
-    idx_b = Index(Direction.IN, group, sectors=(Sector(0, 2), Sector(1, 2)))
-    idx_c = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
-    
-    with torch.enable_grad():
-        # Create tensor with gradient tracking
-        T = Tensor.random([idx_a, idx_b, idx_c], itags=["a", "b", "c"], seed=42, requires_grad=True)
-        
-        # Decompose (SVD mode returns U, S, Vh)
-        result = decomp(T, axes="a", mode="SVD")
-        U, S, Vh = result
-        
-        # Verify U and Vh are part of computational graph
-        assert any(block.requires_grad for block in U.data.values())
-        assert any(block.requires_grad for block in Vh.data.values())
-        
-        # Compute a scalar loss from U and Vh using torch.stack
-        loss_u = torch.stack([block.sum() for block in U.data.values()]).sum()
-        loss_vh = torch.stack([block.sum() for block in Vh.data.values()]).sum()
-        loss = loss_u + loss_vh
-        
-        # Backward
-        loss.backward()
-        
-        # Check that at least some gradients exist for the input tensor
-        has_grad = sum(1 for block in T.data.values() if block.grad is not None)
-        assert has_grad > 0, "At least some blocks should have gradients"
-        
-        # Check shapes of existing gradients
-        for block in T.data.values():
-            if block.grad is not None:
-                assert block.grad.shape == block.shape
-
-
-def test_autograd_with_chained_operations():
-    """Test gradients through multiple chained operations."""
-    group = U1Group()
-    idx_a = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 2)))
-    idx_b = Index(Direction.IN, group, sectors=(Sector(0, 2), Sector(1, 2)))
-    idx_c = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
-    
-    with torch.enable_grad():
-        # Create tensors with gradient tracking
-        A = Tensor.random([idx_a, idx_b], itags=["a", "b"], seed=42, requires_grad=True)
-        B = Tensor.random([idx_b.flip(), idx_c], itags=["b", "c"], seed=43, requires_grad=True)
-        
-        # Chain operations: contract, then permute, then scale
-        C = contract(A, B)  # Result has indices ["a", "c"]
-        C_perm = permute(C, [1, 0])  # Swap to ["c", "a"]
-        C_scaled = C_perm * 2.0  # Scale by 2
-        
-        # Verify final result is part of computational graph
-        assert any(block.requires_grad for block in C_scaled.data.values())
-        
-        # Compute a scalar loss using torch.stack
-        loss = torch.stack([block.sum() for block in C_scaled.data.values()]).sum()
-        
-        # Backward
-        loss.backward()
-        
-        # Check gradients exist for both original tensors (at least some blocks)
-        has_grad_A = sum(1 for block in A.data.values() if block.grad is not None)
-        has_grad_B = sum(1 for block in B.data.values() if block.grad is not None)
-        
-        assert has_grad_A > 0, "At least some blocks in A should have gradients"
-        assert has_grad_B > 0, "At least some blocks in B should have gradients"
-        
-        # Check shapes
-        for block in A.data.values():
-            if block.grad is not None:
-                assert block.grad.shape == block.shape
-        
-        for block in B.data.values():
-            if block.grad is not None:
-                assert block.grad.shape == block.shape
-
-
-def test_autograd_with_trace_to_scalar():
-    """Test backward through trace that produces a scalar."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 2)))
-    
-    with torch.enable_grad():
-        # Create a tensor where we can trace all indices to get a scalar
-        T = Tensor.random([idx, idx.flip()], itags=["a", "a"], seed=42, requires_grad=True)
-        
-        # Trace to get a scalar
-        scalar = trace(T)
-        
-        # Verify it's a scalar
-        assert scalar.is_scalar()
-        
-        # Backward directly on the scalar
-        scalar.backward()
-        
-        # Check gradients
-        for block in T.data.values():
-            assert block.grad is not None
-            assert block.grad.shape == block.shape
-
-
-def test_autograd_with_contraction_to_scalar():
-    """Test backward through contraction that produces a scalar."""
-    group = U1Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 2)))
-    
-    with torch.enable_grad():
-        # Create tensors that contract to a scalar
-        # A has ["a", "b"] with directions [OUT, IN]
-        # B has ["a", "b"] with directions [IN, OUT] - opposite to A's
-        A = Tensor.random([idx, idx.flip()], itags=["a", "b"], seed=42, requires_grad=True)
-        B = Tensor.random([idx.flip(), idx], itags=["a", "b"], seed=43, requires_grad=True)
-        
-        # Contract to scalar (both indices match)
-        scalar = contract(A, B)
-        
-        # Verify it's a scalar
-        assert scalar.is_scalar()
-        
-        # Backward
-        scalar.backward()
-        
-        # Check gradients exist for blocks that contributed
-        has_grad_A = sum(1 for block in A.data.values() if block.grad is not None)
-        has_grad_B = sum(1 for block in B.data.values() if block.grad is not None)
-        
-        assert has_grad_A > 0, "At least some blocks in A should have gradients"
-        assert has_grad_B > 0, "At least some blocks in B should have gradients"
-        
-        # Check shapes of existing gradients
-        for block in A.data.values():
-            if block.grad is not None:
-                assert block.grad.shape == block.shape
-        
-        for block in B.data.values():
-            if block.grad is not None:
-                assert block.grad.shape == block.shape
-
-
-# ============================================================================
-#   Tests for autograd with SU(2) tensors
-# ============================================================================
-
-def test_autograd_su2_with_contraction():
-    """Test that gradients flow through contraction of SU(2) tensors.
-
-    populate_random_weights() replaces block tensors, so requires_grad must be
-    set *after* the SU(2) intertwiner structure is fully initialised.
-    """
-    group = SU2Group()
-    idx_a = Index(Direction.OUT, group, sectors=(Sector(1, 2), Sector(2, 3)))
-    idx_b = Index(Direction.IN, group, sectors=(Sector(0, 1), Sector(2, 3)))
-    idx_c = Index(Direction.OUT, group, sectors=(Sector(1, 2), Sector(2, 2)))
-
-    with torch.enable_grad():
-        A = Tensor.random([idx_a, idx_b], itags=["p", "q"], seed=42)
-        populate_random_weights(A, seed=42)
-        A.requires_grad = True  # enable after intw is set up
-
-        B = Tensor.random([idx_b.flip(), idx_c], itags=["q", "r"], seed=43)
-        populate_random_weights(B, seed=43)
-        B.requires_grad = True
-
-        C = contract(A, B)
-
-        # At least some result blocks must be in the computational graph
-        assert any(block.requires_grad for block in C.data.values())
-
-        loss = torch.stack([block.sum() for block in C.data.values()]).sum()
-        loss.backward()
-
-        has_grad_A = sum(1 for block in A.data.values() if block.grad is not None)
-        has_grad_B = sum(1 for block in B.data.values() if block.grad is not None)
-        assert has_grad_A > 0, "At least some blocks in A should have gradients"
-        assert has_grad_B > 0, "At least some blocks in B should have gradients"
-
-        for block in A.data.values():
-            if block.grad is not None:
-                assert block.grad.shape == block.shape
-        for block in B.data.values():
-            if block.grad is not None:
-                assert block.grad.shape == block.shape
-
-
-def test_autograd_su2_with_permute():
-    """Test that gradients flow through permutation of SU(2) tensors."""
-    group = SU2Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(1, 2), Sector(2, 3)))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(1, 3), Sector(3, 2)))
-    idx3 = Index(Direction.IN, group, sectors=(Sector(0, 1), Sector(2, 3)))
-
-    with torch.enable_grad():
-        T = Tensor.random([idx1, idx2, idx3], itags=["a", "b", "c"], seed=44)
-        populate_random_weights(T, seed=44)
-        T.requires_grad = True  # enable after intw is set up
-
-        T_perm = permute(T, [2, 0, 1])
-
-        assert any(block.requires_grad for block in T_perm.data.values())
-
-        loss = torch.stack([block.sum() for block in T_perm.data.values()]).sum()
-        loss.backward()
-
-        # Permutation is a bijection on blocks, so all blocks should have gradients
-        for block in T.data.values():
-            assert block.grad is not None, "All blocks should have gradients after permute"
-            assert block.grad.shape == block.shape
-
-
-def test_autograd_su2_with_decomposition():
-    """Test that gradients flow through SVD decomposition of SU(2) tensors."""
-    group = SU2Group()
-    idx1 = Index(Direction.OUT, group, sectors=(Sector(1, 2), Sector(2, 3)))
-    idx2 = Index(Direction.OUT, group, sectors=(Sector(1, 3), Sector(3, 2)))
-    idx3 = Index(Direction.IN, group, sectors=(Sector(0, 1), Sector(2, 3)))
-
-    with torch.enable_grad():
-        T = Tensor.random([idx1, idx2, idx3], itags=["a", "b", "c"], seed=45)
-        populate_random_weights(T, seed=45)
-        T.requires_grad = True  # enable after intw is set up
-
+        T = random_tensor(group_name, 3, seed=45)
+        T.requires_grad = True
         U, S, Vh = decomp(T, axes="a", mode="SVD")
-
-        assert any(block.requires_grad for block in U.data.values())
-        assert any(block.requires_grad for block in Vh.data.values())
-
-        loss = (torch.stack([block.sum() for block in U.data.values()]).sum()
-                + torch.stack([block.sum() for block in Vh.data.values()]).sum())
-        loss.backward()
-
-        has_grad = sum(1 for block in T.data.values() if block.grad is not None)
-        assert has_grad > 0, "At least some blocks in T should have gradients"
-
-        for block in T.data.values():
-            if block.grad is not None:
-                assert block.grad.shape == block.shape
-
-
-def test_autograd_su2_with_contraction_to_scalar():
-    """Test backward through a full SU(2) contraction that produces a scalar."""
-    group = SU2Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(1, 2), Sector(2, 3)))
-
-    with torch.enable_grad():
-        A = Tensor.random([idx, idx.flip()], itags=["a", "b"], seed=46)
-        populate_random_weights(A, seed=46)
-        A.requires_grad = True  # enable after intw is set up
-
-        B = Tensor.random([idx.flip(), idx], itags=["a", "b"], seed=47)
-        populate_random_weights(B, seed=47)
-        B.requires_grad = True
-
-        scalar = contract(A, B)
-        assert scalar.is_scalar()
-
-        scalar.backward()
-
-        has_grad_A = sum(1 for block in A.data.values() if block.grad is not None)
-        has_grad_B = sum(1 for block in B.data.values() if block.grad is not None)
-        assert has_grad_A > 0, "At least some blocks in A should have gradients"
-        assert has_grad_B > 0, "At least some blocks in B should have gradients"
-
-        for block in A.data.values():
-            if block.grad is not None:
-                assert block.grad.shape == block.shape
-
-
-def test_autograd_su2_intw_weights_are_not_trainable():
-    """Test that Bridge intertwiner weights do not acquire requires_grad.
-
-    Intertwiner weights are fixed structural constants derived from CG coefficients
-    and must never appear as trainable parameters in the computational graph.
-    """
-    group = SU2Group()
-    idx = Index(Direction.OUT, group, sectors=(Sector(1, 2), Sector(2, 3)))
-
-    with torch.enable_grad():
-        T = Tensor.random([idx, idx.flip()], itags=["a", "b"], seed=48)
-        populate_random_weights(T, seed=48)
-        T.requires_grad = True  # enable after intw is set up
-
-        # Data blocks should now be in the computational graph
-        assert T.requires_grad
-
-        # Intertwiner weight tensors must NOT have requires_grad — they are
-        # fixed structural constants, not learnable parameters.
-        for key, bridge in T.intw.items():
-            assert not bridge.weights.requires_grad, (
-                f"Bridge weights for key {key} should not require grad"
-            )
+        _assert_connected(T, U, Vh)

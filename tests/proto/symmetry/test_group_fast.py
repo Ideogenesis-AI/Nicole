@@ -99,6 +99,10 @@ _PARITY_GROUPS = [
 ]
 
 
+# =======================================================
+#             parity with the generic methods
+# =======================================================
+
 @pytest.mark.parametrize("group", _PARITY_GROUPS, ids=lambda g: g.name)
 def test_fast_path_dual_matches_generic(group):
     """Installed dual agrees with the generic implementation."""
@@ -132,6 +136,10 @@ def test_fast_path_fuse_unique_matches_generic(group, n_charges):
         qs = tuple(charges[(i + k) % len(charges)] for k in range(n_charges))
         assert group.fuse_unique(*qs) == ProductGroup.fuse_unique(group, *qs)
 
+
+# =======================================================
+#                    dataclass protocol
+# =======================================================
 
 @pytest.mark.parametrize("group", _PARITY_GROUPS, ids=lambda g: g.name)
 def test_fast_path_preserves_dataclass_protocol(group):

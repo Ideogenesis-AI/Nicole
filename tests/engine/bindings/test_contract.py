@@ -47,8 +47,9 @@ def u1(itags, directions=(Direction.IN, Direction.OUT), group=None):
     return Tensor.random(indices, seed=0, itags=list(itags))
 
 
-# Module
-
+# =======================================================
+#                          module
+# =======================================================
 
 def test_module_is_importable_by_its_path():
     """The submodule is registered under its full name, and the top-level `contract` is
@@ -80,8 +81,9 @@ def test_parameters_are_named_as_in_the_prototype():
     assert trace(T=u1("ii")).is_scalar()
 
 
-# Contraction axes
-
+# =======================================================
+#                     contraction axes
+# =======================================================
 
 def test_axes_take_a_pair_or_a_pair_of_sequences():
     """A single pair of axes, and a pair of lists or tuples of them, select the same pairs."""
@@ -134,8 +136,9 @@ def test_permutation_orders_the_outcome():
         contract(a, b, perm=[-1, 0])
 
 
-# Trace axes
-
+# =======================================================
+#                        trace axes
+# =======================================================
 
 def test_trace_axes_take_a_pair_or_a_sequence_of_pairs():
     """A single pair, and a sequence of pairs as tuples or lists, trace alike."""
@@ -171,8 +174,9 @@ def test_trace_exclusions_take_axes_and_tags():
         trace(tensor, excl=[0.5])
 
 
-# Outcomes
-
+# =======================================================
+#                         outcomes
+# =======================================================
 
 def test_trace_without_pairs_returns_the_tensor_itself():
     """No pairs to trace leave the tensor as it is, the same object."""

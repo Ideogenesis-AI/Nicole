@@ -44,6 +44,10 @@ def index_lists(draw: Callable, min_size: int = 1, max_size: int = 3) -> List[In
     return draw(st.lists(small_index(group), min_size=min_size, max_size=max_size))
 
 
+# =======================================================
+#                         identity
+# =======================================================
+
 @few
 @given(index_lists(max_size=1), st.sampled_from([*DTYPES, torch.int64]))
 def test_identity(indices, dtype):
@@ -53,6 +57,10 @@ def test_identity(indices, dtype):
     assert_same(lambda nicole: nicole.identity(build_index(nicole, spec), dtype=dtype))
     assert_same(lambda nicole: nicole.identity(build_index(nicole, spec), itags=("a", "b")))
 
+
+# =======================================================
+#                         isometry
+# =======================================================
 
 @few
 @given(index_lists(min_size=2, max_size=2), st.sampled_from(DTYPES), st.none() | directions)
@@ -74,6 +82,10 @@ def test_isometry(indices, dtype, fused):
     assert_same(lambda nicole: recipe(nicole, itags=("a", "b", "c")))
 
 
+# =======================================================
+#                        isometry_n
+# =======================================================
+
 @few
 @given(index_lists(min_size=2, max_size=3), directions)
 def test_isometry_n(indices, direction):
@@ -91,6 +103,10 @@ def test_isometry_n(indices, direction):
         lambda nicole: recipe(nicole, itags=[f"t{axis}" for axis in range(len(indices) + 1)])
     )
 
+
+# =======================================================
+#                         refusals
+# =======================================================
 
 @pytest.mark.parametrize(
     "call",

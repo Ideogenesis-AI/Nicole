@@ -63,8 +63,9 @@ def storages(tensor):
     return {block.untyped_storage().data_ptr() for block in tensor.data.values()}
 
 
-# Module layout
-
+# =======================================================
+#                      module layout
+# =======================================================
 
 def test_module_is_importable_by_its_path():
     """The submodule is registered under its full name, with every function exported."""
@@ -85,8 +86,9 @@ def test_module_has_the_names_the_prototype_imports():
     assert maneuver_module.dg is engine.symmetry.delegate
 
 
-# Storage and group of the outcomes
-
+# =======================================================
+#            storage and group of the outcomes
+# =======================================================
 
 @pytest.mark.parametrize(
     "function, method",
@@ -124,8 +126,9 @@ def test_outcomes_share_the_group_object_of_their_operands():
         assert outcome.group is group
 
 
-# Forms of the arguments
-
+# =======================================================
+#                  forms of the arguments
+# =======================================================
 
 def test_allclose_refuses_other_objects():
     """Only two tensors are compared, as in the prototype."""

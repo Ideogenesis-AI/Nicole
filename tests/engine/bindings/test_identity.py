@@ -44,6 +44,10 @@ def index(direction=Direction.OUT, group=None):
     return Index(direction, group or engine.U1Group(), (Sector(0, 1), Sector(1, 2)))
 
 
+# =======================================================
+#                          module
+# =======================================================
+
 def test_module_is_importable_by_its_path():
     """The submodule is registered under its full name, with every function exported."""
     assert identity_module.__name__ == "nicole._engine.identity"
@@ -61,6 +65,10 @@ def test_module_has_the_names_the_prototype_imports():
     assert identity_module.Direction is Direction
     assert identity_module.dg is engine.symmetry.delegate
 
+
+# =======================================================
+#                  forms of the arguments
+# =======================================================
 
 def test_keywords_default_as_in_the_prototype():
     """The blocks are double on the CPU, and the direction of an `isometry_n` is OUT."""
@@ -95,6 +103,10 @@ def test_keywords_are_applied():
     assert fused.indices[-1].direction == Direction.IN
 
 
+# =======================================================
+#                         outcomes
+# =======================================================
+
 def test_outcomes_share_the_group_object_of_their_indices():
     """Every tensor returned carries the very group object of its indices."""
     group = engine.SU2Group()
@@ -106,6 +118,10 @@ def test_outcomes_share_the_group_object_of_their_indices():
     ]:
         assert tensor.group is group
 
+
+# =======================================================
+#                         refusals
+# =======================================================
 
 def test_tags_of_the_wrong_number_are_refused():
     """There is one tag per index of the tensor returned."""

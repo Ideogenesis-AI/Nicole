@@ -1,4 +1,4 @@
-# Copyright (C) 2026 Changkai Zhang.
+# Copyright (C) 2025-2026 Changkai Zhang.
 #
 # This file is part of Nicole library.
 #
@@ -16,55 +16,72 @@
 # along with Nicole. If not, see <https://www.gnu.org/licenses/>.
 
 
-"""Tests for ProductGroup: multiple independent symmetries."""
+"""Tests for `ProductGroup`, a product of independent symmetries.
+
+The arguments section holds the construction rules, the refusals and the
+validation of charges. The correctness section checks that every operation of a
+product is that of its components, slot by slot, over products of two and three
+components with and without SU(2), then gives worked examples. The axioms shared
+by every group live in `test_group_elem.py`.
+"""
+
+import itertools
+import math
 
 import pytest
-
-from ..utils import OpaqueGroup
 
 from nicole.symmetry.abelian import U1Group, Z2Group
 from nicole.symmetry.product import ProductGroup
 from nicole.symmetry.unitary import SU2Group
 
+from ..utils import OpaqueGroup
 
-# Basic ProductGroup creation tests
+PRODUCTS = {
+    "U1xU1": [U1Group, U1Group],
+    "U1xZ2": [U1Group, Z2Group],
+    "Z2xU1": [Z2Group, U1Group],
+    "U1xU1xZ2": [U1Group, U1Group, Z2Group],
+    "U1xSU2": [U1Group, SU2Group],
+    "Z2xSU2": [Z2Group, SU2Group],
+    "U1xZ2xSU2": [U1Group, Z2Group, SU2Group],
+}
 
-def test_product_group_creation_u1_u1():
-    """Test creating U1×U1 product group."""
-    group = ProductGroup([U1Group(), U1Group()])
-    assert group.num_components == 2
-    assert group.neutral == (0, 0)
-    assert group.name == "U1×U1"
-
-
-def test_product_group_creation_u1_z2():
-    """Test creating U1×Z2 product group."""
-    group = ProductGroup([U1Group(), Z2Group()])
-    assert group.num_components == 2
-    assert group.neutral == (0, 0)
-    assert group.name == "U1×Z2"
+# Sample charges of each component type.
+_SAMPLES = {U1Group: (-2, 0, 1, 3), Z2Group: (0, 1), SU2Group: (0, 1, 2, 3)}
 
 
-def test_product_group_creation_three_components():
-    """Test creating U1×U1×Z2 product group."""
-    group = ProductGroup([U1Group(), U1Group(), Z2Group()])
-    assert group.num_components == 3
-    assert group.neutral == (0, 0, 0)
-    assert group.name == "U1×U1×Z2"
+def _product(name):
+    """The product group of `name`."""
+    return ProductGroup([factory() for factory in PRODUCTS[name]])
 
 
-def test_product_group_creation_empty_fails():
-    """Test that creating ProductGroup with no components fails."""
-    with pytest.raises(ValueError, match="at least one component"):
-        ProductGroup([])
+def _components(group):
+    """The components of `group`, in order."""
+    return [group.get_component(i) for i in range(group.num_components)]
 
 
-@pytest.mark.proto_only
-def test_product_group_creation_non_abelian_at_end_allowed():
-    """Test that UnitaryGroup is allowed at the end."""
-    # Create a mock UnitaryGroup
+def _charges(name):
+    """Product charges that cycle through the samples of each component."""
+    samples = [_SAMPLES[factory] for factory in PRODUCTS[name]]
+    return [tuple(s[i % len(s)] for s in samples) for i in range(max(map(len, samples)))]
+
+
+def _componentwise_channels(group, *qs):
+    """Channels of a fusion, assembled from the fusion of each component."""
+    per_slot = []
+    for i, component in enumerate(_components(group)):
+        slot = tuple(q[i] for q in qs)
+        if component.is_abelian:
+            per_slot.append((component.fuse_unique(*slot),))
+        else:
+            per_slot.append(component.fuse_channels(*slot))
+    return set(itertools.product(*per_slot))
+
+
+def _mock_unitary():
+    """A minimal unitary group, defined on the prototype base class."""
     from nicole.symmetry.base import UnitaryGroup
-    
+
     class MockUnitary(UnitaryGroup):
         @property
         def name(self):
@@ -78,41 +95,7 @@ def test_product_group_creation_non_abelian_at_end_allowed():
             return q
 
         def irrep_dim(self, q):
-            return 1  # Mock: return trivial dimension
-
-        def fuse_channels(self, q1, q2):
-            return (0, 1, 2)  # Mock: return some channels
-
-        def equal(self, a, b):
-            return a == b
-
-        def validate_charge(self, q):
-            pass
-    
-    # Should succeed: UnitaryGroup at end
-    group = ProductGroup([U1Group(), MockUnitary()])
-    assert group.num_components == 2
-
-
-@pytest.mark.proto_only
-def test_product_group_creation_non_abelian_not_at_end_fails():
-    """Test that UnitaryGroup not at end is rejected."""
-    from nicole.symmetry.base import UnitaryGroup
-    
-    class MockUnitary(UnitaryGroup):
-        @property
-        def name(self):
-            return "SU2"
-
-        @property
-        def neutral(self):
-            return 0
-
-        def dual(self, q):
-            return q
-
-        def irrep_dim(self, q):
-            return 1  # Mock: return trivial dimension
+            return 1
 
         def fuse_channels(self, q1, q2):
             return (0, 1, 2)
@@ -122,345 +105,180 @@ def test_product_group_creation_non_abelian_not_at_end_fails():
 
         def validate_charge(self, q):
             pass
-    
-    # Should fail: UnitaryGroup not at end
-    with pytest.raises(ValueError, match="must be the last component"):
-        ProductGroup([MockUnitary(), U1Group()])
+
+    return MockUnitary()
 
 
-def test_product_group_creation_nested_fails():
-    """Test that nested ProductGroups are rejected."""
-    inner_group = ProductGroup([U1Group(), Z2Group()])
-    
-    # Should fail: nested ProductGroup not allowed
-    with pytest.raises(TypeError, match="Nested ProductGroups are not allowed"):
-        ProductGroup([U1Group(), inner_group])
-    
-    # Should also fail even if inner is first
-    with pytest.raises(TypeError, match="Nested ProductGroups are not allowed"):
-        ProductGroup([inner_group, U1Group()])
+# =======================================================
+#                 ProductGroup: arguments
+# =======================================================
+
+# construction
+
+@pytest.mark.parametrize("name", list(PRODUCTS))
+def test_product_keeps_its_components(name):
+    """A product lists its components, joins their names, and has a neutral
+    charge of one neutral entry per component."""
+    group = _product(name)
+    factories = PRODUCTS[name]
+    assert group.num_components == len(factories)
+    assert [type(c) for c in _components(group)] == factories
+    assert group.name == "×".join(factory().name for factory in factories)
+    assert group.neutral == tuple(factory().neutral for factory in factories)
+    assert group.is_abelian == (SU2Group not in factories)
 
 
-def test_product_group_rejects_non_group_component():
-    """ProductGroup rejects a component that is not a SymmetryGroup."""
-    with pytest.raises(TypeError, match="is not a SymmetryGroup instance"):
-        ProductGroup([U1Group(), "Z2"])
+def test_product_get_component_rejects_an_index_out_of_range():
+    """Components are numbered from zero."""
+    group = _product("U1xZ2")
+    for i in (2, -1):
+        with pytest.raises(IndexError, match="out of range"):
+            group.get_component(i)
 
 
-def test_product_group_rejects_several_unitary_components():
-    """ProductGroup rejects more than one unitary component."""
-    with pytest.raises(ValueError, match="at most one UnitaryGroup component"):
-        ProductGroup([SU2Group(), SU2Group()])
+# refusals
+
+@pytest.mark.parametrize(
+    "components, error, match",
+    [
+        (lambda: [], ValueError, "at least one component"),
+        (lambda: [U1Group(), _product("U1xZ2")], TypeError, "Nested ProductGroups are not allowed"),
+        (lambda: [_product("U1xZ2"), U1Group()], TypeError, "Nested ProductGroups are not allowed"),
+        (lambda: [U1Group(), "Z2"], TypeError, "is not a SymmetryGroup instance"),
+        (lambda: [SU2Group(), SU2Group()], ValueError, "at most one UnitaryGroup component"),
+    ],
+    ids=["empty", "nested-last", "nested-first", "not-a-group", "two-unitary"],
+)
+def test_product_rejects(components, error, match):
+    """A product needs components, none of them products, all groups, and at most
+    one unitary group."""
+    with pytest.raises(error, match=match):
+        ProductGroup(components())
 
 
 @pytest.mark.proto_only
-def test_product_group_rejects_unclassified_group():
-    """ProductGroup rejects a group that is neither Abelian nor unitary."""
+def test_product_rejects_an_unclassified_group():
+    """Each component is Abelian or unitary."""
     with pytest.raises(TypeError, match="must be AbelianGroup or UnitaryGroup"):
         ProductGroup([U1Group(), OpaqueGroup()])
 
 
-# is_abelian property tests
-
-def test_product_group_is_abelian_all_abelian():
-    """Test is_abelian returns True when all components are Abelian."""
-    group = ProductGroup([U1Group(), Z2Group()])
-    assert group.is_abelian is True
-    
-    group2 = ProductGroup([U1Group(), U1Group(), Z2Group()])
-    assert group2.is_abelian is True
-
-
-def test_product_group_is_abelian_with_unitary():
-    """Test is_abelian returns False when a UnitaryGroup component is present."""
-    from nicole.symmetry.unitary import SU2Group
-    
-    group = ProductGroup([U1Group(), SU2Group()])
-    assert group.is_abelian is False
-    
-    group2 = ProductGroup([U1Group(), Z2Group(), SU2Group()])
-    assert group2.is_abelian is False
-
-
-# Neutral element tests
-
-def test_product_group_neutral_u1_u1():
-    """Test neutral element for U1×U1."""
-    group = ProductGroup([U1Group(), U1Group()])
-    assert group.neutral == (0, 0)
-
-
-def test_product_group_neutral_u1_z2():
-    """Test neutral element for U1×Z2."""
-    group = ProductGroup([U1Group(), Z2Group()])
-    assert group.neutral == (0, 0)
-
-
-# Dual tests
-
-def test_product_group_dual_u1_u1():
-    """Test dual for U1×U1."""
-    group = ProductGroup([U1Group(), U1Group()])
-    assert group.dual((2, 3)) == (-2, -3)
-    assert group.dual((-1, 5)) == (1, -5)
-    assert group.dual((0, 0)) == (0, 0)
-
-
-def test_product_group_dual_u1_z2():
-    """Test dual for U1×Z2."""
-    group = ProductGroup([U1Group(), Z2Group()])
-    assert group.dual((3, 1)) == (-3, 1)
-    assert group.dual((-2, 0)) == (2, 0)
-    assert group.dual((0, 1)) == (0, 1)
-
-
-# irrep_dim tests
-
-def test_product_group_irrep_dim_u1_u1():
-    """Test irrep_dim for U1×U1 (always 1×1=1 for Abelian)."""
-    group = ProductGroup([U1Group(), U1Group()])
-    assert group.irrep_dim((0, 0)) == 1
-    assert group.irrep_dim((2, 3)) == 1
-    assert group.irrep_dim((-5, 10)) == 1
-
-
-def test_product_group_irrep_dim_u1_su2():
-    """Test irrep_dim for U1×SU(2) (product of constituent dims)."""
-    group = ProductGroup([U1Group(), SU2Group()])
-    # U1 always contributes 1, SU(2) contributes 2j+1
-    assert group.irrep_dim((0, 0)) == 1 * 1  # U1(any) × spin-0
-    assert group.irrep_dim((1, 1)) == 1 * 2  # U1(any) × spin-1/2
-    assert group.irrep_dim((0, 2)) == 1 * 3  # U1(any) × spin-1
-    assert group.irrep_dim((-3, 3)) == 1 * 4  # U1(any) × spin-3/2
-    assert group.irrep_dim((5, 4)) == 1 * 5  # U1(any) × spin-2
-
-
-def test_product_group_irrep_dim_z2_su2():
-    """Test irrep_dim for Z2×SU(2)."""
-    group = ProductGroup([Z2Group(), SU2Group()])
-    assert group.irrep_dim((0, 1)) == 1 * 2  # Z2 × spin-1/2
-    assert group.irrep_dim((1, 2)) == 1 * 3  # Z2 × spin-1
-
-
-# Fuse tests
-
-def test_product_group_fuse_unique_two_u1_u1():
-    """Test fusing two charges in U1×U1."""
-    group = ProductGroup([U1Group(), U1Group()])
-    assert group.fuse_unique((2, 3), (1, -1)) == (3, 2)
-    assert group.fuse_unique((0, 0), (5, 7)) == (5, 7)
-    assert group.fuse_unique((-2, 4), (2, -4)) == (0, 0)
-
-
-def test_product_group_fuse_unique_many_u1_u1():
-    """Test fusing multiple charges in U1×U1."""
-    group = ProductGroup([U1Group(), U1Group()])
-    assert group.fuse_unique((1, 2), (3, 4), (5, 6)) == (9, 12)
-    assert group.fuse_unique((2, -1), (-1, 3), (-1, -2)) == (0, 0)
-
-
-def test_product_group_fuse_unique_empty_u1_u1():
-    """Test fusing no charges returns neutral."""
-    group = ProductGroup([U1Group(), U1Group()])
-    assert group.fuse_unique() == (0, 0)
-
-
-def test_product_group_fuse_unique_u1_z2():
-    """Test fusing charges in U1×Z2."""
-    group = ProductGroup([U1Group(), Z2Group()])
-    assert group.fuse_unique((2, 1), (3, 0)) == (5, 1)
-    assert group.fuse_unique((1, 1), (2, 1)) == (3, 0)
-    assert group.fuse_unique((-5, 0), (5, 1)) == (0, 1)
-
-
-def test_product_group_fuse_channels_all_abelian():
-    """Test fuse_channels returns single result for all-Abelian groups."""
-    group = ProductGroup([U1Group(), Z2Group()])
-    result = group.fuse_channels((2, 1), (3, 0))
-    assert result == ((5, 1),)  # Single-element tuple
-    
-    result2 = group.fuse_channels((1, 1), (2, 1))
-    assert result2 == ((3, 0),)
-
-
-def test_product_group_fuse_channels_multi_abelian():
-    """Test fuse_channels with multiple charges for all-Abelian groups."""
-    group = ProductGroup([U1Group(), Z2Group()])
-    
-    # Three charges
-    result = group.fuse_channels((2, 1), (3, 0), (1, 1))
-    assert result == ((6, 0),)  # (2+3+1, (1+0+1)%2)
-    
-    # Four charges
-    result2 = group.fuse_channels((1, 1), (2, 1), (-1, 0), (3, 1))
-    assert result2 == ((5, 1),)  # (1+2-1+3, (1+1+0+1)%2)
-
-
-def test_product_group_fuse_channels_with_su2():
-    """Test fuse_channels with SU2Group component."""
-    from nicole.symmetry.unitary import SU2Group
-    
-    group = ProductGroup([U1Group(), SU2Group()])
-    
-    # Pairwise: U1 charge 1, SU2 spins 1⊗1 → (1,0) and (1,2)
-    result = group.fuse_channels((1, 1), (0, 1))
-    assert result == ((1, 0), (1, 2))
-    
-    # Three charges: U1 charges sum to 3, SU2 spins 1⊗1⊗1 → 1,3
-    result2 = group.fuse_channels((1, 1), (0, 1), (2, 1))
-    assert result2 == ((3, 1), (3, 3))
-    
-    # Check U1 component sums correctly
-    assert all(ch[0] == 3 for ch in result2)
-    # Check SU2 component gives correct channels
-    assert set(ch[1] for ch in result2) == {1, 3}
-
-
-def test_product_group_fuse_channels_single_charge():
-    """Test fuse_channels with single charge returns itself."""
-    group = ProductGroup([U1Group(), Z2Group()])
-    result = group.fuse_channels((2, 1))
-    assert result == ((2, 1),)
-    
-    from nicole.symmetry.unitary import SU2Group
-    group2 = ProductGroup([U1Group(), SU2Group()])
-    result2 = group2.fuse_channels((3, 2))
-    assert result2 == ((3, 2),)
-
-
-def test_product_group_fuse_channels_empty():
-    """Test fuse_channels with no charges returns neutral."""
-    group = ProductGroup([U1Group(), Z2Group()])
-    result = group.fuse_channels()
-    assert result == ((0, 0),)
-
-
-# Equal tests
-
-def test_product_group_equal_u1_u1():
-    """Test equality for U1×U1."""
-    group = ProductGroup([U1Group(), U1Group()])
-    assert group.equal((2, 3), (2, 3))
-    assert group.equal((0, 0), (0, 0))
-    assert not group.equal((2, 3), (3, 2))
-    assert not group.equal((1, 0), (0, 1))
-
-
-def test_product_group_equal_u1_z2():
-    """Test equality for U1×Z2."""
-    group = ProductGroup([U1Group(), Z2Group()])
-    assert group.equal((5, 1), (5, 1))
-    assert group.equal((0, 0), (0, 0))
-    assert not group.equal((5, 1), (5, 0))
-    assert not group.equal((1, 1), (2, 1))
-
-
-# Charge validation tests
-
-def test_product_group_validate_valid_charges():
-    """Test validation of valid charges."""
-    group = ProductGroup([U1Group(), U1Group()])
-    group.validate_charge((0, 0))
-    group.validate_charge((5, -3))
-    group.validate_charge((-10, 100))
-
-
-def test_product_group_validate_wrong_type():
-    """Test that non-tuple charges are rejected."""
-    group = ProductGroup([U1Group(), U1Group()])
-    with pytest.raises(TypeError, match="must be a tuple"):
-        group.validate_charge(5)
-    with pytest.raises(TypeError, match="must be a tuple"):
-        group.validate_charge([2, 3])
-
-
-def test_product_group_validate_wrong_length():
-    """Test that wrong-length tuples are rejected."""
-    group = ProductGroup([U1Group(), U1Group()])
-    with pytest.raises(ValueError, match="length.*does not match"):
-        group.validate_charge((1,))
-    with pytest.raises(ValueError, match="length.*does not match"):
-        group.validate_charge((1, 2, 3))
-
-
-def test_product_group_validate_invalid_component():
-    """Test that invalid component charges are rejected."""
-    group = ProductGroup([U1Group(), Z2Group()])
-    with pytest.raises(ValueError, match="Invalid charge for component"):
-        group.validate_charge((3, 2))  # Z2 charge must be 0 or 1
-    with pytest.raises(ValueError, match="Invalid charge for component"):
-        group.validate_charge((3.5, 0))  # U1 charge must be int
-
-
-# Component access tests
-
-def test_product_group_get_component():
-    """Test accessing individual components."""
-    group = ProductGroup([U1Group(), Z2Group()])
-    comp0 = group.get_component(0)
-    comp1 = group.get_component(1)
-    assert isinstance(comp0, U1Group)
-    assert isinstance(comp1, Z2Group)
-
-
-def test_product_group_get_component_out_of_range():
-    """Test that out-of-range component access fails."""
-    group = ProductGroup([U1Group(), Z2Group()])
-    with pytest.raises(IndexError, match="out of range"):
-        group.get_component(2)
-    with pytest.raises(IndexError, match="out of range"):
-        group.get_component(-1)
-
-
-# Equality and hashing tests
-
-def test_product_group_equality():
-    """Test that ProductGroup instances are equal if components match."""
-    group1 = ProductGroup([U1Group(), Z2Group()])
-    group2 = ProductGroup([U1Group(), Z2Group()])
-    assert group1 == group2
-
-
-def test_product_group_inequality_different_components():
-    """Test that ProductGroup instances with different components are not equal."""
-    group1 = ProductGroup([U1Group(), Z2Group()])
-    group2 = ProductGroup([U1Group(), U1Group()])
-    assert group1 != group2
-
-
-def test_product_group_inequality_different_order():
-    """Test that ProductGroup instances with different order are not equal."""
-    group1 = ProductGroup([U1Group(), Z2Group()])
-    group2 = ProductGroup([Z2Group(), U1Group()])
-    assert group1 != group2
-
-
-def test_product_group_hashable():
-    """Test that ProductGroup is hashable."""
-    group1 = ProductGroup([U1Group(), Z2Group()])
-    group2 = ProductGroup([U1Group(), Z2Group()])
-    group3 = ProductGroup([U1Group(), U1Group()])
-    
-    # Can use as dict keys
-    d = {group1: "value1", group3: "value3"}
-    assert d[group2] == "value1"  # group1 == group2
-
-
-# Name tests
-
-def test_product_group_name_u1_z2():
-    """Test name property for U1×Z2."""
-    group = ProductGroup([U1Group(), Z2Group()])
-    assert group.name == "U1×Z2"
-
-
-def test_product_group_name_z2_u1():
-    """Test name property for Z2×U1."""
-    group = ProductGroup([Z2Group(), U1Group()])
-    assert group.name == "Z2×U1"
-
-
-def test_product_group_name_three_components():
-    """Test name property for U1×U1×Z2."""
-    group = ProductGroup([U1Group(), U1Group(), Z2Group()])
-    assert group.name == "U1×U1×Z2"
+@pytest.mark.proto_only
+def test_product_places_a_unitary_group_last():
+    """Any unitary group, not only SU(2), must be the last component."""
+    assert ProductGroup([U1Group(), _mock_unitary()]).num_components == 2
+    with pytest.raises(ValueError, match="must be the last component"):
+        ProductGroup([_mock_unitary(), U1Group()])
+
+
+# validation of charges
+
+@pytest.mark.parametrize(
+    "charge, error, match",
+    [
+        (5, TypeError, "must be a tuple"),
+        ([2, 3], TypeError, "must be a tuple"),
+        ((1,), ValueError, "length.*does not match"),
+        ((1, 2, 3), ValueError, "length.*does not match"),
+        ((3, 2), ValueError, "Invalid charge for component"),
+        ((3.5, 0), ValueError, "Invalid charge for component"),
+    ],
+    ids=["int", "list", "short", "long", "bad-Z2", "bad-U1"],
+)
+def test_product_validate_charge_rejects(charge, error, match):
+    """A product charge is a tuple of one valid charge per component."""
+    with pytest.raises(error, match=match):
+        _product("U1xZ2").validate_charge(charge)
+
+
+@pytest.mark.parametrize("name", list(PRODUCTS))
+def test_product_validate_charge_accepts_valid_charges(name):
+    """Tuples of valid component charges pass."""
+    group = _product(name)
+    for q in _charges(name):
+        group.validate_charge(q)
+
+
+# =======================================================
+#                ProductGroup: correctness
+# =======================================================
+
+# slot by slot
+
+@pytest.mark.parametrize("name", list(PRODUCTS))
+def test_product_operations_are_componentwise(name):
+    """Dual, irrep dimension and equality act on each slot; the irrep dimension
+    is the product over the slots."""
+    group = _product(name)
+    components = _components(group)
+    for q in _charges(name):
+        assert group.dual(q) == tuple(c.dual(x) for c, x in zip(components, q))
+        assert group.irrep_dim(q) == math.prod(c.irrep_dim(x) for c, x in zip(components, q))
+    for a, b in itertools.product(_charges(name), repeat=2):
+        assert group.equal(a, b) == (a == b)
+
+
+@pytest.mark.parametrize("name", list(PRODUCTS))
+@pytest.mark.parametrize("count", [0, 1, 2, 3])
+def test_product_fusion_is_componentwise(name, count):
+    """The channels of a fusion are the products of the channels of each slot; an
+    Abelian product fuses to one channel, also reported by `fuse_unique`."""
+    group = _product(name)
+    charges = _charges(name)
+    for qs in itertools.product(charges, repeat=count):
+        channels = group.fuse_channels(*qs)
+        assert set(channels) == _componentwise_channels(group, *qs)
+        if group.is_abelian:
+            assert channels == (group.fuse_unique(*qs),)
+
+
+@pytest.mark.parametrize("name", ["U1xSU2", "Z2xSU2", "U1xZ2xSU2"])
+def test_generic_product_has_no_unique_fusion(name):
+    """A product with SU(2) refuses `fuse_unique`."""
+    group = _product(name)
+    with pytest.raises(TypeError, match="non-Abelian component"):
+        group.fuse_unique(group.neutral, group.neutral)
+
+
+# examples
+
+@pytest.mark.parametrize(
+    "name, qs, channels",
+    [
+        ("U1xU1", ((2, 3), (1, -1)), ((3, 2),)),
+        ("U1xU1", ((1, 2), (3, 4), (5, 6)), ((9, 12),)),
+        ("U1xU1", ((2, -1), (-1, 3), (-1, -2)), ((0, 0),)),
+        ("U1xZ2", ((1, 1), (2, 1)), ((3, 0),)),
+        ("U1xZ2", ((-5, 0), (5, 1)), ((0, 1),)),
+        ("U1xZ2", ((1, 1), (2, 1), (-1, 0), (3, 1)), ((5, 1),)),
+        ("U1xSU2", ((1, 1), (0, 1)), ((1, 0), (1, 2))),
+        ("U1xSU2", ((1, 1), (0, 1), (2, 1)), ((3, 1), (3, 3))),
+        ("U1xSU2", ((3, 2),), ((3, 2),)),
+    ],
+)
+def test_product_fusion_examples(name, qs, channels):
+    """Worked examples of fusion in products."""
+    assert _product(name).fuse_channels(*qs) == channels
+
+
+@pytest.mark.parametrize(
+    "name, charge, dual, irrep_dim",
+    [("U1xU1", (-1, 5), (1, -5), 1), ("U1xZ2", (3, 1), (-3, 1), 1),
+     ("U1xSU2", (-3, 3), (3, 3), 4), ("Z2xSU2", (1, 2), (1, 2), 3)],
+)
+def test_product_dual_and_dimension_examples(name, charge, dual, irrep_dim):
+    """Worked examples of duals and irrep dimensions in products."""
+    group = _product(name)
+    assert group.dual(charge) == dual
+    assert group.irrep_dim(charge) == irrep_dim
+
+
+# equality and hashing
+
+def test_products_compare_by_their_components_in_order():
+    """Products are equal, and hash alike, when their components match in order."""
+    assert _product("U1xZ2") == _product("U1xZ2")
+    assert _product("U1xZ2") != _product("U1xU1")
+    assert _product("U1xZ2") != _product("Z2xU1")
+    table = {_product("U1xZ2"): "first", _product("U1xU1"): "second"}
+    assert table[_product("U1xZ2")] == "first"

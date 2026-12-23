@@ -23,6 +23,8 @@ cover what only the bindings decide: the module layout, the live views of `data`
 `intw`, the identity of the objects returned, and the conversion of arguments.
 """
 
+import copy
+import pickle
 import sys
 from collections.abc import MutableMapping
 
@@ -63,8 +65,9 @@ def u1_tensor(seed=0):
     return Tensor.random(list(u1_pair()), seed=seed)
 
 
-# Module
-
+# =======================================================
+#                          module
+# =======================================================
 
 def test_module_is_importable_by_its_path():
     """The submodule is registered in `sys.modules` under its full name."""
@@ -89,8 +92,9 @@ def test_importing_turns_autograd_off():
     assert not torch.is_grad_enabled()
 
 
-# Construction
-
+# =======================================================
+#                       construction
+# =======================================================
 
 def test_construction_keeps_the_given_indices_and_copies_the_blocks():
     """The tensor returns the `Index` objects it was given and owns its dict of blocks."""
@@ -114,6 +118,8 @@ def test_match_args_are_the_dataclass_fields():
     match Tensor.from_scalar(2.0):
         case Tensor(indices, itags, data):
             assert indices == () and itags == () and len(data) == 1
+        case _:
+            pytest.fail("the pattern did not match")
 
 
 @pytest.mark.parametrize(
@@ -148,8 +154,9 @@ def test_zeros_and_scalars_take_their_options():
     assert scalar.is_scalar()
 
 
-# Views
-
+# =======================================================
+#                          views
+# =======================================================
 
 def test_views_are_live_mutable_mappings():
     """`data` is one view object per tensor, and edits through it show in the tensor."""
@@ -249,8 +256,9 @@ def test_intertwiners_are_bridges_in_a_view():
         len(view)
 
 
-# Setters
-
+# =======================================================
+#                         setters
+# =======================================================
 
 def test_setters_replace_whole_fields():
     """Assigning a field replaces it unchecked, as assigning a dataclass field does."""
@@ -269,8 +277,9 @@ def test_setters_replace_whole_fields():
     assert tensor.label == "renamed"
 
 
-# Dtype, device, and autograd
-
+# =======================================================
+#               dtype, device, and autograd
+# =======================================================
 
 def test_unchanged_tensors_are_returned_as_they_are():
     """`to`, `cpu`, and `real` return the tensor itself when nothing changes."""
@@ -304,8 +313,9 @@ def test_gradients_reach_the_blocks():
     assert scalar.data[()].grad.item() == 3.0
 
 
-# Arithmetic
-
+# =======================================================
+#                        arithmetic
+# =======================================================
 
 def test_operators_return_not_implemented_for_other_types():
     """A tensor meets only tensors and Python numbers."""
@@ -339,8 +349,9 @@ def test_tensors_are_unhashable():
         hash(u1_tensor())
 
 
-# Structure
-
+# =======================================================
+#                        structure
+# =======================================================
 
 def test_in_place_operations_return_the_tensor_itself():
     """With `in_place`, the tensor is edited and returned; without, a new one is."""
@@ -404,8 +415,9 @@ def test_retag_modes():
     assert tensor.itags == ("x", "y")
 
 
-# Text and access by position
-
+# =======================================================
+#               text and access by position
+# =======================================================
 
 def test_show_prints_the_selected_blocks(capsys):
     """`show` prints the summary of the blocks at the given positions."""
@@ -421,6 +433,85 @@ def test_clone_shares_the_index_objects():
     tensor = u1_tensor()
     cloned = tensor.clone()
     assert all(a is b for a, b in zip(tensor.indices, cloned.indices, strict=True))
+
+
+# =======================================================
+#                    copies and pickle
+# =======================================================
+
+def _pickled(tensor):
+    """The tensor after a round trip through pickle."""
+    return pickle.loads(pickle.dumps(tensor))
+
+
+@pytest.mark.parametrize("duplicate", [copy.copy, copy.deepcopy, _pickled])
+@pytest.mark.parametrize("pair", [u1_pair, su2_pair])
+def test_tensor_survives_pickle_and_copies(duplicate, pair):
+    """A copy is an equal tensor of the same fields, an SU(2) one included."""
+    tensor = Tensor.random(list(pair()), itags=["a", "b"], seed=0)
+    tensor.label = "T"
+    twin = duplicate(tensor)
+    assert twin is not tensor
+    assert twin == tensor
+    assert (twin.itags, twin.label, twin.dtype) == (tensor.itags, tensor.label, tensor.dtype)
+    assert (twin.intw is None) == (tensor.intw is None)
+
+
+def test_scalars_and_empty_tensors_survive_pickle():
+    """A tensor without indices or without blocks keeps its label and dtype."""
+    scalar = _pickled(Tensor.from_scalar(1 + 2j, dtype=torch.complex128, label="z"))
+    assert scalar.item() == 1 + 2j and scalar.label == "z"
+    assert scalar.dtype is torch.complex128
+    empty = _pickled(Tensor(list(u1_pair()), ["a", "b"], {}, dtype=torch.float32))
+    assert len(empty.data) == 0 and empty.dtype is torch.float32
+
+
+def test_shallow_copies_share_the_blocks_and_not_the_mappings():
+    """`copy.copy` shares the storage, and a block stored in the copy stays in it."""
+    tensor = Tensor.random(list(su2_pair()), seed=0)
+    twin = copy.copy(tensor)
+    assert all(a is b for a, b in zip(tensor.indices, twin.indices, strict=True))
+    assert twin.data[(1, 1)].data_ptr() == tensor.data[(1, 1)].data_ptr()
+    assert twin.intw[(1, 1)].weights.data_ptr() == tensor.intw[(1, 1)].weights.data_ptr()
+    del twin.data[(1, 1)]
+    assert (1, 1) in tensor.data
+
+
+def test_deep_copies_own_their_storage_and_share_the_indices():
+    """`copy.deepcopy` copies the blocks and the weights, and keeps the immutable indices."""
+    tensor = Tensor.random(list(su2_pair()), seed=0)
+    twin = copy.deepcopy(tensor)
+    assert all(a is b for a, b in zip(tensor.indices, twin.indices, strict=True))
+    assert twin.data[(1, 1)].data_ptr() != tensor.data[(1, 1)].data_ptr()
+    assert twin.intw[(1, 1)].weights.data_ptr() != tensor.intw[(1, 1)].weights.data_ptr()
+    twin.data[(1, 1)].zero_()
+    assert tensor.data[(1, 1)].norm() > 0
+    pair = copy.deepcopy([tensor, tensor])
+    assert pair[0] is pair[1]
+
+
+def test_deep_copies_follow_torch_on_autograd():
+    """A leaf block is copied into a leaf with its gradient, and a computed one raises."""
+    leaf = Tensor.from_scalar(2.0)
+    leaf.requires_grad = True
+    with torch.enable_grad():
+        (leaf * 3).backward()
+    twin = copy.deepcopy(leaf)
+    assert twin.requires_grad and twin.data[()].is_leaf
+    assert twin.data[()].grad.item() == 3.0
+    with torch.enable_grad():
+        computed = leaf * 3
+    with pytest.raises(RuntimeError, match="graph leaves"):
+        copy.deepcopy(computed)
+
+
+@pytest.mark.parametrize("duplicate", [copy.copy, copy.deepcopy, _pickled])
+def test_bridge_survives_pickle_and_copies(duplicate):
+    """A bridge goes through the edges of its `yuzuha.CGSpec`, which does not pickle."""
+    bridge = Tensor.random(list(su2_pair()), seed=0).intw[(1, 1)]
+    twin = duplicate(bridge)
+    assert twin == bridge
+    assert twin.cgspec == bridge.cgspec
 
 
 def test_blocks_are_reached_by_position():

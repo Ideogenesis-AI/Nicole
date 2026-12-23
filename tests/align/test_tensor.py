@@ -33,8 +33,10 @@ operation keeps the order of its keys alike.
 from __future__ import annotations
 
 import contextlib
+import copy
 import io
 import math
+import pickle
 import re
 from types import ModuleType
 from typing import Any, Callable, List
@@ -75,8 +77,9 @@ PROMOTED = (
 )
 
 
-# Tensors
-
+# =======================================================
+#                         tensors
+# =======================================================
 
 def small_charges(spec: Spec) -> st.SearchStrategy:
     """Valid charges of a spec, few enough that random indices share many."""
@@ -198,8 +201,9 @@ def assert_same(recipe: Callable[[ModuleType], Any], ordered: bool = True) -> No
     assert_same_tensor(prototype, engine, ordered)
 
 
-# Construction
-
+# =======================================================
+#                       construction
+# =======================================================
 
 @few
 @given(families(min_size=0), seeds, st.sampled_from(DTYPES))
@@ -313,8 +317,75 @@ def test_sum_promotes_as_torch(left):
         assert_same_outcome(recipe)
 
 
-# Norm and display
+# =======================================================
+#                    copies and pickle
+# =======================================================
 
+def pickled(tensor: Any) -> Any:
+    """The tensor after a round trip through pickle."""
+    return pickle.loads(pickle.dumps(tensor))
+
+
+@few
+@given(families(min_size=0), seeds, st.sampled_from([copy.copy, copy.deepcopy, pickled]))
+def test_copies(family, seed, duplicate):
+    """A shallow copy, a deep copy, and a round trip through pickle agree, generic
+    tensors included."""
+    if len(family) == 1:
+        family = family * 2
+    assert_same(lambda nicole: duplicate(random_tensor(nicole, family, seed)))
+
+
+def test_copies_share_storage_alike():
+    """A shallow copy shares the blocks and the weights in dicts of its own, and a deep
+    copy owns them."""
+
+    def recipe(nicole):
+        index = nicole.Index(
+            nicole.Direction.OUT, nicole.SU2Group(), (nicole.Sector(0, 1), nicole.Sector(1, 2))
+        )
+        tensor = nicole.Tensor.random([index, index.flip()], seed=0)
+        key = (1, 1)
+        shared = tuple(
+            (
+                twin.data[key].data_ptr() == tensor.data[key].data_ptr(),
+                twin.intw[key].weights.data_ptr() == tensor.intw[key].weights.data_ptr(),
+            )
+            for twin in (copy.copy(tensor), copy.deepcopy(tensor))
+        )
+        shallow = copy.copy(tensor)
+        del shallow.data[key]
+        del shallow.intw[key]
+        return shared, key in tensor.data, key in tensor.intw
+
+    assert_same_outcome(recipe)
+
+
+def test_deep_copies_follow_torch_on_autograd():
+    """A block that tracks gradients is copied into a leaf with its gradient, and one
+    computed from others is refused, message included."""
+
+    def leaf(nicole):
+        scalar = nicole.Tensor.from_scalar(2.0)
+        scalar.requires_grad = True
+        with torch.enable_grad():
+            (scalar * 3).backward()
+        block = copy.deepcopy(scalar).data[()]
+        return block.requires_grad, block.is_leaf, block.grad.item()
+
+    def computed(nicole):
+        scalar = nicole.Tensor.from_scalar(2.0)
+        scalar.requires_grad = True
+        with torch.enable_grad():
+            copy.deepcopy(scalar * 3)
+
+    assert_same_outcome(leaf)
+    assert_same_outcome(computed)
+
+
+# =======================================================
+#                     norm and display
+# =======================================================
 
 @few
 @given(families(), seeds, st.sampled_from(DTYPES))
@@ -388,8 +459,9 @@ def test_show(family, seed):
     assert_same_outcome(recipe)
 
 
-# Arithmetic
-
+# =======================================================
+#                        arithmetic
+# =======================================================
 
 @few
 @given(families(), seeds, seeds, st.sampled_from(DTYPES), st.sampled_from(DTYPES))
@@ -450,8 +522,9 @@ def test_equality(family, seed_a, seed_b):
     assert_same_outcome(recipe)
 
 
-# Structure
-
+# =======================================================
+#                        structure
+# =======================================================
 
 @few
 @given(families(), seeds, st.sampled_from(DTYPES))
@@ -492,17 +565,35 @@ def test_real_and_imag(family, seed, dtype):
     assert_same(lambda nicole: random_tensor(nicole, family, seed, dtype).imag)
 
 
+def with_second_component(nicole: ModuleType, tensor: Any, seed: int) -> Any:
+    """A tensor whose generic blocks each gain a component of seeded data and weights.
+
+    A sum gives a block several components only where the bridges of its terms are not
+    collinear, which never happens for a matrix, so the components are added directly.
+    """
+    generator = torch.Generator().manual_seed(seed)
+    for key in list(tensor.intw or {}):
+        block, bridge = tensor.data[key], tensor.intw[key]
+        extra = torch.randn(block.shape, generator=generator, dtype=torch.float64)
+        row = torch.randn(1, bridge.weights.shape[1], generator=generator, dtype=torch.float64)
+        tensor.data[key] = torch.cat([block, extra.to(block.dtype)], dim=-1)
+        tensor.intw[key] = nicole.symmetry.delegate.Bridge(
+            bridge.cgspec, torch.cat([bridge.weights, row.to(bridge.weights.dtype)])
+        )
+    return tensor
+
+
 @few
 @given(families(), seeds, seeds)
 def test_regularize(family, seed_a, seed_b):
-    """Regularizing a sum, whose generic blocks have several components, agrees."""
+    """Regularizing a tensor whose generic blocks have two components agrees."""
 
     def recipe(nicole):
-        total = random_tensor(nicole, family, seed_a) + random_tensor(nicole, family, seed_b)
-        total.regularize()
-        return total
+        tensor = with_second_component(nicole, random_tensor(nicole, family, seed_a), seed_b)
+        tensor.regularize()
+        return tensor
 
-    assert_same(recipe, ordered=False)
+    assert_same(recipe)
 
 
 @few

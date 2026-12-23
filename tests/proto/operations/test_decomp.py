@@ -117,7 +117,11 @@ def _singular_values(S):
     return values
 
 
-# Arguments and errors
+# =======================================================
+#                    decomp: arguments
+# =======================================================
+
+# forms of axes and mode
 
 @pytest.mark.parametrize("group_name", ["U1", "SU2"])
 @pytest.mark.parametrize("mode", MODES)
@@ -145,6 +149,8 @@ def test_decomp_mode_is_case_insensitive(spelling, mode, axes):
         assert F.indices == E.indices
         assert allclose(F, E)
 
+
+# itags and flow
 
 @pytest.mark.parametrize("group_name", ["U1", "SU2"])
 @pytest.mark.parametrize("mode", MODES)
@@ -193,6 +199,8 @@ def test_decomp_flow_sets_the_bond_directions(group_name, mode, flow, row_direct
     _assert_reconstructs(T, factors)
 
 
+# repeated itags
+
 def test_decomp_positions_resolve_repeated_itags():
     """Rows given by position work on a tensor whose itags repeat."""
     T = random_tensor("U1", 3, seed=7)
@@ -202,6 +210,8 @@ def test_decomp_positions_resolve_repeated_itags():
     assert Vh.itags == ("_bond_R", "y")
     assert allclose(_product((U, S, Vh)), T, **_tolerance(T.dtype))
 
+
+# refusals
 
 def _error_case(case, group_name):
     """Tensor and arguments of one refused decomposition."""
@@ -280,7 +290,11 @@ def test_decomp_rejects_malformed_trunc(mode, trunc, match):
         decomp(T, 0, mode=mode, trunc=trunc)
 
 
-# Correctness
+# =======================================================
+#                   decomp: correctness
+# =======================================================
+
+# reconstruction
 
 def _assert_isometry(F, axes):
     """Contracting `F` with its conjugate over `axes` leaves the identity of the
@@ -294,17 +308,23 @@ def _assert_isometry(F, axes):
 
 
 # UR and LV are an SVD followed by a contraction, which
-# `test_decomp_modes_share_one_svd` checks up to order 6, so the costliest cases
-# run the three distinct kernels only.
+# `test_decomp_modes_share_one_svd` checks up to order 6, so the cases of order 6
+# run the three distinct kernels only. Z2xSU2 has the most blocks at order 6, so
+# there it runs one case per kernel, each with a different number of rows: every
+# kernel and every number of rows still meets Z2xSU2 at order 6, and every
+# pairing of them meets SU2 and U1xSU2.
+_Z2XSU2_ORDER_6 = {("SVD", "order-6-four"), ("RSVD", "order-6-single"), ("QR", "order-6-three")}
+
 _RECONSTRUCTION_CASES = [
-    pytest.param(*case.values, mode, id=f"{mode}-{case.id}")
-    for case in AXIS_CASES for mode in MODES
-    if case.values[0] < 6 or mode in ("SVD", "RSVD", "QR")
+    pytest.param(group_name, *case.values, mode, id=f"{mode}-{case.id}-{group_name}")
+    for case in AXIS_CASES for mode in MODES for group_name in GROUPS
+    if case.values[0] < 6
+    or mode in ("SVD", "RSVD", "QR")
+    and (group_name != "Z2xSU2" or (mode, case.id) in _Z2XSU2_ORDER_6)
 ]
 
 
-@pytest.mark.parametrize("group_name", GROUPS)
-@pytest.mark.parametrize("order, axes, mode", _RECONSTRUCTION_CASES)
+@pytest.mark.parametrize("group_name, order, axes, mode", _RECONSTRUCTION_CASES)
 def test_decomp_reconstructs_with_isometric_factors(group_name, order, axes, mode):
     """The factors conserve charge and contract back to the input. U and Q have
     orthonormal columns over the rows, and Vh and V orthonormal rows over the
@@ -322,6 +342,8 @@ def test_decomp_reconstructs_with_isometric_factors(group_name, order, axes, mod
         _assert_isometry(factors[-1], list(range(1, order - n_rows + 1)))
 
 
+# position sweeps
+
 @pytest.mark.parametrize("mode", MODES)
 def test_decomp_reconstructs_at_any_row_positions(row_case, mode):
     """The factors of a generic tensor contract back to it wherever its rows sit
@@ -333,6 +355,8 @@ def test_decomp_reconstructs_at_any_row_positions(row_case, mode):
     T = swept_tensor(group_name, order, flip, seed=23)
     _assert_reconstructs(T, _decomp(T, list(rows) if len(rows) > 1 else rows[0], mode))
 
+
+# modes and factors
 
 @pytest.mark.parametrize("group_name", GROUPS)
 @pytest.mark.parametrize("order, axes", [(3, 1), (4, [0, 2]), (6, [1, 3, 5])],
@@ -382,6 +406,8 @@ def test_decomp_keeps_the_dtype(group_name, mode, dtype):
     _assert_reconstructs(T, factors, dtype)
 
 
+# truncation
+
 def _spectrum(T, axes):
     """Singular values of the untruncated decomposition, largest first."""
     _, S, _ = decomp(T, axes)
@@ -396,9 +422,10 @@ def _expected_kept(spectrum, trunc):
 
 def _truncations(spectrum):
     """A `nkeep` that drops the smallest value, a `thresh` that keeps the larger
-    half, and both at once, so that each cuts something different."""
+    half, at least two values, and both at once, where `nkeep` drops one more,
+    so that each cuts something different and none drops every value."""
     values = [v for v, _ in spectrum]
-    half = len(values) // 2
+    half = max(2, len(values) // 2)
     middle = 0.5 * (values[half] + values[half - 1])
     return [{"nkeep": len(values) - 1}, {"thresh": middle},
             {"thresh": middle, "nkeep": half - 1}]

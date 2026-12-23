@@ -30,7 +30,7 @@ and accumulates coverage across runs through Hypothesis' example database.
 
 from __future__ import annotations
 
-from typing import List, Sequence, Tuple
+from typing import List, Tuple
 
 import pytest
 import torch
@@ -47,16 +47,15 @@ from nicole import (
     U1Group,
     Z2Group,
     allclose,
-    conj,
     contract,
     decomp,
     deserialize,
     identity,
     oplus,
-    permute,
     serialize,
-    transpose,
 )
+
+from ..builders import inverse
 from ..utils import assert_charge_neutral, assert_dtype_coherent
 
 
@@ -117,14 +116,6 @@ def tensor_and_permutation(draw) -> Tuple[Tensor, List[int]]:
     return tensor, list(order)
 
 
-def _invert(order: Sequence[int]) -> List[int]:
-    """Return the permutation that undoes `order`."""
-    inverse = [0] * len(order)
-    for position, axis in enumerate(order):
-        inverse[axis] = position
-    return inverse
-
-
 def _tolerance(dtype: torch.dtype) -> dict:
     """Return comparison tolerances appropriate to a dtype.
 
@@ -146,9 +137,9 @@ _SETTINGS = settings(
 )
 
 
-# ------------------------------------------------------------
-#   Structural invariants
-# ------------------------------------------------------------
+# =======================================================
+#                  structural invariants
+# =======================================================
 
 @_SETTINGS
 @given(tensors())
@@ -175,16 +166,16 @@ def test_clone_equals_the_original(tensor: Tensor):
     assert allclose(copy, tensor, **_tolerance(tensor.dtype))
 
 
-# ------------------------------------------------------------
-#   Involutions and round trips
-# ------------------------------------------------------------
+# =======================================================
+#               involutions and round trips
+# =======================================================
 
 @_SETTINGS
 @given(tensor_and_permutation())
 def test_permuting_by_the_inverse_order_restores_the_tensor(case):
     """Permuting axes and then applying the inverse permutation is the identity."""
     tensor, order = case
-    restored = permute(permute(tensor, order), _invert(order))
+    restored = tensor.permute(order).permute(inverse(order))
 
     assert restored.itags == tensor.itags
     assert restored.indices == tensor.indices
@@ -195,7 +186,7 @@ def test_permuting_by_the_inverse_order_restores_the_tensor(case):
 @given(tensors())
 def test_transpose_is_an_involution(tensor: Tensor):
     """Reversing every axis twice returns the original tensor."""
-    restored = transpose(transpose(tensor))
+    restored = tensor.transpose().transpose()
 
     assert restored.itags == tensor.itags
     assert allclose(restored, tensor, **_tolerance(tensor.dtype))
@@ -205,7 +196,7 @@ def test_transpose_is_an_involution(tensor: Tensor):
 @given(tensors())
 def test_conjugation_is_an_involution(tensor: Tensor):
     """Conjugating twice restores both the data and the index directions."""
-    restored = conj(conj(tensor))
+    restored = tensor.conj().conj()
 
     assert restored.indices == tensor.indices
     assert allclose(restored, tensor, **_tolerance(tensor.dtype))
@@ -225,16 +216,16 @@ def test_serialization_round_trip_preserves_the_tensor(tensor: Tensor):
         assert set(restored.intw) == set(tensor.intw)
 
 
-# ------------------------------------------------------------
-#   Norm and scale invariants
-# ------------------------------------------------------------
+# =======================================================
+#                     norm invariants
+# =======================================================
 
 @_SETTINGS
 @given(tensor_and_permutation())
 def test_permutation_preserves_the_norm(case):
     """Reordering axes moves data without changing the Frobenius norm."""
     tensor, order = case
-    permuted = permute(tensor, order)
+    permuted = tensor.permute(order)
 
     assert permuted.norm() == pytest.approx(tensor.norm(), rel=1e-5)
 
@@ -250,9 +241,9 @@ def test_trimming_zero_blocks_preserves_the_norm(tensor: Tensor):
     assert trimmed.norm() == pytest.approx(before, rel=1e-5)
 
 
-# ------------------------------------------------------------
-#   Operation invariants
-# ------------------------------------------------------------
+# =======================================================
+#                   operation invariants
+# =======================================================
 
 @_SETTINGS
 @given(tensors())
