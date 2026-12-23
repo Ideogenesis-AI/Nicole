@@ -575,6 +575,33 @@ impl PyTensor {
         self.derived(py, self.core()?, true)
     }
 
+    /// A deep copy, sharing the `Index` objects, which are immutable.
+    ///
+    /// Each block and each weight matrix is copied by `copy.deepcopy`, so
+    /// autograd is honored as torch honors it: a block that tracks gradients
+    /// is copied into a new leaf that tracks them, its gradient included, and
+    /// one computed from others raises `RuntimeError`.
+    fn __deepcopy__(&self, py: Python<'_>, memo: &Bound<'_, PyAny>) -> PyResult<Self> {
+        self.indices(py)?;
+        let deepcopy = py.import("copy")?.getattr("deepcopy")?;
+        let copy = |dense: &Dense| {
+            let copied = deepcopy.call1((tensor_to_py(py, dense.shallow_clone())?, memo))?;
+            tensor_from_py(&copied, |type_repr| {
+                format!("internal error: copy.deepcopy returned {type_repr}")
+            })
+        };
+        let mut core = self.core()?;
+        for block in core.data_mut().values_mut() {
+            *block = copy(block)?;
+        }
+        if let Some(intw) = core.intw_mut() {
+            for bridge in intw.values_mut() {
+                *bridge = Bridge::new(bridge.cgspec().clone(), copy(bridge.weights())?)?;
+            }
+        }
+        self.derived(py, core, true)
+    }
+
     /// Return block keys sorted in display order.
     #[getter]
     fn sorted_keys<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
