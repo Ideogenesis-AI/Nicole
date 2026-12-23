@@ -52,6 +52,8 @@ static CGSPEC: PyOnceLock<Py<PyType>> = PyOnceLock::new();
 static EDGE: PyOnceLock<Py<PyType>> = PyOnceLock::new();
 /// The class `yuzuha.Spin`.
 static SPIN: PyOnceLock<Py<PyType>> = PyOnceLock::new();
+/// The function `deserialize` of this module, as pickle finds it by name.
+static DESERIALIZE: PyOnceLock<Py<PyAny>> = PyOnceLock::new();
 
 /// Create `nicole._engine.symmetry.delegate` as a submodule of the symmetry
 /// package.
@@ -275,6 +277,19 @@ impl PyBridge {
         // The prototype is a frozen dataclass, which hashes the tuple of its
         // fields: the specification by value, the weights by identity.
         self.fields(py)?.hash()
+    }
+
+    /// Pickle the bridge as the dict of `serialize`, rebuilt by `deserialize`
+    /// on the device of the weights.
+    fn __reduce__<'py>(
+        slf: &Bound<'py, Self>,
+    ) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyTuple>)> {
+        let py = slf.py();
+        // A `yuzuha.CGSpec` does not pickle, and its edges do.
+        let deserialize =
+            DESERIALIZE.import(py, "nicole._engine.symmetry.delegate", "deserialize")?;
+        let args = PyTuple::new(py, [serialize(slf)?.into_any(), slf.get().device(py)?])?;
+        Ok((deserialize.clone(), args))
     }
 
     fn __repr__(&self, py: Python<'_>) -> PyResult<String> {

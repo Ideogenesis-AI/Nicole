@@ -801,6 +801,19 @@ class Tensor:
             dtype=self.dtype, label=self.label
         )
 
+    def __copy__(self) -> Tensor:
+        """Create a shallow copy that shares the blocks and the intertwiners.
+
+        The copy holds dicts of its own, so storing or removing a block in one tensor
+        leaves the other as it was.
+        """
+        twin = object.__new__(type(self))
+        twin.__dict__.update(self.__dict__)
+        twin.data = dict(self.data)
+        if self.intw is not None:
+            twin.intw = dict(self.intw)
+        return twin
+
     def _invalidate_sorted_keys(self) -> None:
         """Clear the sorted keys cache (call after modifying data)."""
         object.__setattr__(self, '_sorted_keys', None)

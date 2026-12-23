@@ -565,6 +565,77 @@ impl PyTensor {
         self.derived(py, self.core()?.deep_clone()?, true)
     }
 
+    /// A shallow copy, sharing the blocks and the intertwiners.
+    ///
+    /// Unlike a copy of the prototype's dataclass, which shares its dicts,
+    /// the copy has mappings of its own: storing or removing a block in one
+    /// tensor leaves the other as it was.
+    fn __copy__(&self, py: Python<'_>) -> PyResult<Self> {
+        self.indices(py)?;
+        self.derived(py, self.core()?, true)
+    }
+
+    /// A deep copy, sharing the `Index` objects, which are immutable.
+    ///
+    /// Each block and each weight matrix is copied by `copy.deepcopy`, so
+    /// autograd is honored as torch honors it: a block that tracks gradients
+    /// is copied into a new leaf that tracks them, its gradient included, and
+    /// one computed from others raises `RuntimeError`.
+    fn __deepcopy__(&self, py: Python<'_>, memo: &Bound<'_, PyAny>) -> PyResult<Self> {
+        self.indices(py)?;
+        let deepcopy = py.import("copy")?.getattr("deepcopy")?;
+        let copy = |dense: &Dense| {
+            let copied = deepcopy.call1((tensor_to_py(py, dense.shallow_clone())?, memo))?;
+            tensor_from_py(&copied, |type_repr| {
+                format!("internal error: copy.deepcopy returned {type_repr}")
+            })
+        };
+        let mut core = self.core()?;
+        for block in core.data_mut().values_mut() {
+            *block = copy(block)?;
+        }
+        if let Some(intw) = core.intw_mut() {
+            for bridge in intw.values_mut() {
+                *bridge = Bridge::new(bridge.cgspec().clone(), copy(bridge.weights())?)?;
+            }
+        }
+        self.derived(py, core, true)
+    }
+
+    /// Pickle the tensor as its fields, which the constructor takes back.
+    #[allow(clippy::type_complexity, reason = "the tuple pickle expects")]
+    fn __reduce__<'py>(
+        slf: &Bound<'py, Self>,
+    ) -> PyResult<(
+        Bound<'py, PyType>,
+        (
+            Py<PyTuple>,
+            Bound<'py, PyTuple>,
+            Bound<'py, PyDict>,
+            Option<Bound<'py, PyDict>>,
+            Bound<'py, PyAny>,
+            String,
+        ),
+    )> {
+        let py = slf.py();
+        let this = slf.get();
+        let has_intw = lock(&this.state)?.tensor.intw().is_some();
+        let intw = if has_intw {
+            Some(Field::Intertwiners.to_dict(py, &this.state)?)
+        } else {
+            None
+        };
+        let fields = (
+            this.indices(py)?,
+            this.itags(py)?,
+            Field::Blocks.to_dict(py, &this.state)?,
+            intw,
+            this.dtype(py)?,
+            this.label()?,
+        );
+        Ok((slf.get_type(), fields))
+    }
+
     /// Return block keys sorted in display order.
     #[getter]
     fn sorted_keys<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
@@ -1045,6 +1116,16 @@ impl Field {
         })
     }
 
+    /// A dict of the entries of the field, in order, sharing their values.
+    fn to_dict<'py>(self, py: Python<'py>, state: &State) -> PyResult<Bound<'py, PyDict>> {
+        let entries = self.entries(&*lock(state)?)?;
+        let dict = PyDict::new(py);
+        for (key, entry) in entries {
+            dict.set_item(charges_to_py(py, &key)?, entry_to_py(py, entry)?)?;
+        }
+        Ok(dict)
+    }
+
     /// The number of entries of the field.
     fn len(self, fields: &Fields) -> PyResult<usize> {
         Ok(match self {
@@ -1346,12 +1427,7 @@ impl PyTensorField {
 
     /// A dict of the entries, a shallow copy as `dict.copy` makes.
     fn copy<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
-        let entries = self.field.entries(&*lock(&self.state)?)?;
-        let dict = PyDict::new(py);
-        for (key, entry) in entries {
-            dict.set_item(charges_to_py(py, &key)?, entry_to_py(py, entry)?)?;
-        }
-        Ok(dict)
+        self.field.to_dict(py, &self.state)
     }
 
     fn __eq__(&self, other: &Bound<'_, PyAny>) -> PyResult<bool> {
