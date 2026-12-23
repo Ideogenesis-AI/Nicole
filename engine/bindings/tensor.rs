@@ -565,6 +565,16 @@ impl PyTensor {
         self.derived(py, self.core()?.deep_clone()?, true)
     }
 
+    /// A shallow copy, sharing the blocks and the intertwiners.
+    ///
+    /// Unlike a copy of the prototype's dataclass, which shares its dicts,
+    /// the copy has mappings of its own: storing or removing a block in one
+    /// tensor leaves the other as it was.
+    fn __copy__(&self, py: Python<'_>) -> PyResult<Self> {
+        self.indices(py)?;
+        self.derived(py, self.core()?, true)
+    }
+
     /// Return block keys sorted in display order.
     #[getter]
     fn sorted_keys<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
