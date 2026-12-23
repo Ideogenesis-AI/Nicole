@@ -34,21 +34,15 @@ env:
 # `libtorch_python`. Every wheel is therefore built natively, one per CPython
 # version, with torch installed into the very interpreter maturin targets.
 jobs:
-  linux:
-    name: Linux (${{ matrix.arch }}, Python ${{ matrix.python-version }})
-    runs-on: ${{ matrix.runner }}
+  linux-x86_64:
+    name: Linux (x86_64, Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
     # The manylinux_2_28 images match the glibc baseline of the torch wheels.
-    container: quay.io/pypa/manylinux_2_28_${{ matrix.arch }}
+    container: quay.io/pypa/manylinux_2_28_x86_64
     strategy:
       fail-fast: false
       matrix:
-        arch: [x86_64, aarch64]
         python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
-        include:
-          - arch: x86_64
-            runner: ubuntu-latest
-          - arch: aarch64
-            runner: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v7
 
@@ -60,7 +54,7 @@ jobs:
       - name: Cache Rust build artifacts
         uses: Swatinem/rust-cache@v2
         with:
-          key: ${{ matrix.arch }}-${{ matrix.python-version }}
+          key: x86_64-${{ matrix.python-version }}
 
       # torch-sys asks the `python3` on PATH where torch lives.
       - name: Select Python ${{ matrix.python-version }}
@@ -86,7 +80,57 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: wheels-linux-${{ matrix.arch }}-${{ matrix.python-version }}
+          name: wheels-linux-x86_64-${{ matrix.python-version }}
+          path: dist/*.whl
+          if-no-files-found: error
+
+  linux-aarch64:
+    name: Linux (aarch64, Python ${{ matrix.python-version }})
+    runs-on: ubuntu-24.04-arm
+    # The manylinux_2_28 images match the glibc baseline of the torch wheels.
+    container: quay.io/pypa/manylinux_2_28_aarch64
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      # torch-sys and PyO3 compile against the interpreter, so each Python
+      # keeps a cache of its own.
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: aarch64-${{ matrix.python-version }}
+
+      # torch-sys asks the `python3` on PATH where torch lives.
+      - name: Select Python ${{ matrix.python-version }}
+        run: |
+          tag="cp$(echo '${{ matrix.python-version }}' | tr -d .)"
+          echo "/opt/python/${tag}-${tag}/bin" >> "$GITHUB_PATH"
+
+      # The CPU index is where the torch wheel lives. Its dependencies are
+      # ordinary packages, taken from PyPI.
+      - name: Install build dependencies
+        run: |
+          python3 -m pip install "maturin>=1.0,<2.0"
+          python3 -m pip install "torch==${TORCH_CPU_VERSION}" \
+            --index-url "${TORCH_INDEX}" \
+            --extra-index-url https://pypi.org/simple
+
+      # `auditwheel = "skip"` leaves the platform tag to this flag. Building
+      # inside the image is what makes the tag true.
+      - name: Build wheel
+        run: >
+          maturin build --release --out dist --interpreter python3
+          --compatibility manylinux_2_28
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wheels-linux-aarch64-${{ matrix.python-version }}
           path: dist/*.whl
           if-no-files-found: error
 
@@ -212,108 +256,87 @@ jobs:
       - name: Run Rust tests
         run: cargo test --features test-utils
 
-  test:
-    name: Test (${{ matrix.os }}, Python ${{ matrix.python-version }}, ${{ matrix.engine }})
-    needs: [linux, macos, windows]
-    # A failed build would otherwise skip every cell. Cells whose wheel exists
-    # still run. A missing wheel fails the cell when that build failed, and
-    # skips it when that build was cancelled, so a cancelled runner does not
-    # turn the run into a failure.
+  # Each platform waits only on its own wheels, so Linux and Windows tests can
+  # start while macOS builds are still queued. A failed build would otherwise
+  # skip every cell of that platform. Cells whose wheel exists still run. A
+  # missing wheel fails the cell when that build failed, and skips it when
+  # that build was cancelled, so a cancelled runner does not turn the run
+  # into a failure.
+  test-linux-x86_64:
+    name: Test (ubuntu-latest, Python ${{ matrix.python-version }}, ${{ matrix.engine }})
+    needs: [linux-x86_64]
     if: ${{ !cancelled() }}
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        os:
-          - ubuntu-latest
-          - ubuntu-24.04-arm
-          - macos-latest
-          - windows-latest
         python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
         engine: [rust, python]
-        include:
-          - os: ubuntu-latest
-            artifact: wheels-linux-x86_64
-            build-job: Linux (x86_64
-          - os: ubuntu-24.04-arm
-            artifact: wheels-linux-aarch64
-            build-job: Linux (aarch64
-          - os: macos-latest
-            artifact: wheels-macos-arm64
-            build-job: macOS (arm64
-          - os: windows-latest
-            artifact: wheels-windows-x86_64
-            build-job: Windows (x86_64
     steps:
       - uses: actions/checkout@v7
-
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v7
+      - uses: ./.github/actions/test-wheel
         with:
           python-version: ${{ matrix.python-version }}
+          artifact: wheels-linux-x86_64-${{ matrix.python-version }}
+          build-job: Linux (x86_64, Python ${{ matrix.python-version }})
+          engine: ${{ matrix.engine }}
 
-      - name: Download built wheel
-        id: download
-        continue-on-error: true
-        uses: actions/download-artifact@v8
+  test-linux-aarch64:
+    name: Test (ubuntu-24.04-arm, Python ${{ matrix.python-version }}, ${{ matrix.engine }})
+    needs: [linux-aarch64]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+        engine: [rust, python]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/test-wheel
         with:
-          name: ${{ matrix.artifact }}-${{ matrix.python-version }}
-          path: dist
+          python-version: ${{ matrix.python-version }}
+          artifact: wheels-linux-aarch64-${{ matrix.python-version }}
+          build-job: Linux (aarch64, Python ${{ matrix.python-version }})
+          engine: ${{ matrix.engine }}
 
-      - name: Skip if the wheel build was cancelled
-        if: ${{ steps.download.outcome != 'success' }}
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BUILD_JOB: ${{ matrix.build-job }}, Python ${{ matrix.python-version }})
-        run: |
-          set -euo pipefail
-          conclusion=""
-          page=1
-          while true; do
-            payload="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/jobs?per_page=100&page=${page}")"
-            conclusion="$(printf '%s' "$payload" | jq -r --arg name "$BUILD_JOB" '.jobs[] | select(.name == $name) | .conclusion')"
-            count="$(printf '%s' "$payload" | jq '.jobs | length')"
-            if [ -n "$conclusion" ] || [ "$count" -lt 100 ]; then
-              break
-            fi
-            page=$((page + 1))
-          done
-          if [ "$conclusion" = "cancelled" ]; then
-            echo "The ${BUILD_JOB} job was cancelled, so this test is skipped."
-            exit 0
-          fi
-          echo "The wheel from ${BUILD_JOB} is missing (build result: ${conclusion:-unknown})."
-          exit 1
+  test-macos:
+    name: Test (macos-latest, Python ${{ matrix.python-version }}, ${{ matrix.engine }})
+    needs: [macos]
+    if: ${{ !cancelled() }}
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+        engine: [rust, python]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/test-wheel
+        with:
+          python-version: ${{ matrix.python-version }}
+          artifact: wheels-macos-arm64-${{ matrix.python-version }}
+          build-job: macOS (arm64, Python ${{ matrix.python-version }})
+          engine: ${{ matrix.engine }}
 
-      # NumPy and Yuzuha are not on the CPU index, so torch is installed on its
-      # own. Off Linux, PyPI's torch is already the CPU build, at exactly
-      # TORCH_VERSION. On Linux the CPU wheel is TORCH_CPU_VERSION.
-      - name: Install dependencies
-        if: ${{ steps.download.outcome == 'success' }}
-        shell: bash
-        run: |
-          if [ "${RUNNER_OS}" = "Linux" ]; then
-            python -m pip install "torch==${TORCH_CPU_VERSION}" \
-              --index-url "${TORCH_INDEX}" \
-              --extra-index-url https://pypi.org/simple
-          else
-            python -m pip install "torch==${TORCH_VERSION}"
-          fi
-          python -m pip install "numpy>=2.0" "yuzuha>=0.3" "pytest>=7.0" "hypothesis>=6.0"
-
-      # --no-index keeps pip from substituting a published release for the wheel
-      # under test; dependencies are already installed above.
-      - name: Install wheel
-        if: ${{ steps.download.outcome == 'success' }}
-        run: python -m pip install --no-index --no-deps --find-links dist nicole
-
-      # The checkout holds no importable `nicole`, the package living under
-      # `src/`, so the tests import the installed wheel. Naming the engine makes
-      # an extension that fails to load an error, not a fallback.
-      - name: Run tests
-        if: ${{ steps.download.outcome == 'success' }}
-        run: python -m pytest --engine ${{ matrix.engine }} --tb=short
+  test-windows:
+    name: Test (windows-latest, Python ${{ matrix.python-version }}, ${{ matrix.engine }})
+    needs: [windows]
+    if: ${{ !cancelled() }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+        engine: [rust, python]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/test-wheel
+        with:
+          python-version: ${{ matrix.python-version }}
+          artifact: wheels-windows-x86_64-${{ matrix.python-version }}
+          build-job: Windows (x86_64, Python ${{ matrix.python-version }})
+          engine: ${{ matrix.engine }}
 
   test-sdist:
     name: Test sdist build

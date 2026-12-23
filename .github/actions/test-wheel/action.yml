@@ -1,0 +1,89 @@
+name: Test a built wheel
+description: Install one built wheel and run pytest, or skip when that wheel's build was cancelled.
+
+inputs:
+  python-version:
+    description: CPython version of the wheel under test
+    required: true
+  artifact:
+    description: Artifact name of the wheel, including the Python version
+    required: true
+  build-job:
+    description: Exact name of the matching wheel-build job
+    required: true
+  engine:
+    description: pytest engine, rust or python
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Python ${{ inputs.python-version }}
+      uses: actions/setup-python@v7
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Download built wheel
+      id: download
+      continue-on-error: true
+      uses: actions/download-artifact@v8
+      with:
+        name: ${{ inputs.artifact }}
+        path: dist
+
+    - name: Skip if the wheel build was cancelled
+      if: ${{ steps.download.outcome != 'success' }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        BUILD_JOB: ${{ inputs.build-job }}
+      run: |
+        set -euo pipefail
+        conclusion=""
+        page=1
+        while true; do
+          payload="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/jobs?per_page=100&page=${page}")"
+          conclusion="$(printf '%s' "$payload" | jq -r --arg name "$BUILD_JOB" '.jobs[] | select(.name == $name) | .conclusion')"
+          count="$(printf '%s' "$payload" | jq '.jobs | length')"
+          if [ -n "$conclusion" ] || [ "$count" -lt 100 ]; then
+            break
+          fi
+          page=$((page + 1))
+        done
+        if [ "$conclusion" = "cancelled" ]; then
+          echo "The ${BUILD_JOB} job was cancelled, so this test is skipped."
+          exit 0
+        fi
+        echo "The wheel from ${BUILD_JOB} is missing (build result: ${conclusion:-unknown})."
+        exit 1
+
+    # NumPy and Yuzuha are not on the CPU index, so torch is installed on its
+    # own. Off Linux, PyPI's torch is already the CPU build, at exactly
+    # TORCH_VERSION. On Linux the CPU wheel is TORCH_CPU_VERSION.
+    - name: Install dependencies
+      if: ${{ steps.download.outcome == 'success' }}
+      shell: bash
+      run: |
+        if [ "${RUNNER_OS}" = "Linux" ]; then
+          python -m pip install "torch==${TORCH_CPU_VERSION}" \
+            --index-url "${TORCH_INDEX}" \
+            --extra-index-url https://pypi.org/simple
+        else
+          python -m pip install "torch==${TORCH_VERSION}"
+        fi
+        python -m pip install "numpy>=2.0" "yuzuha>=0.3" "pytest>=7.0" "hypothesis>=6.0"
+
+    # --no-index keeps pip from substituting a published release for the wheel
+    # under test; dependencies are already installed above.
+    - name: Install wheel
+      if: ${{ steps.download.outcome == 'success' }}
+      shell: bash
+      run: python -m pip install --no-index --no-deps --find-links dist nicole
+
+    # The checkout holds no importable `nicole`, the package living under
+    # `src/`, so the tests import the installed wheel. Naming the engine makes
+    # an extension that fails to load an error, not a fallback.
+    - name: Run tests
+      if: ${{ steps.download.outcome == 'success' }}
+      shell: bash
+      run: python -m pytest --engine ${{ inputs.engine }} --tb=short
