@@ -5299,16 +5299,16 @@ call the tensor uses the same Bridge-weight convention as
 <code>identity</code>:</p>
 <div class="language-text highlight"><pre><span></span><code>physical block  =  R_new  ×  sqrt(irrep_dim(q))
 </code></pre></div>
-<p>Both branches use a row-normalization strategy, differing only in target:</p>
+<p>The two branches differ in how they treat the components:</p>
 <ul>
 <li>
 <p><strong>2<sup>nd</sup>-order</strong>: By Schur's lemma <code>om = 1</code>, so each weight row is a
-  single scalar <code>W[i, 0]</code>. The factor is absorbed into the
-  corresponding data component so that the canonical positive value
-  <code>sqrt(irrep_dim(q))</code> is enforced:</p>
+  single scalar <code>W[i, 0]</code>, and all components share one CG tensor.
+  They are folded into a single component carrying the canonical
+  positive weight <code>sqrt(irrep_dim(q))</code>:</p>
 <div class="language-text highlight"><pre><span></span><code>factor[i] = W[i, 0] / sqrt(irrep_dim(q))
-W_new[i, 0] = sqrt(irrep_dim(q))
-R_new[..., i] = R[..., i] * factor[i]
+W_new[0, 0] = sqrt(irrep_dim(q))
+R_new[..., 0] = sum_i R[..., i] * factor[i]
 </code></pre></div>
 </li>
 <li>
@@ -5320,13 +5320,13 @@ R_new[..., i] = R[..., i] * norms[i]
 </code></pre></div>
 </li>
 </ul>
-<p>After normalization, linearly dependent components are removed via
-<code>BlockSchema.block_compress</code>: an SVD is applied to the (now well-scaled)
-weight matrix and rows whose singular values fall below <code>cutoff</code> are
-discarded. For 2<sup>nd</sup>-order tensors this step is always a no-op because
-Schur's lemma forces <code>om = 1</code> and therefore <code>num_components == 1</code>
-should always hold per block.</p>
-<p>Has no effect on Abelian tensors or tensors without an intertwiner.</p>
+<p>Linearly dependent components are then removed via
+  <code>BlockSchema.block_compress</code>: an SVD is applied to the (now
+  well-scaled) weight matrix and rows whose singular values fall
+  below <code>cutoff</code> are discarded.</p>
+<p>Either branch reaches its canonical form in one call, so a second call
+changes nothing up to rounding. Has no effect on Abelian tensors or
+tensors without an intertwiner.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -5349,8 +5349,8 @@ should always hold per block.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Singular value threshold forwarded to <code>BlockSchema.block_compress</code>.
-Default: 1e-14.</p>
+                <p>Singular value threshold forwarded to <code>BlockSchema.block_compress</code>
+for higher-order tensors. Default: 1e-14.</p>
               </div>
             </td>
             <td>
