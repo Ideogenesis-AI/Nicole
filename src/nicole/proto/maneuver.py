@@ -566,6 +566,10 @@ def oplus(
     
     if is_abelian:
         # Abelian case: direct block placement
+        # A tensor without blocks reports the default device, which says nothing
+        # about where the data lives, so take the device from an operand with blocks.
+        device = A.device if A.data else B.device
+
         for charge_key in all_charge_keys:
             # Determine output shape for this charge combination
             out_shape = []
@@ -583,7 +587,7 @@ def oplus(
                     out_shape.append(dim_map_A[charge] if charge in dim_map_A else dim_map_B[charge])
             
             # Initialize output block with zeros
-            out_block = torch.zeros(out_shape, dtype=A.dtype, device=A.device)
+            out_block = torch.zeros(out_shape, dtype=A.dtype, device=device)
             
             # Place block from A if it exists
             if charge_key in A.data:
