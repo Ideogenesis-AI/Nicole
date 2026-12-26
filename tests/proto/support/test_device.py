@@ -30,7 +30,8 @@ import sys
 import pytest
 import torch
 
-from nicole import Direction, Index, Sector, SU2Group, Tensor, U1Group, diag, identity, isometry
+from nicole import Direction, Index, Sector, SU2Group, Tensor, U1Group
+from nicole import diag, identity, isometry, oplus
 from nicole.proto.blocks import BlockSchema
 from nicole.proto.symmetry import delegate as dg
 
@@ -165,6 +166,29 @@ def test_to_complex_and_back_through_real_recovers_the_tensor(group_name):
 def test_operations_keep_the_device(group_name):
     a, b = random_tensor(group_name, 2, seed=42), random_tensor(group_name, 2, seed=43)
     for out in (a + b, a - b, a * 2.0, a.clone()):
+        _assert_on(out, "cpu")
+
+
+@pytest.mark.parametrize("group_name", GROUPS)
+@pytest.mark.parametrize("axes", [None, 0], ids=["all", "first"])
+def test_oplus_with_an_empty_operand_keeps_the_device(group_name, axes):
+    """The output lives with the blocks, whichever operand holds them.
+
+    A tensor without blocks reports the default device, which must not decide
+    where the output goes. The 'meta' device stands in for a default other than
+    the device of the blocks, so the check runs anywhere.
+    """
+    T = random_tensor(group_name, 2, seed=42)
+    empty = Tensor(indices=T.indices, itags=T.itags, data={},
+                   intw=None if T.intw is None else {}, dtype=T.dtype)
+    original = torch.get_default_device()
+    try:
+        torch.set_default_device("meta")
+        outputs = [oplus(empty, T, axes), oplus(T, empty, axes)]
+    finally:
+        torch.set_default_device(original)
+    for out in outputs:
+        assert set(out.data) == set(T.data)
         _assert_on(out, "cpu")
 
 
