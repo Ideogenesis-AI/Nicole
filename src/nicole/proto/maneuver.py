@@ -414,7 +414,7 @@ def oplus(
     # Step 1: Validate basic compatibility
     if len(A.indices) != len(B.indices):
         raise ValueError(
-            f"Tensors must have the same number of indices, "
+            "Tensors must have the same number of indices, "
             f"got {len(A.indices)} and {len(B.indices)}"
         )
     

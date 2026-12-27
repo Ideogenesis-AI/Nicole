@@ -491,7 +491,7 @@ class Tensor:
         """Extract the scalar value from a 0D tensor."""
         if not self.is_scalar():
             raise ValueError(
-                f"item() can only be called on scalars (0D tensors), "
+                "item() can only be called on scalars (0D tensors), "
                 f"got {len(self.indices)} indices"
             )
         if len(self.data) != 1 or () not in self.data:
@@ -768,7 +768,7 @@ class Tensor:
         """
         if not self.is_scalar():
             raise ValueError(
-                f"backward() can only be called on scalars (0D tensors), "
+                "backward() can only be called on scalars (0D tensors), "
                 f"got {len(self.indices)} indices"
             )
         # Verify the underlying torch tensor is a scalar (single element)
