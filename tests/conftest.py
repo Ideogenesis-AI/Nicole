@@ -177,7 +177,7 @@ def replay_skip_reason(
 
     Returns
     -------
-    Optional[str]
+    str | None
         The skip reason, or `None` when the test runs on the Rust engine.
     """
     if proto_only:

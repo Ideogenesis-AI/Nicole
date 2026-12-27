@@ -71,7 +71,7 @@ def on_both(recipe: Callable[[ModuleType], T]) -> tuple[T, T]:
 
     Returns
     -------
-    Tuple[T, T]
+    tuple[T, T]
         What the recipe returned on the prototype, then on the engine.
     """
     # The prototype runs first, so a recipe that is wrong in itself fails on
@@ -105,7 +105,7 @@ def outcome_of(call: Callable[[], T]) -> T | Raised:
 
     Returns
     -------
-    Union[T, Raised]
+    T | Raised
         The value of the call, or a `Raised` record when it raised an `Exception`.
     """
     try:

@@ -196,7 +196,7 @@ def cfg_test_cut(rel_path: str) -> int | None:
 
     Returns
     -------
-    Optional[int]
+    int | None
         The one-based line number of the first `#[cfg(test)]`, or `None` when
         the file has no inline test module or is not Rust.
     """
@@ -381,7 +381,7 @@ def measure_python(
 
     Returns
     -------
-    Tuple[List[FileCoverage], List[FileCoverage], List[FileCoverage]]
+    tuple[list[FileCoverage], list[FileCoverage], list[FileCoverage]]
         Coverage of the bindings, of the dispatcher, and of the prototype.
     """
     print("==> Python: building an extension with coverage instrumentation")

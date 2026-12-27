@@ -269,7 +269,7 @@ def operands(
 
     Returns
     -------
-    List[Tensor]
+    list[Tensor]
         The operands, each with at least one block.
     """
     created: dict[str, Index] = {}
@@ -557,7 +557,7 @@ def blockwise_einsum(equation: str, *tensors: Tensor) -> dict[tuple, torch.Tenso
 
     Returns
     -------
-    Dict[tuple, torch.Tensor]
+    dict[tuple, torch.Tensor]
         The output blocks by key.
     """
     inputs, output = equation.split("->")
@@ -697,7 +697,7 @@ def dense_einsum(equation: str, computed: Tensor, *tensors: Tensor
 
     Returns
     -------
-    Tuple[torch.Tensor, torch.Tensor]
+    tuple[torch.Tensor, torch.Tensor]
         The dense array of `computed`, and the dense reference.
     """
     layout = _dense_layout([computed, *tensors])
