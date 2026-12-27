@@ -163,6 +163,7 @@ def iter_diag_ferm(
 
     Eg = np.zeros(N)
     bond_index = None
+    Hprev = None
     Fprev = None   # Accumulated annihilation operator on the left-block edge
     mps = []
 

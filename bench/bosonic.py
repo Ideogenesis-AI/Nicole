@@ -144,10 +144,9 @@ def iter_diag_spin(
     # Lowest energies at each iteration
     Eg = np.zeros(N)
     
-    # Track the bond index for subsequent iterations
+    # Track the bond index, Hamiltonian, and spin operator for subsequent iterations
     bond_index = None
-    
-    # Initialize Sprev (will be set in first iteration)
+    Hprev = None
     Sprev = None
     
     # Store all AK (isometry) tensors

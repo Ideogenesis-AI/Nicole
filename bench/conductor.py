@@ -250,6 +250,7 @@ def iter_diag_band(
 
     Eg         = np.zeros(N)
     bond_index = None
+    Hprev      = None
     mps        = []
     ZFprev     = None   # accumulated (Z × F) at the left-block edge
 
