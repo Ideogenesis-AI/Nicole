@@ -18,10 +18,12 @@
 
 """Symmetry groups for block-symmetric tensors."""
 
+# isort: off
+from .base import SymmetryGroup, AbelianGroup, UnitaryGroup
 from .abelian import U1Group, Z2Group
-from .base import AbelianGroup, SymmetryGroup, UnitaryGroup
-from .product import ProductGroup
 from .unitary import SU2Group
+from .product import ProductGroup
+# isort: on
 
 __all__ = [
     "SymmetryGroup",

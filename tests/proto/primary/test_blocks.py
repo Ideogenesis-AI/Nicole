@@ -34,8 +34,12 @@ import torch
 import yuzuha
 
 import nicole.proto.symmetry.delegate as dg
-from nicole import Direction, Index, Sector, SU2Group, Tensor, U1Group, Z2Group
+from nicole import Direction, Index, Sector, Tensor
 from nicole.proto.blocks import BlockSchema
+
+# isort: off
+from nicole import U1Group, Z2Group, SU2Group
+# isort: on
 
 from ..builders import GROUPS, make_index
 

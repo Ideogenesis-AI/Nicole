@@ -31,7 +31,11 @@ product of a matrix with its inverse is the identity.
 import pytest
 import torch
 
-from nicole import Direction, Index, ProductGroup, Sector, Tensor, U1Group, contract, diag, inv
+from nicole import Direction, Index, Sector, Tensor, contract, diag, inv
+
+# isort: off
+from nicole import U1Group, ProductGroup
+# isort: on
 
 from ..builders import GENERIC_GROUPS, GROUPS, dense, make_group, operands, tolerance
 from ..utils import assert_charge_neutral, assert_dtype_coherent

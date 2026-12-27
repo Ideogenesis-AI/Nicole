@@ -38,7 +38,11 @@ import pytest
 import torch
 from nicole.decomp import svd
 
-from nicole import Direction, Index, ProductGroup, Sector, Tensor, U1Group, contract
+from nicole import Direction, Index, Sector, Tensor, contract
+
+# isort: off
+from nicole import U1Group, ProductGroup
+# isort: on
 
 from ..builders import (
     ABELIAN_GROUPS,

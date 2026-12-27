@@ -51,9 +51,7 @@ from nicole import (
     Direction,
     Index,
     Sector,
-    SU2Group,
     Tensor,
-    U1Group,
     contract,
     decomp,
     diag,
@@ -66,6 +64,10 @@ from nicole import (
     split_axis,
     trace,
 )
+
+# isort: off
+from nicole import U1Group, SU2Group
+# isort: on
 
 from ..utils import populate_random_weights
 

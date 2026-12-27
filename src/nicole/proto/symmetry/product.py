@@ -24,9 +24,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
+# isort: off
+from .base import SymmetryGroup, AbelianGroup, UnitaryGroup
 from .abelian import U1Group, Z2Group
-from .base import AbelianGroup, SymmetryGroup, UnitaryGroup
 from .unitary import SU2Group
+# isort: on
 
 
 @dataclass(frozen=True)

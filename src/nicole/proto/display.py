@@ -48,10 +48,13 @@ from collections.abc import Mapping, Sequence
 import torch
 
 from .index import Index
-from .symmetry.abelian import U1Group
-from .symmetry.base import AbelianGroup
-from .symmetry.product import ProductGroup
 from .typing import Charge, Direction
+
+# isort: off
+from .symmetry.base import AbelianGroup
+from .symmetry.abelian import U1Group
+from .symmetry.product import ProductGroup
+# isort: on
 
 
 def _charge_components(charge: Charge) -> tuple:

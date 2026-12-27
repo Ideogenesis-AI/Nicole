@@ -34,9 +34,7 @@ from nicole import (
     Direction,
     Index,
     Sector,
-    SU2Group,
     Tensor,
-    U1Group,
     diag,
     identity,
     isometry,
@@ -44,6 +42,10 @@ from nicole import (
 )
 from nicole.proto.blocks import BlockSchema
 from nicole.proto.symmetry import delegate as dg
+
+# isort: off
+from nicole import U1Group, SU2Group
+# isort: on
 
 from ..builders import GROUPS, dense, random_tensor, tolerance
 from ..utils import assert_blocks_equal, assert_dtype_coherent, populate_random_weights

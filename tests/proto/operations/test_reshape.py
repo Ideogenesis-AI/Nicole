@@ -47,12 +47,8 @@ from nicole.symmetry.delegate import Bridge
 from nicole import (
     Direction,
     Index,
-    ProductGroup,
     Sector,
-    SU2Group,
     Tensor,
-    U1Group,
-    Z2Group,
     allclose,
     contract,
     decomp,
@@ -62,6 +58,10 @@ from nicole import (
     merge_axes,
     split_axis,
 )
+
+# isort: off
+from nicole import U1Group, Z2Group, SU2Group, ProductGroup
+# isort: on
 
 from ..builders import GENERIC_GROUPS, GROUPS, inverse
 from ..utils import assert_physical_tensors_equal, populate_random_weights

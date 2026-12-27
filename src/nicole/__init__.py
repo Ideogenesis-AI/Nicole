@@ -48,13 +48,9 @@ if TYPE_CHECKING:
         Charge,
         Direction,
         Index,
-        ProductGroup,
         ReshapeMap,
         Sector,
-        SU2Group,
         Tensor,
-        U1Group,
-        Z2Group,
         allclose,
         capcup,
         conj,
@@ -77,6 +73,10 @@ if TYPE_CHECKING:
         trace,
         transpose,
     )
+
+    # isort: off
+    from .proto import U1Group, Z2Group, SU2Group, ProductGroup
+    # isort: on
 
 __version__ = version("nicole")
 

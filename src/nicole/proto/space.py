@@ -24,9 +24,12 @@ from typing import Any
 import torch
 
 from .index import Direction, Index, Sector
-from .symmetry import ProductGroup, SU2Group, U1Group, Z2Group
 from .symmetry import delegate as dg
 from .tensor import Tensor
+
+# isort: off
+from .symmetry import U1Group, Z2Group, SU2Group, ProductGroup
+# isort: on
 
 
 def load_space(

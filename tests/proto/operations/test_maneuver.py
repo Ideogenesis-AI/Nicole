@@ -42,15 +42,17 @@ import yuzuha
 from nicole import (
     Direction,
     Index,
-    ProductGroup,
     Sector,
     Tensor,
-    U1Group,
     allclose,
     conj,
     permute,
     transpose,
 )
+
+# isort: off
+from nicole import U1Group, ProductGroup
+# isort: on
 
 from ..builders import (
     ABELIAN_GROUPS,

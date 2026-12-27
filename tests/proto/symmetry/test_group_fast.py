@@ -32,10 +32,12 @@ from dataclasses import dataclass
 
 import pytest
 
-from nicole.proto.symmetry.abelian import U1Group, Z2Group
+# isort: off
 from nicole.proto.symmetry.base import AbelianGroup
-from nicole.proto.symmetry.product import ProductGroup
+from nicole.proto.symmetry.abelian import U1Group, Z2Group
 from nicole.proto.symmetry.unitary import SU2Group
+from nicole.proto.symmetry.product import ProductGroup
+# isort: on
 
 pytestmark = pytest.mark.proto_only
 

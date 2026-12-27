@@ -36,11 +36,14 @@ from .maneuver import allclose, capcup, conj, diag, filter_blocks, inv, oplus, p
 from .reshape import ReshapeMap, merge_axes, split_axis
 from .serialize import deserialize, serialize
 from .space import load_space
-from .symmetry.abelian import U1Group, Z2Group
-from .symmetry.product import ProductGroup
-from .symmetry.unitary import SU2Group
 from .tensor import Tensor
 from .typing import Charge, Direction
+
+# isort: off
+from .symmetry.abelian import U1Group, Z2Group
+from .symmetry.unitary import SU2Group
+from .symmetry.product import ProductGroup
+# isort: on
 
 __version__ = version("nicole")
 

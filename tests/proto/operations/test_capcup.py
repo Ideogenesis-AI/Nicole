@@ -35,7 +35,11 @@ full contraction to a scalar.
 import pytest
 import torch
 
-from nicole import Direction, Index, ProductGroup, Sector, Tensor, U1Group, capcup, contract
+from nicole import Direction, Index, Sector, Tensor, capcup, contract
+
+# isort: off
+from nicole import U1Group, ProductGroup
+# isort: on
 
 from ..builders import GENERIC_GROUPS, GROUPS, dense, make_group, operands, tolerance
 

@@ -36,15 +36,16 @@ from nicole import (
     Direction,
     Index,
     Sector,
-    SU2Group,
     Tensor,
-    U1Group,
-    Z2Group,
     contract,
     identity,
     isometry,
     isometry_n,
 )
+
+# isort: off
+from nicole import U1Group, Z2Group, SU2Group
+# isort: on
 
 from ..builders import ABELIAN_GROUPS, GENERIC_GROUPS, GROUPS, dense, make_index, tolerance
 

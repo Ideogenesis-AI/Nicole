@@ -29,9 +29,12 @@ import itertools
 import math
 
 import pytest
+
+# isort: off
 from nicole.symmetry.abelian import U1Group, Z2Group
-from nicole.symmetry.product import ProductGroup
 from nicole.symmetry.unitary import SU2Group
+from nicole.symmetry.product import ProductGroup
+# isort: on
 
 from ..utils import OpaqueGroup
 

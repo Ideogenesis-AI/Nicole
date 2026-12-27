@@ -38,12 +38,8 @@ from hypothesis import strategies as st
 from nicole import (
     Direction,
     Index,
-    ProductGroup,
     Sector,
-    SU2Group,
     Tensor,
-    U1Group,
-    Z2Group,
     allclose,
     contract,
     decomp,
@@ -52,6 +48,10 @@ from nicole import (
     oplus,
     serialize,
 )
+
+# isort: off
+from nicole import U1Group, Z2Group, SU2Group, ProductGroup
+# isort: on
 
 from ..builders import inverse
 from ..utils import assert_charge_neutral, assert_dtype_coherent

@@ -45,13 +45,15 @@ from nicole import (
     Index,
     Sector,
     Tensor,
-    U1Group,
-    Z2Group,
     allclose,
     contract,
     identity,
     trace,
 )
+
+# isort: off
+from nicole import U1Group, Z2Group
+# isort: on
 
 from ..builders import (
     ABELIAN_GROUPS,

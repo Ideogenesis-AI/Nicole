@@ -28,13 +28,15 @@ from nicole import (
     Index,
     Sector,
     Tensor,
-    U1Group,
-    Z2Group,
     contract,
     decomp,
     identity,
     isometry,
 )
+
+# isort: off
+from nicole import U1Group, Z2Group
+# isort: on
 
 from ..utils import assert_charge_neutral
 

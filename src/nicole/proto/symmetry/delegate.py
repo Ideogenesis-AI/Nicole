@@ -43,9 +43,12 @@ import torch
 import yuzuha
 
 from ..typing import Charge, Direction, normalize_dtype_for_device
+
+# isort: off
 from .base import SymmetryGroup
-from .product import ProductGroup
 from .unitary import SU2Group
+from .product import ProductGroup
+# isort: on
 
 
 @dataclass(frozen=True)
