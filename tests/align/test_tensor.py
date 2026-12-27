@@ -309,12 +309,13 @@ def test_sum_promotes_as_torch(left):
     """The sum of two scalars takes the dtype torch promotes theirs to, with the value."""
     for right in PROMOTED:
 
-        def recipe(nicole, right=right):
+        def recipe(nicole):
             total = nicole.Tensor.from_scalar(1, dtype=left) + nicole.Tensor.from_scalar(
-                1, dtype=right
+                1, dtype=right  # noqa: B023
             )
             return total.dtype, total.item()
 
+        # `assert_same_outcome` invokes `recipe` synchronously inside this iteration.
         assert_same_outcome(recipe)
 
 
@@ -470,11 +471,12 @@ def test_sum_and_difference(family, seed_a, seed_b, dtype_a, dtype_b):
     """The sum and the difference of two tensors agree, of their promoted dtype."""
     for operation in (lambda a, b: a + b, lambda a, b: a - b):
 
-        def recipe(nicole, operation=operation):
+        def recipe(nicole):
             a = random_tensor(nicole, family, seed_a, dtype_a)
             b = random_tensor(nicole, family, seed_b, dtype_b)
-            return operation(a, b)
+            return operation(a, b)  # noqa: B023
 
+        # `assert_same` invokes `recipe` synchronously inside this iteration.
         assert_same(recipe, ordered=False)
 
 
@@ -500,8 +502,9 @@ def test_sum_with_itself(family, seed):
 def test_scaling(family, seed, dtype, factor):
     """The product with a number, its quotient, and the negation agree."""
     for operation in (lambda t: t * factor, lambda t: factor * t, lambda t: -t):
+        # `assert_same` invokes the lambda synchronously inside this iteration.
         assert_same(
-            lambda nicole, operation=operation: operation(random_tensor(nicole, family, seed, dtype))
+            lambda nicole: operation(random_tensor(nicole, family, seed, dtype))  # noqa: B023
         )
     if factor != 0:
         assert_same(lambda nicole: random_tensor(nicole, family, seed, dtype) / factor)
