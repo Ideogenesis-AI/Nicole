@@ -80,7 +80,7 @@ In einsum equations, choose single-letter names by role:
 - Place private helpers before the public functions that use them.
 - Name functions and variables in `snake_case`, classes in `PascalCase`, and private helpers with a leading underscore.
 - Keep lines within 100 characters.
-- Annotate all public function signatures. Use lowercase `list`, `tuple`, `dict` when all contents are built-ins, and `List`, `Tuple`, `Dict` from `typing` when any content is a `typing` construct or custom class. Prefer `Optional[X]` and `Union[X, Y]` over `X | None` and `X | Y`.
+- Annotate all public function signatures. Use PEP 585 built-in generics (`list`, `tuple`, `dict`, `collections.abc`) and PEP 604 unions (`X | Y`, `X | None`).
 - Write docstrings in NumPy style, never Sphinx/RST style (no `:param x:`, `:returns:`, `:func:`, or `:attr:`). A single line is enough for simple functions and private helpers. Non-trivial public functions use underlined sections, with each parameter name on its own line:
 
 ```python
