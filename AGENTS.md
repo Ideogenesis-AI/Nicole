@@ -77,6 +77,7 @@ In einsum equations, choose single-letter names by role:
 ### Python
 
 - Order each file as: GPL license header, module docstring, `from __future__ import annotations`, then standard library, third-party, and local relative imports.
+- Place imports of multiple symmetry groups on dedicated lines wrapped in `# isort: off` / `# isort: on`, ordered parent before child (`SymmetryGroup`, `AbelianGroup`, `UnitaryGroup`), Abelian before generic (`U1Group`, `Z2Group`, `SU2Group`), and `ProductGroup` last (and by submodule: `base`, `abelian`, `unitary`, `product`).
 - Place private helpers before the public functions that use them.
 - Name functions and variables in `snake_case`, classes in `PascalCase`, and private helpers with a leading underscore.
 - Keep lines within 100 characters.
