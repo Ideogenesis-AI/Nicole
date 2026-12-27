@@ -309,7 +309,7 @@ def test_sum_promotes_as_torch(left):
     """The sum of two scalars takes the dtype torch promotes theirs to, with the value."""
     for right in PROMOTED:
 
-        def recipe(nicole):
+        def recipe(nicole, right=right):
             total = nicole.Tensor.from_scalar(1, dtype=left) + nicole.Tensor.from_scalar(
                 1, dtype=right
             )
@@ -470,7 +470,7 @@ def test_sum_and_difference(family, seed_a, seed_b, dtype_a, dtype_b):
     """The sum and the difference of two tensors agree, of their promoted dtype."""
     for operation in (lambda a, b: a + b, lambda a, b: a - b):
 
-        def recipe(nicole):
+        def recipe(nicole, operation=operation):
             a = random_tensor(nicole, family, seed_a, dtype_a)
             b = random_tensor(nicole, family, seed_b, dtype_b)
             return operation(a, b)
@@ -500,7 +500,9 @@ def test_sum_with_itself(family, seed):
 def test_scaling(family, seed, dtype, factor):
     """The product with a number, its quotient, and the negation agree."""
     for operation in (lambda t: t * factor, lambda t: factor * t, lambda t: -t):
-        assert_same(lambda nicole: operation(random_tensor(nicole, family, seed, dtype)))
+        assert_same(
+            lambda nicole, operation=operation: operation(random_tensor(nicole, family, seed, dtype))
+        )
     if factor != 0:
         assert_same(lambda nicole: random_tensor(nicole, family, seed, dtype) / factor)
 

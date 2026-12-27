@@ -80,7 +80,7 @@ def test_merge_axes(family, seed, direction, compact, data):
 
     for axes_, options in [(axes, {}), (by_tag, {"merged_tag": "m"})]:
         (prototype, prototype_map), (engine, engine_map) = on_both(
-            lambda nicole: recipe(nicole, axes_, **options)
+            lambda nicole, axes_=axes_, options=options: recipe(nicole, axes_, **options)
         )
         assert_same_tensor(prototype, engine)
         assert describe(engine_map) == describe(prototype_map)
