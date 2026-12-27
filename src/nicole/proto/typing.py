@@ -108,12 +108,12 @@ def complex_dtype_for(dtype: torch.dtype) -> torch.dtype:
     matching how torch promotes them against a Python complex scalar.
 
     Parameters
-    ----
+    ----------
     dtype:
         Real or complex dtype to promote.
 
     Returns
-    ----
+    -------
     torch.dtype
         Complex dtype of the corresponding precision.
     """
@@ -127,12 +127,12 @@ def real_dtype_for(dtype: torch.dtype) -> torch.dtype:
     when only the real component's precision matters.
 
     Parameters
-    ----
+    ----------
     dtype:
         Real or complex dtype to demote.
 
     Returns
-    ----
+    -------
     torch.dtype
         Real dtype of the corresponding precision.
     """
@@ -146,13 +146,13 @@ def promote_tensors(*tensors: Tensor) -> tuple[Tensor, ...]:
     operation neither casts nor allocates.
 
     Parameters
-    ----
+    ----------
     tensors:
         One or more tensors to bring to a common dtype.
 
     Returns
-    ----
-    Tuple
+    -------
+    tuple[Tensor, ...]
         The tensors, each cast only if its own dtype differs from the common one.
     """
     first = tensors[0].dtype
@@ -173,14 +173,14 @@ def scalar_result_dtype(dtype: torch.dtype, scalar: int | float | complex) -> to
     complex number becomes `complex64` instead of `complex128`.
 
     Parameters
-    ----
+    ----------
     dtype:
         Current dtype of the tensor.
     scalar:
         Python scalar the tensor is combined with.
 
     Returns
-    ----
+    -------
     torch.dtype
         Dtype the operation should produce.
     """

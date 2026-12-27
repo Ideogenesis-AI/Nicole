@@ -94,7 +94,7 @@ class BlockSchema:
         
         Returns
         -------
-        Tuple[int, ...]
+        tuple[int, ...]
             Shape tuple. For Abelian groups: (d1, d2, ..., dn).
             For non-Abelian with num_components: (d1, d2, ..., dn, num_components).
         """

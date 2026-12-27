@@ -258,7 +258,7 @@ class ProductGroup(SymmetryGroup):
         
         Returns
         -------
-        Tuple[Tuple[Any, ...], ...]
+        tuple[tuple[Any, ...], ...]
             Tuple of all achievable fusion channel tuples, independent of
             the fusion tree structure.
         

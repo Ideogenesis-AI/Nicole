@@ -140,7 +140,7 @@ class UnitaryGroup(SymmetryGroup, ABC):
         
         Returns
         -------
-        Tuple[Charge, ...]
+        tuple[Charge, ...]
             Tuple of all achievable total charge channels satisfying the group's
             fusion rules. For example, in SU(2) with the triangular inequality,
             all values from the minimum to maximum in steps of 2.

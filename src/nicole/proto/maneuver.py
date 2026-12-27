@@ -351,7 +351,7 @@ def oplus(
         First tensor
     B : Tensor
         Second tensor
-    axes : Optional[Union[int, str, Sequence[int], Sequence[str]]], default=None
+    axes : int | str | Sequence[int] | Sequence[str] | None, default=None
         Axes to merge. Can be:
         - None: merge all axes (default)
         - Single integer: axis position (e.g., 0)

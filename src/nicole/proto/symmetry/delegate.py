@@ -488,7 +488,7 @@ class Bridge:
         group : SymmetryGroup
             The symmetry group. Must be either SU2Group or ProductGroup with
             SU2Group as the last component.
-        key : Tuple[Charge, ...]
+        key : tuple[Charge, ...]
             BlockKey containing one charge per edge. For SU2Group, charges are
             integers (2j values). For ProductGroup with SU(2), charges are tuples
             where the last element is the 2j value.

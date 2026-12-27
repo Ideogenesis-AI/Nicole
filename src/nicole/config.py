@@ -103,7 +103,7 @@ def requested_engine(environ: Mapping[str, str] | None = None) -> str | None:
 
     Returns
     -------
-    Optional[str]
+    str | None
         The normalized engine identifier, or `None` when the variable is unset
         or empty.
 
@@ -160,7 +160,7 @@ def torch_mismatch(built: str, installed: str) -> str | None:
 
     Returns
     -------
-    Optional[str]
+    str | None
         A one-sentence reason, or `None` when the two versions are compatible.
     """
     module = ENGINE_MODULES[RUST_ENGINE]
@@ -177,7 +177,7 @@ def rust_engine_problem() -> str | None:
 
     Returns
     -------
-    Optional[str]
+    str | None
         A one-sentence reason, or `None` when the engine is loadable.
     """
     module = ENGINE_MODULES[RUST_ENGINE]

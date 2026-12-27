@@ -64,7 +64,7 @@ def _parse_equation(
 
     Returns
     -------
-    Tuple[List[str], str]
+    tuple[list[str], str]
         A pair `(input_subs, output_sub)` where `input_subs[i]` is the
         subscript string for `tensors[i]` and `output_sub` is the output
         subscript.
@@ -124,7 +124,7 @@ def _apply_within_trace(
 
     Returns
     -------
-    Tuple[Tensor, List[str]]
+    tuple[Tensor, list[str]]
         The traced tensor and the updated subscript list with the traced
         axes removed.
 

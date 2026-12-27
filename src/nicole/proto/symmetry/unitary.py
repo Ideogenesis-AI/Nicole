@@ -129,7 +129,7 @@ class SU2Group(UnitaryGroup):
         
         Returns
         -------
-        Tuple[int, ...]
+        tuple[int, ...]
             Tuple of all achievable total spin channels (2j values), sorted
             from smallest to largest. The actual fusion tree structure needed
             to achieve each value is determined by external packages.
