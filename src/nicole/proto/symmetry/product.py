@@ -565,7 +565,7 @@ def _fuse_channels_u1_su2(*qs):
         j_sum += j
         # An inline comparison avoiding max(), which would cost a call per
         # charge on a path that runs once per block key.
-        if j > j_largest:
+        if j > j_largest:  # noqa: PLR1730
             j_largest = j
     # Maximal cancellation has the largest spin opposing all the others.
     lo = max(0, 2 * j_largest - j_sum)
@@ -593,7 +593,7 @@ def _fuse_channels_z2_su2(*qs):
         parity ^= q[0] & 1
         j = q[1]
         j_sum += j
-        if j > j_largest:
+        if j > j_largest:  # noqa: PLR1730
             j_largest = j
     lo = max(0, 2 * j_largest - j_sum)
     start = j_sum - 2 * ((j_sum - lo) // 2)
