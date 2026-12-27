@@ -333,7 +333,7 @@ def test_insert_edge_adds_a_neutral_edge(config, direction):
 
 def test_bridges_compare_by_cgspec_and_weights():
     bridge = _bridge(_CONFIGS[1])
-    assert bridge == bridge
+    assert bridge == bridge  # noqa: PLR0124
     assert bridge == Bridge(bridge.cgspec, bridge.weights.clone())
     changed = bridge.weights.clone()
     changed[0, 0] += 1.0

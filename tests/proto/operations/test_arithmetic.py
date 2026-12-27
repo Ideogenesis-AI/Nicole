@@ -93,7 +93,7 @@ def test_equality_holds_for_the_same_content(group_name):
     """A tensor equals itself, a rebuild from the same seed, and itself divided by
     one."""
     A = random_tensor(group_name, 3, seed=2)
-    assert A == A
+    assert A == A  # noqa: PLR0124
     assert A == random_tensor(group_name, 3, seed=2)
     assert A == A / 1.0
 
@@ -437,7 +437,7 @@ def test_scaling_distributes(group_name):
         (a * (A + B), a * A + a * B),
         ((a + b) * A, a * A + b * A),
         (a * (b * A), (a * b) * A),
-        (-(-A), A),
+        (-(-A), A),  # noqa: B002
         (2 * A + 3 * B - A, A + 3 * B),
     ):
         computed, reference = dense(lhs, rhs)
