@@ -597,6 +597,7 @@ def _fuse_channels_z2_su2(*qs):
         parity ^= q[0] & 1
         j = q[1]
         j_sum += j
+        # Same inline comparison as `_fuse_channels_u1_su2` to avoid `max()` overhead.
         if j > j_largest:  # noqa: PLR1730
             j_largest = j
     lo = max(0, 2 * j_largest - j_sum)
