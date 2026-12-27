@@ -102,11 +102,19 @@ branch = true
 line-length = 100
 target-version = "py311"
 
+[tool.ruff.lint]
+# Keep `int | float | complex` explicit in scalar parameter annotations so
+# mkdocstrings renders real inputs clearly alongside `Tensor.item()`'s return.
+ignore = ["PYI041"]
+
 [tool.ruff.lint.per-file-ignores]
-# The dispatcher binds its public names at runtime from the active engine. The
-# imports under TYPE_CHECKING exist for static analyzers only (TC004), and
-# `__all__` follows the prototype's order instead of the alphabet (RUF022).
+# The dispatcher binds its public names at runtime from the active engine, so
+# the imports under TYPE_CHECKING exist for static analyzers only (TC004).
+# `__all__` in the package entry points is grouped logically instead of
+# alphabetically (RUF022).
 "src/nicole/__init__.py" = ["TC004", "RUF022"]
+"src/nicole/proto/__init__.py" = ["RUF022"]
+"src/nicole/proto/symmetry/__init__.py" = ["RUF022"]
 
 [tool.mypy]
 python_version = "3.11"
