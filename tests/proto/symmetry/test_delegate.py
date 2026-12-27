@@ -30,13 +30,13 @@ import pytest
 import torch
 import yuzuha
 
-from nicole.proto import Direction, Index, Sector, Tensor
-from nicole.proto.symmetry import delegate as dg
-from nicole.proto.symmetry.delegate import Bridge, compute_rsymbol, compute_xsymbol, fs_phase
-
 # isort: off
 from nicole.proto import U1Group, Z2Group, SU2Group, ProductGroup
 # isort: on
+
+from nicole.proto import Direction, Index, Sector, Tensor
+from nicole.proto.symmetry import delegate as dg
+from nicole.proto.symmetry.delegate import Bridge, compute_rsymbol, compute_xsymbol, fs_phase
 
 # Every test here drives the prototype's Yuzuha delegation layer directly; it
 # has no counterpart in the public API.

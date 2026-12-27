@@ -42,13 +42,13 @@ from functools import lru_cache
 import torch
 import yuzuha
 
-from ..typing import Charge, Direction, normalize_dtype_for_device
-
 # isort: off
 from .base import SymmetryGroup
 from .unitary import SU2Group
 from .product import ProductGroup
 # isort: on
+
+from ..typing import Charge, Direction, normalize_dtype_for_device
 
 
 @dataclass(frozen=True)

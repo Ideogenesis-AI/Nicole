@@ -23,11 +23,11 @@ import math
 import pytest
 import torch
 
-from nicole import Direction, Index, Tensor, load_space
-
 # isort: off
 from nicole import U1Group, Z2Group, SU2Group, ProductGroup
 # isort: on
+
+from nicole import Direction, Index, Tensor, load_space
 
 # =======================================================
 #                  spin spaces: arguments

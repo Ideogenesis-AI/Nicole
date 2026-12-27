@@ -32,6 +32,10 @@ import math
 import pytest
 import torch
 
+# isort: off
+from nicole import U1Group, Z2Group, SU2Group
+# isort: on
+
 from nicole import (
     Direction,
     Index,
@@ -42,10 +46,6 @@ from nicole import (
     isometry,
     isometry_n,
 )
-
-# isort: off
-from nicole import U1Group, Z2Group, SU2Group
-# isort: on
 
 from ..builders import ABELIAN_GROUPS, GENERIC_GROUPS, GROUPS, dense, make_index, tolerance
 

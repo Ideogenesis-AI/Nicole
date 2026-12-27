@@ -62,14 +62,14 @@ from __future__ import annotations
 
 import torch
 
+# isort: off
+from .symmetry import SymmetryGroup, U1Group, Z2Group, SU2Group, ProductGroup
+# isort: on
+
 from .blocks import BlockKey
 from .index import Index
 from .tensor import Tensor
 from .typing import Direction, Sector
-
-# isort: off
-from .symmetry import SymmetryGroup, U1Group, Z2Group, SU2Group, ProductGroup
-# isort: on
 
 # --- Group helpers ---
 

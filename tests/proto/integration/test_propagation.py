@@ -45,6 +45,11 @@ Skip conditions
 
 import pytest
 import torch
+
+# isort: off
+from nicole import U1Group, SU2Group
+# isort: on
+
 from nicole.decomp import eig
 
 from nicole import (
@@ -64,10 +69,6 @@ from nicole import (
     split_axis,
     trace,
 )
-
-# isort: off
-from nicole import U1Group, SU2Group
-# isort: on
 
 from ..utils import populate_random_weights
 

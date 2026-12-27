@@ -47,14 +47,14 @@ from collections.abc import Mapping, Sequence
 
 import torch
 
-from .index import Index
-from .typing import Charge, Direction
-
 # isort: off
 from .symmetry.base import AbelianGroup
 from .symmetry.abelian import U1Group
 from .symmetry.product import ProductGroup
 # isort: on
+
+from .index import Index
+from .typing import Charge, Direction
 
 
 def _charge_components(charge: Charge) -> tuple:

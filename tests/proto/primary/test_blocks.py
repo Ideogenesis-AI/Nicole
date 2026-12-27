@@ -33,13 +33,13 @@ import pytest
 import torch
 import yuzuha
 
-import nicole.proto.symmetry.delegate as dg
-from nicole import Direction, Index, Sector, Tensor
-from nicole.proto.blocks import BlockSchema
-
 # isort: off
 from nicole import U1Group, Z2Group, SU2Group
 # isort: on
+
+import nicole.proto.symmetry.delegate as dg
+from nicole import Direction, Index, Sector, Tensor
+from nicole.proto.blocks import BlockSchema
 
 from ..builders import GROUPS, make_index
 

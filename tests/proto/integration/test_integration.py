@@ -23,6 +23,10 @@ import math
 import pytest
 import torch
 
+# isort: off
+from nicole import U1Group, Z2Group
+# isort: on
+
 from nicole import (
     Direction,
     Index,
@@ -33,10 +37,6 @@ from nicole import (
     identity,
     isometry,
 )
-
-# isort: off
-from nicole import U1Group, Z2Group
-# isort: on
 
 from ..utils import assert_charge_neutral
 

@@ -39,6 +39,10 @@ import pytest
 import torch
 import yuzuha
 
+# isort: off
+from nicole import U1Group, ProductGroup
+# isort: on
+
 from nicole import (
     Direction,
     Index,
@@ -49,10 +53,6 @@ from nicole import (
     permute,
     transpose,
 )
-
-# isort: off
-from nicole import U1Group, ProductGroup
-# isort: on
 
 from ..builders import (
     ABELIAN_GROUPS,

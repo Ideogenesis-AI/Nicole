@@ -40,6 +40,10 @@ import math
 import pytest
 import torch
 
+# isort: off
+from nicole import U1Group, Z2Group
+# isort: on
+
 from nicole import (
     Direction,
     Index,
@@ -50,10 +54,6 @@ from nicole import (
     identity,
     trace,
 )
-
-# isort: off
-from nicole import U1Group, Z2Group
-# isort: on
 
 from ..builders import (
     ABELIAN_GROUPS,

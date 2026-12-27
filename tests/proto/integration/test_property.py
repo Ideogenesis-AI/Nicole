@@ -35,6 +35,10 @@ import torch
 from hypothesis import HealthCheck, assume, given, settings
 from hypothesis import strategies as st
 
+# isort: off
+from nicole import U1Group, Z2Group, SU2Group, ProductGroup
+# isort: on
+
 from nicole import (
     Direction,
     Index,
@@ -48,10 +52,6 @@ from nicole import (
     oplus,
     serialize,
 )
-
-# isort: off
-from nicole import U1Group, Z2Group, SU2Group, ProductGroup
-# isort: on
 
 from ..builders import inverse
 from ..utils import assert_charge_neutral, assert_dtype_coherent

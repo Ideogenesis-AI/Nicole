@@ -85,11 +85,11 @@ import pytest
 import torch
 import yuzuha
 
-from nicole import Direction, Index, Sector, Tensor
-
 # isort: off
 from nicole import U1Group, Z2Group, SU2Group, ProductGroup
 # isort: on
+
+from nicole import Direction, Index, Sector, Tensor
 
 from .utils import populate_random_weights
 
