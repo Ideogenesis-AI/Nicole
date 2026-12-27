@@ -142,9 +142,7 @@ def on_post_page(output, page, config):
             _log(result[:300].replace('\n', '\\n'))
             if len(result) > 300:
                 _log(f"... (total length: {len(result)} chars)")
-            num_extracted = len(new_lines) - len(
-                [line for line in new_lines if not line.startswith('<')]
-            )
+            num_extracted = sum(line.startswith('<') for line in new_lines)
             _log(f"Number of list items extracted: {num_extracted}")
         
         return f'<p>{result}</p>'
