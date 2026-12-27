@@ -26,7 +26,8 @@ Malformed payloads are refused alike.
 
 from __future__ import annotations
 
-from typing import Any, Callable, Dict
+from typing import Any
+from collections.abc import Callable
 
 import pytest
 import torch
@@ -119,19 +120,19 @@ def test_scalars(dtype):
 #                         refusals
 # =======================================================
 
-def u1_payload(nicole) -> Dict[str, Any]:
+def u1_payload(nicole) -> dict[str, Any]:
     """The payload of a small U(1) tensor."""
     index = nicole.Index(nicole.Direction.OUT, nicole.U1Group(), (nicole.Sector(0, 2),))
     tensor = nicole.Tensor.random([index, index.flip()], seed=0, itags=["a", "b"])
     return nicole.serialize(tensor)
 
 
-def edit_version(version: Any) -> Callable[[Dict[str, Any]], None]:
+def edit_version(version: Any) -> Callable[[dict[str, Any]], None]:
     """An edit setting the version."""
     return lambda payload: payload.update(version=version)
 
 
-def edit_group(group: Dict[str, Any]) -> Callable[[Dict[str, Any]], None]:
+def edit_group(group: dict[str, Any]) -> Callable[[dict[str, Any]], None]:
     """An edit setting the group of the second index."""
     return lambda payload: payload["indices"][1].update(group=group)
 

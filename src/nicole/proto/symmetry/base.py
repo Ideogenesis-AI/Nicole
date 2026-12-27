@@ -21,7 +21,6 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import Tuple
 
 from ..typing import Charge
 
@@ -127,7 +126,7 @@ class UnitaryGroup(SymmetryGroup, ABC):
         ...
 
     @abstractmethod
-    def fuse_channels(self, *qs: Charge) -> Tuple[Charge, ...]:
+    def fuse_channels(self, *qs: Charge) -> tuple[Charge, ...]:
         """Fuse multiple charges, returning all achievable total charge channels.
         
         Returns all total charge values achievable by fusing the given charges,

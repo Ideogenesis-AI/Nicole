@@ -21,7 +21,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Sequence, Tuple
+from typing import Any
+from collections.abc import Sequence
 
 from .base import SymmetryGroup, AbelianGroup, UnitaryGroup
 from .abelian import U1Group, Z2Group
@@ -67,9 +68,9 @@ class ProductGroup(SymmetryGroup):
     ((1, 0), (1, 2))  # Two fusion channels from SU(2) (spin-1/2 ⊗ spin-1/2)
     """
     
-    components: Tuple[SymmetryGroup, ...]
+    components: tuple[SymmetryGroup, ...]
     _has_unitary: bool
-    _neutral: Tuple[Any, ...]
+    _neutral: tuple[Any, ...]
     
     def __init__(self, components: Sequence[SymmetryGroup]) -> None:
         """Initialize ProductGroup with component symmetry groups.
@@ -184,7 +185,7 @@ class ProductGroup(SymmetryGroup):
         return "×".join(comp.name for comp in self.components)
     
     @property
-    def neutral(self) -> Tuple[Any, ...]:
+    def neutral(self) -> tuple[Any, ...]:
         """Return the neutral element as a tuple of component neutrals."""
         return self._neutral
     
@@ -197,7 +198,7 @@ class ProductGroup(SymmetryGroup):
         """
         return not self._has_unitary
     
-    def fuse_unique(self, *qs: Tuple[Any, ...]) -> Tuple[Any, ...]:
+    def fuse_unique(self, *qs: tuple[Any, ...]) -> tuple[Any, ...]:
         """Fuse multiple charge tuples component-wise (Abelian-only).
         
         This method is only available when all components are Abelian groups.
@@ -241,7 +242,7 @@ class ProductGroup(SymmetryGroup):
         
         return tuple(fused_components)
     
-    def fuse_channels(self, *qs: Tuple[Any, ...]) -> Tuple[Tuple[Any, ...], ...]:
+    def fuse_channels(self, *qs: tuple[Any, ...]) -> tuple[tuple[Any, ...], ...]:
         """Fuse multiple charge tuples, returning all achievable fusion channels.
         
         When all components are Abelian, returns a single-element tuple.
@@ -311,7 +312,7 @@ class ProductGroup(SymmetryGroup):
         
         return tuple(results)
     
-    def equal(self, a: Tuple[Any, ...], b: Tuple[Any, ...]) -> bool:
+    def equal(self, a: tuple[Any, ...], b: tuple[Any, ...]) -> bool:
         """Check if two charge tuples are equal component-wise.
         
         Parameters
@@ -361,7 +362,7 @@ class ProductGroup(SymmetryGroup):
                     f"Invalid charge for component {i} ({comp.name}): {e}"
                 ) from e
     
-    def dual(self, q: Tuple[Any, ...]) -> Tuple[Any, ...]:
+    def dual(self, q: tuple[Any, ...]) -> tuple[Any, ...]:
         """Return the dual (contragredient) of a charge tuple.
         
         Parameters
@@ -376,7 +377,7 @@ class ProductGroup(SymmetryGroup):
         """
         return tuple(comp.dual(qi) for comp, qi in zip(self.components, q))
 
-    def irrep_dim(self, q: Tuple[Any, ...]) -> int:
+    def irrep_dim(self, q: tuple[Any, ...]) -> int:
         """Return dimension of the irreducible representation.
         
         For ProductGroup, the irrep dimension is the product of constituent

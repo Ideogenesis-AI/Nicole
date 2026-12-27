@@ -38,7 +38,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from itertools import product
-from typing import Dict, Sequence, Tuple
+from collections.abc import Sequence
 
 from .typing import Charge, Direction, Sector
 from .symmetry.base import SymmetryGroup
@@ -74,11 +74,11 @@ class Index:
 
     direction: Direction
     group: SymmetryGroup
-    sectors: Tuple[Sector, ...] = field(default_factory=tuple)
+    sectors: tuple[Sector, ...] = field(default_factory=tuple)
 
     def __post_init__(self) -> None:
         """Validate sector charges and dimensions at construction time."""
-        seen: Dict[Charge, int] = {}
+        seen: dict[Charge, int] = {}
         for s in self.sectors:
             self.group.validate_charge(s.charge)
             if s.dim <= 0:
@@ -118,11 +118,11 @@ class Index:
         )
         return Index(new_direction, self.group, new_sectors)
 
-    def sector_dim_map(self) -> Dict[Charge, int]:
+    def sector_dim_map(self) -> dict[Charge, int]:
         """Map each sector's charge to its dimension for quick lookups."""
         return {s.charge: s.dim for s in self.sectors}
 
-    def charges(self) -> Tuple[Charge, ...]:
+    def charges(self) -> tuple[Charge, ...]:
         """Return the immutable sequence of charges carried by this index."""
         return tuple(s.charge for s in self.sectors)
 
@@ -168,7 +168,7 @@ def combine_indices(direction: Direction, *inds: Index) -> Index:
     # Fuse the charges from each component index using the group's fusion rule,
     # keeping track of the cumulative dimension contributed by the block tuple.
     # Apply direction-aware charge contributions: OUT uses charge as-is, IN uses dual.
-    charge_to_dim: Dict[Charge, int] = {}
+    charge_to_dim: dict[Charge, int] = {}
 
     # Branch based on group type
     if group.is_abelian:
@@ -209,7 +209,7 @@ def combine_indices(direction: Direction, *inds: Index) -> Index:
     return Index(direction=direction, group=group, sectors=sectors)
 
 
-def split_index(parent: Index, parts: Sequence[Index]) -> Tuple[Index, ...]:
+def split_index(parent: Index, parts: Sequence[Index]) -> tuple[Index, ...]:
     """Validate that `parts` can be combined back into `parent`.
 
     This helper mirrors `combine_indices` by fusing the proposed child indices

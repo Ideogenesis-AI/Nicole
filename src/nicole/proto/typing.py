@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from enum import IntEnum
 from functools import reduce
 from typing import TYPE_CHECKING
-from typing import Dict, Hashable, Tuple, Union
+from collections.abc import Hashable
 
 import torch
 
@@ -83,7 +83,7 @@ class Sector:
 # without asking torch. `torch.result_type` answers the same question but
 # costs around 400 ns per call against roughly 20 ns for a dict lookup, which
 # is a measurable fraction of an elementary tensor operation.
-_COMPLEX_OF: Dict[torch.dtype, torch.dtype] = {
+_COMPLEX_OF: dict[torch.dtype, torch.dtype] = {
     torch.float16: torch.complex32,
     torch.bfloat16: torch.complex64,
     torch.float32: torch.complex64,
@@ -93,7 +93,7 @@ _COMPLEX_OF: Dict[torch.dtype, torch.dtype] = {
     torch.complex128: torch.complex128,
 }
 
-_REAL_OF: Dict[torch.dtype, torch.dtype] = {
+_REAL_OF: dict[torch.dtype, torch.dtype] = {
     torch.complex32: torch.float16,
     torch.complex64: torch.float32,
     torch.complex128: torch.float64,
@@ -139,7 +139,7 @@ def real_dtype_for(dtype: torch.dtype) -> torch.dtype:
     return _REAL_OF.get(dtype, dtype)
 
 
-def promote_tensors(*tensors: Tensor) -> Tuple[Tensor, ...]:
+def promote_tensors(*tensors: Tensor) -> tuple[Tensor, ...]:
     """Cast tensors to their common dtype, leaving them be when it is shared.
 
     Tensors that already agree are returned as given, so a real-valued
@@ -165,7 +165,7 @@ def promote_tensors(*tensors: Tensor) -> Tuple[Tensor, ...]:
     return tensors
 
 
-def scalar_result_dtype(dtype: torch.dtype, scalar: Union[int, float, complex]) -> torch.dtype:
+def scalar_result_dtype(dtype: torch.dtype, scalar: int | float | complex) -> torch.dtype:
     """Return the dtype a tensor of `dtype` takes on after meeting `scalar`.
 
     Only a complex scalar can widen a floating-point dtype, and it widens to
@@ -193,7 +193,7 @@ def scalar_result_dtype(dtype: torch.dtype, scalar: Union[int, float, complex]) 
     return torch.get_default_dtype() if isinstance(scalar, float) else dtype
 
 
-def normalize_dtype_for_device(dtype: torch.dtype, device: Union[str, torch.device]) -> torch.dtype:
+def normalize_dtype_for_device(dtype: torch.dtype, device: str | torch.device) -> torch.dtype:
     """Normalize dtype to be compatible with the target device.
     
     Some devices have limited dtype support:

@@ -40,7 +40,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from types import ModuleType
-from typing import Callable, Tuple, TypeVar, Union
+from typing import TypeVar
+from collections.abc import Callable
 
 import numpy as np
 import torch
@@ -57,7 +58,7 @@ PROTOTYPE: ModuleType = nicole.proto
 ENGINE: ModuleType = require_rust_engine()
 
 
-def on_both(recipe: Callable[[ModuleType], T]) -> Tuple[T, T]:
+def on_both(recipe: Callable[[ModuleType], T]) -> tuple[T, T]:
     """Run one recipe against the prototype and against the engine.
 
     Parameters
@@ -94,7 +95,7 @@ class Raised:
     message: str
 
 
-def outcome_of(call: Callable[[], T]) -> Union[T, Raised]:
+def outcome_of(call: Callable[[], T]) -> T | Raised:
     """Run a call, and return what it returned or a record of what it raised.
 
     Parameters

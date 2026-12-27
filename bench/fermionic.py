@@ -40,7 +40,6 @@ which can be used to verify convergence.
 """
 
 import time
-from typing import Tuple
 
 import numpy as np
 
@@ -87,7 +86,7 @@ def iter_diag_ferm(
     t: float = 1.0,
     symmetry: str = "U1",
     verbose: bool = True,
-) -> Tuple[np.ndarray, np.ndarray, list]:
+) -> tuple[np.ndarray, np.ndarray, list]:
     """Run iterative diagonalization for the free fermion tight-binding chain.
 
     Parameters

@@ -18,7 +18,6 @@
 
 """Tensor network utilities for MPS manipulation and canonicalization."""
 
-from typing import Optional
 
 import numpy as np
 
@@ -29,7 +28,7 @@ from nicole import identity, einsum, decomp, trace
 def canonical(
     mps: list[Tensor],
     direction: str = "right",
-    trunc: Optional[dict] = None
+    trunc: dict | None = None
 ) -> list[Tensor]:
     """Convert MPS between left-canonical and right-canonical forms.
     

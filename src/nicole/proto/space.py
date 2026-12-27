@@ -19,7 +19,7 @@
 """Physical space and operator construction for quantum many-body systems."""
 
 import math
-from typing import Dict, Optional, Tuple, Any
+from typing import Any
 import torch
 
 from .index import Index, Direction, Sector
@@ -32,8 +32,8 @@ from .symmetry import delegate as dg
 def load_space(
     preset: str,
     preserv: str,
-    option: Optional[Dict[str, Any]] = None
-) -> Tuple[Index, Dict[str, Tensor]]:
+    option: dict[str, Any] | None = None
+) -> tuple[Index, dict[str, Tensor]]:
     """Load physical space and operators for quantum many-body systems.
     
     Parameters
@@ -168,7 +168,7 @@ def load_space(
         raise ValueError(f"Unsupported system preset '{preset}'. Supported types: 'Spin', 'Ferm', 'Band'.")
 
 
-def _get_device(option: Dict[str, Any]) -> torch.device:
+def _get_device(option: dict[str, Any]) -> torch.device:
     """Return the device specified in option, defaulting to torch.get_default_device()."""
     device = option.get('device', None)
     if device is None:
@@ -176,7 +176,7 @@ def _get_device(option: Dict[str, Any]) -> torch.device:
     return torch.device(device)
 
 
-def _load_spin_space(preserv: str, option: Dict[str, Any]) -> Tuple[Index, Dict[str, Tensor]]:
+def _load_spin_space(preserv: str, option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
     """Load spin space and operators.
     
     Parameters
@@ -201,7 +201,7 @@ def _load_spin_space(preserv: str, option: Dict[str, Any]) -> Tuple[Index, Dict[
         raise ValueError(f"Unsupported symmetry '{preserv}' for Spin. Supported: 'U1', 'SU2'.")
 
 
-def _validate_spin_J(option: Dict[str, Any]) -> float:
+def _validate_spin_J(option: dict[str, Any]) -> float:
     """Validate and return J from option dict. Shared by U1 and SU2 spin loaders."""
     if "J" not in option:
         raise ValueError("Option 'J' (total spin) is required for Spin systems.")
@@ -218,7 +218,7 @@ def _validate_spin_J(option: Dict[str, Any]) -> float:
     return float(J)
 
 
-def _load_spin_u1(option: Dict[str, Any]) -> Tuple[Index, Dict[str, Tensor]]:
+def _load_spin_u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
     """Load spin space and operators with U(1) symmetry.
     
     Parameters
@@ -363,7 +363,7 @@ def _load_spin_u1(option: Dict[str, Any]) -> Tuple[Index, Dict[str, Tensor]]:
     return Spc, Op
 
 
-def _load_spin_su2(option: Dict[str, Any]) -> Tuple[Index, Dict[str, Tensor]]:
+def _load_spin_su2(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
     """Load spin space and operators with full SU(2) symmetry.
 
     Under SU(2) the full spin-J multiplet forms a single irreducible sector.
@@ -410,8 +410,8 @@ def _load_spin_su2(option: Dict[str, Any]) -> Tuple[Index, Dict[str, Tensor]]:
 
     directions = [Direction.IN, Direction.OUT, Direction.OUT]
 
-    S_data: Dict = {}
-    S_intw: Dict = {}
+    S_data: dict = {}
+    S_intw: dict = {}
 
     if J > 0:
         # Charge conservation forbids the block (0, 0, 2) for J=0, since
@@ -432,7 +432,7 @@ def _load_spin_su2(option: Dict[str, Any]) -> Tuple[Index, Dict[str, Tensor]]:
             [[[[J * (J + 1)]]]], dtype=torch.float64
         ))
 
-    Op: Dict = {}
+    Op: dict = {}
     Op["S"] = Tensor(
         indices=(Spc, Spc.flip(), aux_S),
         itags=("_init_", "_init_", "_aux_"),
@@ -452,7 +452,7 @@ def _load_spin_su2(option: Dict[str, Any]) -> Tuple[Index, Dict[str, Tensor]]:
     return Spc, Op
 
 
-def _load_ferm_space(preserv: str, option: Dict[str, Any]) -> Tuple[Index, Dict[str, Tensor]]:
+def _load_ferm_space(preserv: str, option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
     """Load spinless fermion space and operators.
     
     Parameters
@@ -480,7 +480,7 @@ def _load_ferm_space(preserv: str, option: Dict[str, Any]) -> Tuple[Index, Dict[
         raise ValueError(f"Unsupported symmetry '{preserv}' for Ferm. Supported: 'U1', 'Z2'.")
 
 
-def _load_ferm_u1(option: Dict[str, Any]) -> Tuple[Index, Dict[str, Tensor]]:
+def _load_ferm_u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
     """Load spinless fermion space with U(1) symmetry.
     
     For spinless fermions (half-filling at charge 0):
@@ -559,7 +559,7 @@ def _load_ferm_u1(option: Dict[str, Any]) -> Tuple[Index, Dict[str, Tensor]]:
     return Spc, Op
 
 
-def _load_ferm_z2(option: Dict[str, Any]) -> Tuple[Index, Dict[str, Tensor]]:
+def _load_ferm_z2(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
     """Load spinless fermion space with Z2 symmetry.
     
     For spinless fermions:
@@ -638,7 +638,7 @@ def _load_ferm_z2(option: Dict[str, Any]) -> Tuple[Index, Dict[str, Tensor]]:
     return Spc, Op
 
 
-def _load_band_space(preserv: str, option: Dict[str, Any]) -> Tuple[Index, Dict[str, Tensor]]:
+def _load_band_space(preserv: str, option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
     """Load spinful fermion (Band) space and operators.
     
     Parameters
@@ -673,7 +673,7 @@ def _load_band_space(preserv: str, option: Dict[str, Any]) -> Tuple[Index, Dict[
         )
 
 
-def _load_band_u1u1(option: Dict[str, Any]) -> Tuple[Index, Dict[str, Tensor]]:
+def _load_band_u1u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
     """Load spinful fermion space with U(1)xU(1) symmetry (particle number, spin).
     
     States (half-filling at charge 0):
@@ -841,7 +841,7 @@ def _load_band_u1u1(option: Dict[str, Any]) -> Tuple[Index, Dict[str, Tensor]]:
     return Spc, Op
 
 
-def _load_band_z2u1(option: Dict[str, Any]) -> Tuple[Index, Dict[str, Tensor]]:
+def _load_band_z2u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
     """Load spinful fermion space with Z2xU(1) symmetry (parity, spin).
     
     States:
@@ -1009,7 +1009,7 @@ def _load_band_z2u1(option: Dict[str, Any]) -> Tuple[Index, Dict[str, Tensor]]:
     return Spc, Op
 
 
-def _load_band_u1su2(option: Dict[str, Any]) -> Tuple[Index, Dict[str, Tensor]]:
+def _load_band_u1su2(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
     """Load spinful fermion space with U(1)xSU(2) symmetry (particle number, full spin).
 
     Under U(1)xSU(2) the spin-1/2 doublet {|↑⟩, |↓⟩} forms one irreducible
@@ -1165,7 +1165,7 @@ def _load_band_u1su2(option: Dict[str, Any]) -> Tuple[Index, Dict[str, Tensor]]:
     return Spc, Op
 
 
-def _load_band_z2su2(option: Dict[str, Any]) -> Tuple[Index, Dict[str, Tensor]]:
+def _load_band_z2su2(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
     """Load spinful fermion space with Z2xSU(2) symmetry (parity, full spin).
 
     Under Z2xSU(2) the two-particle singlet |↑↓⟩ and the vacuum |0⟩ share

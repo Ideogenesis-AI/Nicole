@@ -21,7 +21,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Tuple
+from typing import Any
 
 from .base import UnitaryGroup
 
@@ -104,7 +104,7 @@ class SU2Group(UnitaryGroup):
         """
         return two_j + 1
 
-    def fuse_channels(self, *two_js: int) -> Tuple[int, ...]:
+    def fuse_channels(self, *two_js: int) -> tuple[int, ...]:
         """Fuse multiple spins, returning all possible total spin channels.
         
         Returns all total spin values achievable by fusing the given spins,

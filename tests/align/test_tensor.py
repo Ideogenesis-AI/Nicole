@@ -39,7 +39,8 @@ import math
 import pickle
 import re
 from types import ModuleType
-from typing import Any, Callable, List
+from typing import Any
+from collections.abc import Callable
 
 import pytest
 import torch
@@ -113,7 +114,7 @@ def neutral(spec: Spec) -> Any:
 
 
 @st.composite
-def families(draw: Callable, min_size: int = 2, max_size: int = 3) -> List[IndexSpec]:
+def families(draw: Callable, min_size: int = 2, max_size: int = 3) -> list[IndexSpec]:
     """Indices of one group, as many as drawn between the bounds, that admit blocks.
 
     The second index carries the charges of the first, of dimensions of its own, in the
@@ -138,7 +139,7 @@ def families(draw: Callable, min_size: int = 2, max_size: int = 3) -> List[Index
 
 
 def random_tensor(
-    nicole: ModuleType, family: List[IndexSpec], seed: int, dtype: torch.dtype = torch.float64
+    nicole: ModuleType, family: list[IndexSpec], seed: int, dtype: torch.dtype = torch.float64
 ) -> Any:
     """The random tensor of a family, tagged by position."""
     indices = [build_index(nicole, spec) for spec in family]

@@ -29,7 +29,8 @@ from __future__ import annotations
 
 import sys
 from types import ModuleType
-from typing import Any, Callable, List
+from typing import Any
+from collections.abc import Callable
 
 import pytest
 import torch
@@ -106,7 +107,7 @@ truncations = st.one_of(
 
 
 @st.composite
-def axes_of(draw: Callable, family: List[IndexSpec]) -> Any:
+def axes_of(draw: Callable, family: list[IndexSpec]) -> Any:
     """One axis of a family, by position or by tag."""
     axis = draw(st.sampled_from(range(len(family))))
     return draw(st.sampled_from([axis, f"t{axis}"]))
@@ -167,13 +168,13 @@ def test_qr(family, seed, dtype, data):
 # =======================================================
 
 @st.composite
-def squares(draw: Callable) -> List[IndexSpec]:
+def squares(draw: Callable) -> list[IndexSpec]:
     """An index and its flip, the indices of a square matrix."""
     group, direction, sectors = draw(small_index(draw(specs)))
     return [(group, direction, sectors), (group, -direction, sectors)]
 
 
-def square(nicole: ModuleType, family: List[IndexSpec], seed: int, dtype: torch.dtype) -> Any:
+def square(nicole: ModuleType, family: list[IndexSpec], seed: int, dtype: torch.dtype) -> Any:
     """The random square matrix of an index and its flip, tagged alike at both ends."""
     indices = [build_index(nicole, spec) for spec in family]
     return nicole.Tensor.random(indices, dtype=dtype, seed=seed, itags=["a", "a"])

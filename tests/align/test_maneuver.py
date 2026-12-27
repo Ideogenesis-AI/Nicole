@@ -26,7 +26,8 @@ blocks it is given, so the outcomes agree bit for bit, keys in order included.
 from __future__ import annotations
 
 from types import ModuleType
-from typing import Any, Callable, Dict, List, Tuple
+from typing import Any
+from collections.abc import Callable
 
 import pytest
 import torch
@@ -47,12 +48,12 @@ from .test_tensor import (
 )
 
 
-def block_count(family: List[IndexSpec], seed: int) -> int:
+def block_count(family: list[IndexSpec], seed: int) -> int:
     """The number of blocks of the random tensor of a family."""
     return len(random_tensor(PROTOTYPE, family, seed).data)
 
 
-def assert_same_tensors(recipe: Callable[[ModuleType], Tuple[Any, ...]]) -> None:
+def assert_same_tensors(recipe: Callable[[ModuleType], tuple[Any, ...]]) -> None:
     """Require a recipe of several tensors to give the same tensors on both."""
     prototype, engine = on_both(recipe)
     assert len(engine) == len(prototype)
@@ -135,7 +136,7 @@ def test_oplus(family, seed_a, seed_b, data):
 # =======================================================
 
 @st.composite
-def spectra(draw: Callable) -> Tuple[IndexSpec, Dict[Any, List[float]]]:
+def spectra(draw: Callable) -> tuple[IndexSpec, dict[Any, list[float]]]:
     """A bond index and nonzero diagonals for a drawn subset of its sectors."""
     bond = draw(small_index(draw(specs)))
     sectors = draw(st.lists(st.sampled_from(bond[2]), min_size=1, unique=True))

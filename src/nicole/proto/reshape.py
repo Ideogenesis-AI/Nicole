@@ -54,7 +54,8 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from itertools import pairwise, product
-from typing import Collection, Dict, FrozenSet, List, NamedTuple, Optional, Sequence, Tuple, Union
+from typing import NamedTuple
+from collections.abc import Collection, Sequence
 
 import torch
 
@@ -90,9 +91,9 @@ class ReshapeSlot(NamedTuple):
         `fused_charge`, which is its row in the weights of the isometry bridge.
     """
 
-    charges: Tuple[Charge, ...]
-    path: Tuple[Charge, ...]
-    dims: Tuple[int, ...]
+    charges: tuple[Charge, ...]
+    path: tuple[Charge, ...]
+    dims: tuple[int, ...]
     fused_charge: Charge
     offset: int
     component: int
@@ -133,11 +134,11 @@ class ReshapeMap:
     contraction can be merged independently.
     """
 
-    indices: Tuple[Index, ...]
-    itags: Tuple[str, ...]
+    indices: tuple[Index, ...]
+    itags: tuple[str, ...]
     fused: Index
-    slots: Tuple[ReshapeSlot, ...]
-    support: Optional[FrozenSet[Tuple[Tuple[Charge, ...], Charge]]] = None
+    slots: tuple[ReshapeSlot, ...]
+    support: frozenset[tuple[tuple[Charge, ...], Charge]] | None = None
 
     @property
     def group(self):
@@ -150,7 +151,7 @@ class ReshapeMap:
         indices: Sequence[Index],
         itags: Sequence[str],
         direction: Direction = Direction.OUT,
-        support: Optional[Collection[Tuple[Tuple[Charge, ...], Charge]]] = None,
+        support: Collection[tuple[tuple[Charge, ...], Charge]] | None = None,
     ) -> ReshapeMap:
         """Lay out the fusion of `indices` into one index in `direction`.
 
@@ -196,7 +197,7 @@ class ReshapeMap:
         def contribution(idx: Index, q: Charge) -> Charge:
             return q if idx.direction == Direction.OUT else group.dual(q)
 
-        def channels(a: Charge, b: Charge) -> Tuple[Charge, ...]:
+        def channels(a: Charge, b: Charge) -> tuple[Charge, ...]:
             if group.is_abelian:
                 return (group.fuse_unique(a, b),)
             return tuple(group.fuse_channels(a, b))
@@ -205,12 +206,12 @@ class ReshapeMap:
         # the sectors on each index (first index slowest), then paths in the
         # order the group lists its channels. Offsets grow in this order within
         # each fused sector.
-        unordered: List[Tuple[Tuple[Charge, ...], Tuple[Charge, ...], Tuple[int, ...], Charge]] = []
+        unordered: list[tuple[tuple[Charge, ...], tuple[Charge, ...], tuple[int, ...], Charge]] = []
         for sectors in product(*(idx.sectors for idx in indices)):
             charges = tuple(s.charge for s in sectors)
             dims = tuple(s.dim for s in sectors)
             contribs = [contribution(idx, q) for idx, q in zip(indices, charges)]
-            paths: List[Tuple[Charge, ...]] = [(contribs[0],)]
+            paths: list[tuple[Charge, ...]] = [(contribs[0],)]
             for contrib in contribs[1:]:
                 paths = [path + (total,) for path in paths for total in channels(path[-1], contrib)]
             for path in paths:
@@ -219,9 +220,9 @@ class ReshapeMap:
                 if support is None or (charges, fused_charge) in support:
                     unordered.append((charges, path[1:], dims, fused_charge))
 
-        offsets: Dict[Charge, int] = {}
-        components: Dict[Tuple[Tuple[Charge, ...], Charge], int] = {}
-        slots: List[ReshapeSlot] = []
+        offsets: dict[Charge, int] = {}
+        components: dict[tuple[tuple[Charge, ...], Charge], int] = {}
+        slots: list[ReshapeSlot] = []
         for charges, path, dims, fused_charge in unordered:
             offset = offsets.get(fused_charge, 0)
             component = components.get((charges, fused_charge), 0)
@@ -240,22 +241,22 @@ class ReshapeMap:
             indices=indices, itags=itags, fused=fused, slots=tuple(slots), support=support
         )
 
-    def slots_of(self, charges: Tuple[Charge, ...]) -> Tuple[ReshapeSlot, ...]:
+    def slots_of(self, charges: tuple[Charge, ...]) -> tuple[ReshapeSlot, ...]:
         """Return the slots of one combination of sectors, one per fusion path."""
         return self._by_charges.get(charges, ())
 
-    def slots_in(self, fused_charge: Charge) -> Tuple[ReshapeSlot, ...]:
+    def slots_in(self, fused_charge: Charge) -> tuple[ReshapeSlot, ...]:
         """Return the slots inside one sector of the fused index, by offset."""
         return self._by_fused.get(fused_charge, ())
 
     def isometry_bridge(
         self,
-        charges: Tuple[Charge, ...],
+        charges: tuple[Charge, ...],
         fused_charge: Charge,
         *,
         conj: bool = False,
         dtype: torch.dtype = torch.float64,
-        device: Optional[torch.device] = None,
+        device: torch.device | None = None,
     ) -> dg.Bridge:
         """Return the intertwiner of the isometry block from `charges` to `fused_charge`.
 
@@ -301,7 +302,7 @@ class ReshapeMap:
         self,
         *,
         dtype: torch.dtype = torch.float64,
-        device: Optional[torch.device] = None,
+        device: torch.device | None = None,
         fused_tag: str = MERGED_TAG,
     ) -> Tensor:
         """Return the dense isometry that this map stands for.
@@ -328,8 +329,8 @@ class ReshapeMap:
         device = torch.device("cpu") if device is None else torch.device(device)
         generic = not self.group.is_abelian
         fused_dims = self.fused.sector_dim_map()
-        data: Dict[BlockKey, torch.Tensor] = {}
-        intw: Optional[Dict[BlockKey, dg.Bridge]] = {} if generic else None
+        data: dict[BlockKey, torch.Tensor] = {}
+        intw: dict[BlockKey, dg.Bridge] | None = {} if generic else None
         for slot in self.slots:
             key = slot.charges + (slot.fused_charge,)
             if key not in data:
@@ -355,7 +356,7 @@ class ReshapeMap:
             dtype=dtype,
         )
 
-    def _chain_bridge(self, charges: Tuple[Charge, ...], fused_charge: Charge) -> dg.Bridge:
+    def _chain_bridge(self, charges: tuple[Charge, ...], fused_charge: Charge) -> dg.Bridge:
         """Build the isometry intertwiner by chaining 2-to-1 fusions on the weights.
 
         One index fuses at a time, with the normalization of `isometry`, and
@@ -375,7 +376,7 @@ class ReshapeMap:
         group = self.group
         flipped = [idx.direction.reverse() for idx in self.indices]
         n = len(self.indices)
-        rows: List[torch.Tensor] = []
+        rows: list[torch.Tensor] = []
         spec = None
         for slot in self.slots_of(charges):
             if slot.fused_charge != fused_charge:
@@ -400,7 +401,7 @@ class ReshapeMap:
             spec = bridge.cgspec
         return dg.Bridge(cgspec=spec, weights=torch.cat(rows, dim=0))
 
-    def _mirrored_bridge(self, charges: Tuple[Charge, ...], fused_charge: Charge) -> dg.Bridge:
+    def _mirrored_bridge(self, charges: tuple[Charge, ...], fused_charge: Charge) -> dg.Bridge:
         """Conjugate the intertwiner of the map that fuses the flipped indices OUT.
 
         The two maps share charges, fused charges and offsets, and their paths
@@ -428,8 +429,8 @@ class ReshapeMap:
 
     def __post_init__(self) -> None:
         """Index the slots by sector combination and by fused charge."""
-        by_charges: Dict[Tuple[Charge, ...], List[ReshapeSlot]] = {}
-        by_fused: Dict[Charge, List[ReshapeSlot]] = {}
+        by_charges: dict[tuple[Charge, ...], list[ReshapeSlot]] = {}
+        by_fused: dict[Charge, list[ReshapeSlot]] = {}
         for slot in self.slots:
             by_charges.setdefault(slot.charges, []).append(slot)
             by_fused.setdefault(slot.fused_charge, []).append(slot)
@@ -452,7 +453,7 @@ def _filled_slots(
     positions: Sequence[int],
     rest: Sequence[int],
     reshape_map: ReshapeMap,
-) -> FrozenSet[Tuple[Tuple[Charge, ...], Charge]]:
+) -> frozenset[tuple[tuple[Charge, ...], Charge]]:
     """Pairs of a combination of sectors and a fused charge that blocks of `tensor` fill.
 
     A block fills a slot when the merged block it lands in conserves charge,
@@ -474,20 +475,20 @@ def _merge_abelian(
     positions: Sequence[int],
     rest: Sequence[int],
     reshape_map: ReshapeMap,
-) -> Dict[BlockKey, torch.Tensor]:
+) -> dict[BlockKey, torch.Tensor]:
     """Copy each block of an Abelian tensor into its rows of the merged blocks."""
     perm = list(positions) + list(rest)
     fused_dims = reshape_map.fused.sector_dim_map()
 
     # Group the source blocks by target block first, so each target is allocated
     # once and filled by views of its row ranges.
-    targets: Dict[BlockKey, List[Tuple[ReshapeSlot, torch.Tensor]]] = {}
+    targets: dict[BlockKey, list[tuple[ReshapeSlot, torch.Tensor]]] = {}
     for key, arr in tensor.data.items():
         (slot,) = reshape_map.slots_of(tuple(key[i] for i in positions))
         target = (slot.fused_charge,) + tuple(key[i] for i in rest)
         targets.setdefault(target, []).append((slot, arr))
 
-    data: Dict[BlockKey, torch.Tensor] = {}
+    data: dict[BlockKey, torch.Tensor] = {}
     for target, sources in targets.items():
         rest_shape = tuple(sources[0][1].shape[i] for i in rest)
         rows = fused_dims[target[0]]
@@ -509,9 +510,9 @@ def _split_abelian(
     tensor: Tensor,
     position: int,
     reshape_map: ReshapeMap,
-) -> Dict[BlockKey, torch.Tensor]:
+) -> dict[BlockKey, torch.Tensor]:
     """Cut each block of an Abelian tensor along the fused axis into its slots."""
-    data: Dict[BlockKey, torch.Tensor] = {}
+    data: dict[BlockKey, torch.Tensor] = {}
     for key, arr in tensor.data.items():
         for slot in reshape_map.slots_in(key[position]):
             piece = arr.narrow(position, slot.offset, slot.rows).unflatten(position, slot.dims)
@@ -534,8 +535,8 @@ def _merge_generic(
     positions: Sequence[int],
     rest: Sequence[int],
     reshape_map: ReshapeMap,
-    indices: Tuple[Index, ...],
-) -> Tuple[Dict[BlockKey, torch.Tensor], Dict[BlockKey, dg.Bridge]]:
+    indices: tuple[Index, ...],
+) -> tuple[dict[BlockKey, torch.Tensor], dict[BlockKey, dg.Bridge]]:
     """Merge a tensor of a generic group, coupling intertwiners by X-symbols.
 
     Contracting the isometry block of a slot with a source block puts the source
@@ -548,7 +549,7 @@ def _merge_generic(
     perm = list(positions) + list(rest) + [len(tensor.indices)]
     fused_dims = reshape_map.fused.sector_dim_map()
 
-    targets: Dict[BlockKey, List[_Contribution]] = {}
+    targets: dict[BlockKey, list[_Contribution]] = {}
     for key, arr in tensor.data.items():
         charges = tuple(key[i] for i in positions)
         rest_key = tuple(key[i] for i in rest)
@@ -556,7 +557,7 @@ def _merge_generic(
         moved = arr.permute(perm)
         # The source data flattened onto the rows of a slot.
         flat = moved.reshape((-1,) + tuple(moved.shape[n:]))
-        couplings: Dict[Charge, Tuple[torch.Tensor, object]] = {}
+        couplings: dict[Charge, tuple[torch.Tensor, object]] = {}
         for slot in reshape_map.slots_of(charges):
             target = (slot.fused_charge,) + rest_key
             if not BlockSchema.charges_conserved(indices, target):
@@ -575,8 +576,8 @@ def _merge_generic(
             rows = slice(slot.offset, slot.offset + slot.rows)
             targets.setdefault(target, []).append(_Contribution(rows, flat, weights, spec))
 
-    data: Dict[BlockKey, torch.Tensor] = {}
-    intw: Dict[BlockKey, dg.Bridge] = {}
+    data: dict[BlockKey, torch.Tensor] = {}
+    intw: dict[BlockKey, dg.Bridge] = {}
     for target, contributions in targets.items():
         shape = (fused_dims[target[0]],) + tuple(contributions[0].data.shape[1:-1])
         data[target], intw[target] = _assemble(contributions, shape, accumulate=False)
@@ -587,9 +588,9 @@ def _split_generic(
     tensor: Tensor,
     position: int,
     reshape_map: ReshapeMap,
-    indices: Tuple[Index, ...],
+    indices: tuple[Index, ...],
     conj: bool,
-) -> Tuple[Dict[BlockKey, torch.Tensor], Dict[BlockKey, dg.Bridge]]:
+) -> tuple[dict[BlockKey, torch.Tensor], dict[BlockKey, dg.Bridge]]:
     """Split a tensor of a generic group, coupling intertwiners by X-symbols.
 
     The output has the restored axes first and the other axes after them. Each
@@ -599,12 +600,12 @@ def _split_generic(
     """
     n = len(reshape_map.indices)
     others = [i for i in range(len(tensor.indices)) if i != position]
-    targets: Dict[BlockKey, List[_Contribution]] = {}
+    targets: dict[BlockKey, list[_Contribution]] = {}
     for key, arr in tensor.data.items():
         fused_charge = key[position]
         other_key = tuple(key[i] for i in others)
         bridge = tensor.intw[key]
-        couplings: Dict[Tuple[Charge, ...], Tuple[torch.Tensor, object]] = {}
+        couplings: dict[tuple[Charge, ...], tuple[torch.Tensor, object]] = {}
         for slot in reshape_map.slots_in(fused_charge):
             target = slot.charges + other_key
             if not BlockSchema.charges_conserved(indices, target):
@@ -626,8 +627,8 @@ def _split_generic(
                 _Contribution(slice(None), piece, weights, spec)
             )
 
-    data: Dict[BlockKey, torch.Tensor] = {}
-    intw: Dict[BlockKey, dg.Bridge] = {}
+    data: dict[BlockKey, torch.Tensor] = {}
+    intw: dict[BlockKey, dg.Bridge] = {}
     for target, contributions in targets.items():
         shape = tuple(contributions[0].data.shape[:-1])
         data[target], intw[target] = _assemble(contributions, shape, accumulate=True)
@@ -636,9 +637,9 @@ def _split_generic(
 
 def _assemble(
     contributions: Sequence[_Contribution],
-    shape: Tuple[int, ...],
+    shape: tuple[int, ...],
     accumulate: bool,
-) -> Tuple[torch.Tensor, dg.Bridge]:
+) -> tuple[torch.Tensor, dg.Bridge]:
     """Combine contributions into one block and its intertwiner.
 
     Each contribution stands for `data @ weights` in the outer multiplicity
@@ -677,7 +678,7 @@ def _assemble(
 
 def _fusion_bridge(
     group,
-    key: Tuple[Charge, Charge, Charge],
+    key: tuple[Charge, Charge, Charge],
     directions: Sequence[Direction],
 ) -> dg.Bridge:
     """Intertwiner of one 2-to-1 fusion block, normalized as `isometry` does."""
@@ -689,10 +690,10 @@ def _fusion_bridge(
 # --- Axis resolution ---
 
 
-def _resolve_axes(tensor: Tensor, axes: Sequence[Union[int, str]]) -> List[int]:
+def _resolve_axes(tensor: Tensor, axes: Sequence[int | str]) -> list[int]:
     """Resolve axes, given by position or itag, to sorted positions, refusing duplicates."""
     n = len(tensor.indices)
-    positions: List[int] = []
+    positions: list[int] = []
     for axis in axes:
         if not isinstance(axis, (int, str)):
             raise TypeError(f"Axis must be int or str, got {type(axis)}")
@@ -712,12 +713,12 @@ def _resolve_axes(tensor: Tensor, axes: Sequence[Union[int, str]]) -> List[int]:
 
 def merge_axes(
     tensor: Tensor,
-    axes: Sequence[Union[int, str]],
+    axes: Sequence[int | str],
     *,
-    merged_tag: Optional[str] = None,
+    merged_tag: str | None = None,
     direction: Direction = Direction.OUT,
     compact: bool = False,
-) -> Tuple[Tensor, ReshapeMap]:
+) -> tuple[Tensor, ReshapeMap]:
     """Merge several axes of a tensor into one.
 
     Each block is copied into its row range of the fused index, in one pass
@@ -803,7 +804,7 @@ def merge_axes(
     return merged, reshape_map
 
 
-def split_axis(tensor: Tensor, axis: Union[int, str], reshape_map: ReshapeMap) -> Tensor:
+def split_axis(tensor: Tensor, axis: int | str, reshape_map: ReshapeMap) -> Tensor:
     """Split a fused axis back into the axes it merged.
 
     The restored axes take the place of the split axis, in their original order

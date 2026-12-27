@@ -39,7 +39,6 @@ E_exact = 1/4 - ln(2) ≈ -0.443147, which can be used to verify convergence.
 """
 
 import time
-from typing import Tuple
 
 import numpy as np
 
@@ -62,7 +61,7 @@ def iter_diag_spin(
     spin: float = 0.5,
     symmetry: str = "U1",
     verbose: bool = True
-) -> Tuple[np.ndarray, np.ndarray, list]:
+) -> tuple[np.ndarray, np.ndarray, list]:
     """Run iterative diagonalization for spin chain (Heisenberg model).
     
     Parameters

@@ -32,7 +32,8 @@ of an index, where the engine shows their values.
 
 from __future__ import annotations
 
-from typing import Any, Callable, List
+from typing import Any
+from collections.abc import Callable
 
 from hypothesis import given
 from hypothesis import strategies as st
@@ -70,7 +71,7 @@ def describe(index: Any) -> tuple:
 # =======================================================
 
 @st.composite
-def index_families(draw: Callable, min_size: int = 1, max_size: int = 3) -> List[IndexSpec]:
+def index_families(draw: Callable, min_size: int = 1, max_size: int = 3) -> list[IndexSpec]:
     """Indices of one group, each of a few sectors."""
     group = draw(specs)
     return draw(st.lists(index_specs(group, max_size=3), min_size=min_size, max_size=max_size))

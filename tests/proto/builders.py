@@ -78,7 +78,8 @@ from __future__ import annotations
 import functools
 import itertools
 import string
-from typing import TYPE_CHECKING, Callable, Dict, Iterable, List, Optional, Sequence, Tuple, Union
+from typing import TYPE_CHECKING
+from collections.abc import Callable, Iterable, Sequence
 
 import pytest
 import torch
@@ -125,7 +126,7 @@ _FACTORIES = {
 # Each palette mixes charges so that blocks of any order up to seven conserve
 # charge, and the generic palettes keep dimensions small because every block of
 # a generic tensor carries Clebsch-Gordan data as well.
-_PALETTES: Dict[str, List[Tuple[tuple, tuple]]] = {
+_PALETTES: dict[str, list[tuple[tuple, tuple]]] = {
     "U1": [
         ((-1, 0, 1), (2, 3, 1)),
         ((-1, 0, 2), (1, 2, 2)),
@@ -160,7 +161,7 @@ _SMALL_Z2 = [(0, 1)] * 6
 _PRODUCT_DIMS = (2, 1, 1, 2, 1)
 
 
-def _product_palette(first: List[tuple], second: List[Tuple[tuple, tuple]]):
+def _product_palette(first: list[tuple], second: list[tuple[tuple, tuple]]):
     """Slot-wise grid of the charges of two component palettes."""
     palette = []
     for small, (charges, _) in zip(first, second):
@@ -175,7 +176,7 @@ _PALETTES["Z2xSU2"] = _product_palette(_SMALL_Z2, _PALETTES["SU2"])
 
 # Palettes with many sectors per index, so that only a small fraction of block
 # pairs is compatible. They stress the charge-indexed pairing of blocks.
-_WIDE_PALETTES: Dict[str, Tuple[tuple, tuple]] = {
+_WIDE_PALETTES: dict[str, tuple[tuple, tuple]] = {
     "U1": (tuple(range(-12, 13)), (1, 2, 1, 3, 2) * 5),
     "Z2": ((0, 1), (4, 5)),
     "U1xZ2": (tuple((q, p) for q in range(-6, 7) for p in (0, 1)), (1, 2) * 13),
@@ -187,7 +188,7 @@ _WIDE_PALETTES: Dict[str, Tuple[tuple, tuple]] = {
 # Palettes of the generic groups with sectors of dimension one and few spins per
 # index, for sweeps over axis positions whose cost lies in the recoupling.
 _SMALL_SU2 = [(1, 2), (0, 1), (1, 2), (0, 1, 2), (1, 2), (0, 1)]
-_SMALL_PALETTES: Dict[str, List[Tuple[tuple, tuple]]] = {
+_SMALL_PALETTES: dict[str, list[tuple[tuple, tuple]]] = {
     "SU2": [(spins, (1,) * len(spins)) for spins in _SMALL_SU2],
     "U1xSU2": [(grid, (1,) * len(grid)) for grid in (
         tuple((x, s) for x in small for s in spins)
@@ -217,7 +218,7 @@ def make_index(group_name: str, letter: str, direction: Direction = Direction.OU
     return Index(direction, make_group(group_name), sectors=sectors)
 
 
-def _populate(T: Tensor, seed: int, components: Tuple[int, int]) -> None:
+def _populate(T: Tensor, seed: int, components: tuple[int, int]) -> None:
     """Give each block of a generic tensor several components with real weights."""
     populate_random_weights(T, seed=seed, min_components=components[0],
                             max_components=components[1])
@@ -232,10 +233,10 @@ def operands(
     subscripts: str,
     seed: int = 0,
     dtype: torch.dtype = torch.float64,
-    wide: Union[bool, str] = False,
-    components: Optional[Tuple[int, int]] = (1, 4),
+    wide: bool | str = False,
+    components: tuple[int, int] | None = (1, 4),
     small: bool = False,
-) -> List[Tensor]:
+) -> list[Tensor]:
     """Random tensors laid out by comma-separated einsum subscripts.
 
     Parameters
@@ -267,7 +268,7 @@ def operands(
     List[Tensor]
         The operands, each with at least one block.
     """
-    created: Dict[str, Index] = {}
+    created: dict[str, Index] = {}
     tensors = []
     for i, letters in enumerate(subscripts.split(",")):
         indices = []
@@ -293,7 +294,7 @@ def random_tensor(
     order: int,
     seed: int = 0,
     dtype: torch.dtype = torch.float64,
-    components: Optional[Tuple[int, int]] = (1, 4),
+    components: tuple[int, int] | None = (1, 4),
 ) -> Tensor:
     """Random tensor of the given order, with itags `a, b, c, ...` and alternating
     directions, as laid out by `operands`."""
@@ -331,7 +332,7 @@ def _matching(positions: Sequence[int]) -> str:
 
 
 def _cover(candidates: Iterable[tuple], features: Callable[..., set], exhaustive: bool
-           ) -> List[tuple]:
+           ) -> list[tuple]:
     """Every candidate when `exhaustive`, else a greedy selection in which every
     feature of a candidate appears at least once."""
     if exhaustive:
@@ -366,7 +367,7 @@ def _contraction_features(order_a: int, order_b: int, axes_a: tuple, axes_b: tup
 
 @functools.cache
 def contraction_layouts(max_order: int, max_result: int, exhaustive: bool = False
-                        ) -> List[Tuple[int, int, Tuple[int, ...], Tuple[int, ...]]]:
+                        ) -> list[tuple[int, int, tuple[int, ...], tuple[int, ...]]]:
     """Contractions `(order_a, order_b, axes_a, axes_b)` between operands of
     orders 2 to `max_order` whose result has 0 or 2 to `max_result` indices.
 
@@ -389,7 +390,7 @@ def contraction_layouts(max_order: int, max_result: int, exhaustive: bool = Fals
 
 
 @functools.cache
-def trace_layouts(max_order: int, exhaustive: bool = False) -> List[Tuple[int, Tuple[int, int]]]:
+def trace_layouts(max_order: int, exhaustive: bool = False) -> list[tuple[int, tuple[int, int]]]:
     """Traces `(order, pair)` of tensors of orders 2 to `max_order` that leave 0
     or at least 2 indices, covering every order and every combination of the
     classes, the adjacency and the order of the two axes, or exhaustive."""
@@ -407,7 +408,7 @@ def trace_layouts(max_order: int, exhaustive: bool = False) -> List[Tuple[int, T
 
 
 @functools.cache
-def row_layouts(max_order: int, exhaustive: bool = False) -> List[Tuple[int, Tuple[int, ...]]]:
+def row_layouts(max_order: int, exhaustive: bool = False) -> list[tuple[int, tuple[int, ...]]]:
     """Rows `(order, rows)` of a decomposition of tensors of orders 2 to
     `max_order`, covering every order and number of rows and every combination
     of the classes of two consecutive rows and their adjacency, or exhaustive."""
@@ -424,7 +425,7 @@ def row_layouts(max_order: int, exhaustive: bool = False) -> List[Tuple[int, Tup
     return _cover(candidates, features, exhaustive)
 
 
-def axis_layouts(max_order: int, exhaustive: bool = False) -> List[Tuple[int, int]]:
+def axis_layouts(max_order: int, exhaustive: bool = False) -> list[tuple[int, int]]:
     """Single axes `(order, axis)` of tensors of orders 2 to `max_order`, one of
     each class per order, or all of them."""
     layouts = []
@@ -496,8 +497,8 @@ def swept_tensor(group_name: str, order: int, flip: bool, seed: int) -> Tensor:
     return operands(group_name, letters, seed, components=(1, 2), small=True)[0]
 
 
-def paired_subscripts(order_a: int, order_b: int, axes: Tuple[Sequence[int], Sequence[int]],
-                      flip: bool = False) -> Tuple[str, str]:
+def paired_subscripts(order_a: int, order_b: int, axes: tuple[Sequence[int], Sequence[int]],
+                      flip: bool = False) -> tuple[str, str]:
     """Subscripts of two operands whose shared letters sit at `axes`, and the
     letters of their contraction.
 
@@ -507,7 +508,7 @@ def paired_subscripts(order_a: int, order_b: int, axes: Tuple[Sequence[int], Seq
     """
     pool = iter(string.ascii_lowercase[int(flip):])
     first = [next(pool) for _ in range(order_a)]
-    second: List[Optional[str]] = [None] * order_b
+    second: list[str | None] = [None] * order_b
     for i, j in zip(*axes):
         second[j] = first[i]
     second = [letter or next(pool) for letter in second]
@@ -516,12 +517,12 @@ def paired_subscripts(order_a: int, order_b: int, axes: Tuple[Sequence[int], Seq
     return f"{''.join(first)},{''.join(second)}", out
 
 
-def traced_subscripts(order: int, pair: Tuple[int, int], flip: bool = False
-                      ) -> Tuple[str, str]:
+def traced_subscripts(order: int, pair: tuple[int, int], flip: bool = False
+                      ) -> tuple[str, str]:
     """Subscript of a tensor of `order` that repeats a letter at `pair`, and
     the letters left by tracing it, with `flip` as in `paired_subscripts`."""
     pool = iter(string.ascii_lowercase[int(flip):])
-    letters: List[Optional[str]] = [None] * order
+    letters: list[str | None] = [None] * order
     letters[pair[0]] = letters[pair[1]] = next(pool)
     letters = [letter or next(pool) for letter in letters]
     out = "".join(x for x in letters if letters.count(x) == 1)
@@ -534,7 +535,7 @@ def traced_subscripts(order: int, pair: Tuple[int, int], flip: bool = False
 
 # Abelian reference
 
-def blockwise_einsum(equation: str, *tensors: Tensor) -> Dict[tuple, torch.Tensor]:
+def blockwise_einsum(equation: str, *tensors: Tensor) -> dict[tuple, torch.Tensor]:
     """Dense reference of an einsum equation over Abelian tensors.
 
     Every combination of blocks whose repeated letters carry equal charges and
@@ -563,7 +564,7 @@ def blockwise_einsum(equation: str, *tensors: Tensor) -> Dict[tuple, torch.Tenso
 
     # Join the operands one at a time, keeping the charge and dimension of every
     # letter seen so far, so that incompatible combinations are dropped early.
-    partial: List[Tuple[Dict[str, tuple], List[torch.Tensor]]] = [({}, [])]
+    partial: list[tuple[dict[str, tuple], list[torch.Tensor]]] = [({}, [])]
     for letters, T in zip(subscripts, tensors):
         joined = []
         for bound, blocks in partial:
@@ -583,7 +584,7 @@ def blockwise_einsum(equation: str, *tensors: Tensor) -> Dict[tuple, torch.Tenso
                     joined.append((trial, blocks + [block]))
         partial = joined
 
-    reference: Dict[tuple, torch.Tensor] = {}
+    reference: dict[tuple, torch.Tensor] = {}
     for bound, blocks in partial:
         out_key = tuple(bound[letter][0] for letter in output)
         contribution = torch.einsum(equation, *blocks)
@@ -594,7 +595,7 @@ def blockwise_einsum(equation: str, *tensors: Tensor) -> Dict[tuple, torch.Tenso
     return reference
 
 
-def assert_matches_reference(T: Tensor, reference: Dict[tuple, torch.Tensor],
+def assert_matches_reference(T: Tensor, reference: dict[tuple, torch.Tensor],
                              rtol: float, atol: float) -> None:
     """Assert that an Abelian tensor holds exactly the blocks of a reference,
     which must not be empty."""
@@ -608,7 +609,7 @@ def assert_matches_reference(T: Tensor, reference: Dict[tuple, torch.Tensor],
 
 # dense reference
 
-def _dense_layout(tensors: Sequence[Tensor]) -> Dict[str, Tuple[Dict[tuple, Tuple[int, int]], int]]:
+def _dense_layout(tensors: Sequence[Tensor]) -> dict[str, tuple[dict[tuple, tuple[int, int]], int]]:
     """Dense layout of every itag of `tensors`: the offset and size of each charge,
     in sorted order, and the total size.
 
@@ -616,7 +617,7 @@ def _dense_layout(tensors: Sequence[Tensor]) -> Dict[str, Tuple[Dict[tuple, Tupl
     indices that share an itag may carry different sectors. The layout takes the
     union of them, each sector spanning its dimension times its irrep dimension.
     """
-    sizes: Dict[str, dict] = {}
+    sizes: dict[str, dict] = {}
     for T in tensors:
         for tag, idx in zip(T.itags, T.indices):
             for s in idx.sectors:
@@ -631,7 +632,7 @@ def _dense_layout(tensors: Sequence[Tensor]) -> Dict[str, Tuple[Dict[tuple, Tupl
     return layout
 
 
-def _to_dense(T: Tensor, layout: Dict[str, Tuple[Dict[tuple, Tuple[int, int]], int]]
+def _to_dense(T: Tensor, layout: dict[str, tuple[dict[tuple, tuple[int, int]], int]]
               ) -> torch.Tensor:
     """Dense array of `T` in `layout`.
 
@@ -659,7 +660,7 @@ def _to_dense(T: Tensor, layout: Dict[str, Tuple[Dict[tuple, Tuple[int, int]], i
     return dense
 
 
-def dense(*tensors: Tensor) -> Tuple[torch.Tensor, ...]:
+def dense(*tensors: Tensor) -> tuple[torch.Tensor, ...]:
     """Dense arrays of `tensors` in one layout, keyed by itag.
 
     An axis spans the union of the sectors that its itag carries across all
@@ -673,7 +674,7 @@ def dense(*tensors: Tensor) -> Tuple[torch.Tensor, ...]:
 
 
 def dense_einsum(equation: str, computed: Tensor, *tensors: Tensor
-                 ) -> Tuple[torch.Tensor, torch.Tensor]:
+                 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Dense arrays of a computed tensor and of `torch.einsum` over its operands.
 
     Contracting an incoming edge with an outgoing one sums over the magnetic
@@ -702,7 +703,7 @@ def dense_einsum(equation: str, computed: Tensor, *tensors: Tensor
 
 # helpers
 
-def tolerance(dtype: torch.dtype) -> Dict[str, float]:
+def tolerance(dtype: torch.dtype) -> dict[str, float]:
     """Keyword tolerances `rtol` and `atol` for comparisons at a dtype."""
     if dtype in (torch.float32, torch.complex64):
         return {"rtol": 1e-4, "atol": 1e-5}
@@ -714,7 +715,7 @@ def align_itags(T: Tensor, itags: Sequence[str]) -> Tensor:
     return T.permute([T.itags.index(tag) for tag in itags])
 
 
-def inverse(order: Sequence[int]) -> List[int]:
+def inverse(order: Sequence[int]) -> list[int]:
     """Inverse of a permutation given as a sequence."""
     inverted = [0] * len(order)
     for i, j in enumerate(order):

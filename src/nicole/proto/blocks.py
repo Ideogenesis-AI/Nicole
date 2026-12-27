@@ -28,7 +28,7 @@ charge conservation for a given block key.
 from __future__ import annotations
 
 from itertools import product
-from typing import Sequence, List, Tuple, Iterable, Mapping, Optional, Union
+from collections.abc import Sequence, Iterable, Mapping
 
 import torch
 
@@ -36,7 +36,7 @@ from .index import Index
 from .symmetry.delegate import Bridge
 from .typing import Charge, Direction
 
-BlockKey = Tuple[Charge, ...]
+BlockKey = tuple[Charge, ...]
 
 
 class BlockSchema:
@@ -78,8 +78,8 @@ class BlockSchema:
 
     @staticmethod
     def shape_for_key(
-        indices: Sequence[Index], key: BlockKey, num_components: Optional[int] = None
-    ) -> Tuple[int, ...]:
+        indices: Sequence[Index], key: BlockKey, num_components: int | None = None
+    ) -> tuple[int, ...]:
         """Return the dense tensor shape associated with a block key.
         
         Parameters
@@ -100,7 +100,7 @@ class BlockSchema:
         """
         if len(key) != len(indices):
             raise ValueError("Key length does not match number of indices")
-        shape: List[int] = []
+        shape: list[int] = []
         # Pair each charge with its index and look up the dimensionality.
         for i, (idx, charge) in enumerate(zip(indices, key)):
             dim_map = idx.sector_dim_map()
@@ -119,7 +119,7 @@ class BlockSchema:
     @staticmethod
     def validate_blocks(
         indices: Sequence[Index], blocks: Mapping[BlockKey, torch.Tensor],
-        intw: Optional[Mapping[BlockKey, Bridge]] = None
+        intw: Mapping[BlockKey, Bridge] | None = None
     ) -> None:
         """Verify that blocks are PyTorch tensors with shapes consistent with the indices.
         
@@ -192,7 +192,7 @@ class BlockSchema:
         return group.fuse_unique(*contributions)
 
     @staticmethod
-    def charge_avail(indices: Sequence[Index], key: BlockKey) -> Tuple[Charge, ...]:
+    def charge_avail(indices: Sequence[Index], key: BlockKey) -> tuple[Charge, ...]:
         """Compute all achievable total charges for a given block key.
         
         Returns all achievable total charges from any fusion tree for non-Abelian groups.
@@ -242,7 +242,7 @@ class BlockSchema:
         bridge_b: Bridge,
         rtol: float = 1e-12,
         atol: float = 1e-15
-    ) -> Tuple[bool, Union[float, complex]]:
+    ) -> tuple[bool, float | complex]:
         """Check if two Bridge weight matrices are compatible for direct addition/subtraction.
         
         Parameters
@@ -327,13 +327,13 @@ class BlockSchema:
 
     @staticmethod
     def block_add(
-        data_a: Optional[torch.Tensor],
-        bridge_a: Optional[Bridge],
-        data_b: Optional[torch.Tensor],
-        bridge_b: Optional[Bridge],
+        data_a: torch.Tensor | None,
+        bridge_a: Bridge | None,
+        data_b: torch.Tensor | None,
+        bridge_b: Bridge | None,
         rtol: float = 1e-12,
         atol: float = 1e-15,
-    ) -> Tuple[torch.Tensor, Bridge]:
+    ) -> tuple[torch.Tensor, Bridge]:
         """Add two SU(2) tensor blocks with their intertwiner data.
         
         Computes the linear combination of two reduced tensor blocks by checking if 
@@ -420,7 +420,7 @@ class BlockSchema:
         data: torch.Tensor,
         bridge: Bridge,
         cutoff: float = 1e-14,
-    ) -> Tuple[torch.Tensor, Bridge]:
+    ) -> tuple[torch.Tensor, Bridge]:
         """Remove linearly dependent components from a single generic tensor block.
 
         Performs a thin SVD on the Bridge weight matrix and discards singular

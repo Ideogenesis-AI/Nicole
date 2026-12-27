@@ -22,7 +22,7 @@ import copy
 import pickle
 import sys
 from enum import IntEnum
-from typing import Hashable
+from collections.abc import Hashable
 
 import pytest
 

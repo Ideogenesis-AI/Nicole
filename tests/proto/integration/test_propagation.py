@@ -42,7 +42,6 @@ Skip conditions
   `torch.linalg.eig` is not implemented for that backend.
 """
 
-from typing import Dict, List
 import pytest
 import torch
 
@@ -203,7 +202,7 @@ class TestDiagDevice:
 
     def test_abelian(self, accel_device: torch.device) -> None:
         bond = _u1_bond_index()
-        S_blocks: Dict = {
+        S_blocks: dict = {
             (0, 0):   torch.tensor([3.0, 2.0, 1.0], device=accel_device),
             (1, 1):   torch.tensor([0.5, 0.3],       device=accel_device),
             (-1, -1): torch.tensor([1.2, 0.8],       device=accel_device),
@@ -213,7 +212,7 @@ class TestDiagDevice:
 
     def test_su2(self, accel_device: torch.device) -> None:
         bond = _su2_bond_index()
-        S_blocks: Dict = {
+        S_blocks: dict = {
             (0, 0): torch.tensor([1.0],      dtype=torch.float32, device=accel_device),
             (2, 2): torch.tensor([0.8, 0.3], dtype=torch.float32, device=accel_device),
         }
@@ -458,8 +457,8 @@ class TestLoadSpaceDevice:
         accel_device: torch.device,
         preset: str,
         preserv: str,
-        option: Dict,
-        op_keys: List[str],
+        option: dict,
+        op_keys: list[str],
     ) -> None:
         opt = dict(option)
         opt["device"] = accel_device
