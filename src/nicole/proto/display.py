@@ -48,8 +48,8 @@ from collections.abc import Iterable, Mapping, Sequence
 import torch
 
 from .index import Index
-from .symmetry.base import AbelianGroup
 from .symmetry.abelian import U1Group
+from .symmetry.base import AbelianGroup
 from .symmetry.product import ProductGroup
 from .typing import Charge, Direction
 

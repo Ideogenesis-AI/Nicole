@@ -21,8 +21,8 @@
 import copy
 import pickle
 import sys
-from enum import IntEnum
 from collections.abc import Hashable
+from enum import IntEnum
 
 import pytest
 

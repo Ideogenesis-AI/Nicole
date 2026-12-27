@@ -25,9 +25,9 @@ blocks it is given, so the outcomes agree bit for bit, keys in order included.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from types import ModuleType
 from typing import Any
-from collections.abc import Callable
 
 import pytest
 import torch

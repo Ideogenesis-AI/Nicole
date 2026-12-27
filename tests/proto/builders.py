@@ -78,8 +78,8 @@ from __future__ import annotations
 import functools
 import itertools
 import string
-from typing import TYPE_CHECKING
 from collections.abc import Callable, Iterable, Sequence
+from typing import TYPE_CHECKING
 
 import pytest
 import torch

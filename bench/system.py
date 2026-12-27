@@ -19,11 +19,9 @@
 """Hamiltonian builders for standard quantum lattice models (MPO form)."""
 
 import torch
-
-from nicole import Direction, Index, Tensor
-from nicole import identity, oplus, capcup, contract
-from nicole import load_space
 from nicole.symmetry.delegate import Bridge
+
+from nicole import Direction, Index, Tensor, capcup, contract, identity, load_space, oplus
 
 
 def _make_zero_mid(op_idx: Index, zero4: Tensor) -> Tensor:

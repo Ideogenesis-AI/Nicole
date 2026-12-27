@@ -52,19 +52,18 @@ the two sides of a contraction independently leaves the contraction unchanged.
 from __future__ import annotations
 
 import math
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from itertools import pairwise, product
 from typing import NamedTuple
-from collections.abc import Collection, Sequence
 
 import torch
 
 from .blocks import BlockKey, BlockSchema
 from .index import Index
+from .symmetry import delegate as dg
 from .tensor import Tensor
 from .typing import Charge, Direction, Sector
-from .symmetry import delegate as dg
-
 
 # Tag of the merged axis when `merge_axes` is given none.
 MERGED_TAG = "_merged_"

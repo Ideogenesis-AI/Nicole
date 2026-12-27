@@ -19,13 +19,11 @@
 """Tests for physical space and operator construction."""
 
 import math
-import torch
+
 import pytest
+import torch
 
-from nicole import load_space
-from nicole import Direction, Index, Tensor
-from nicole import U1Group, Z2Group, SU2Group,ProductGroup
-
+from nicole import Direction, Index, ProductGroup, SU2Group, Tensor, U1Group, Z2Group, load_space
 
 # =======================================================
 #                  spin spaces: arguments

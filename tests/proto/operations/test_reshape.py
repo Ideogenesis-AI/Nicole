@@ -41,6 +41,8 @@ import math
 
 import pytest
 import torch
+from nicole.index import combine_indices
+from nicole.symmetry.delegate import Bridge
 
 from nicole import (
     Direction,
@@ -60,8 +62,6 @@ from nicole import (
     merge_axes,
     split_axis,
 )
-from nicole.index import combine_indices
-from nicole.symmetry.delegate import Bridge
 
 from ..builders import GENERIC_GROUPS, GROUPS, inverse
 from ..utils import assert_physical_tensors_equal, populate_random_weights

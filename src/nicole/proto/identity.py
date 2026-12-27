@@ -32,10 +32,9 @@ from collections.abc import Sequence
 import torch
 
 from .index import Index, combine_indices
-from .tensor import Tensor
-from .typing import Charge, Direction
-from .typing import normalize_dtype_for_device
 from .symmetry import delegate as dg
+from .tensor import Tensor
+from .typing import Charge, Direction, normalize_dtype_for_device
 
 
 def identity(

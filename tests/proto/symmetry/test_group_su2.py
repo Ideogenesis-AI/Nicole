@@ -27,7 +27,6 @@ and against its generalization for several spins, besides worked examples.
 import itertools
 
 import pytest
-
 from nicole.symmetry import ProductGroup, SU2Group, U1Group
 
 SPINS = range(7)

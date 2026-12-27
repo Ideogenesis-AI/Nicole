@@ -42,10 +42,9 @@ which can be used to verify convergence.
 import time
 
 import numpy as np
-
-from nicole import identity, isometry, diag
-from nicole import einsum, load_space
 from nicole.decomp import eig
+
+from nicole import diag, einsum, identity, isometry, load_space
 
 
 def disptime(msg):

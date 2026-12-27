@@ -42,13 +42,31 @@ Skip conditions
   `torch.linalg.eig` is not implemented for that backend.
 """
 
+
 import pytest
 import torch
-
-from nicole import Direction, Index, Sector, Tensor, U1Group, SU2Group
-from nicole import identity, isometry, isometry_n, oplus, diag, merge_axes, split_axis
-from nicole import contract, decomp, trace, load_space
 from nicole.decomp import eig
+
+from nicole import (
+    Direction,
+    Index,
+    Sector,
+    SU2Group,
+    Tensor,
+    U1Group,
+    contract,
+    decomp,
+    diag,
+    identity,
+    isometry,
+    isometry_n,
+    load_space,
+    merge_axes,
+    oplus,
+    split_axis,
+    trace,
+)
+
 from ..utils import populate_random_weights
 
 

@@ -33,10 +33,9 @@ import torch
 
 from .blocks import BlockKey, BlockSchema
 from .index import Index
-from .symmetry.delegate import compute_xsymbol, compute_rsymbol, Bridge
+from .symmetry.delegate import Bridge, compute_rsymbol, compute_xsymbol
 from .tensor import Tensor
-from .typing import Charge, Direction
-from .typing import promote_tensors
+from .typing import Charge, Direction, promote_tensors
 
 
 def _dir_weight(idx: Index, charge: Charge) -> Charge:

@@ -36,14 +36,13 @@ Key responsibilities
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from itertools import product
-from collections.abc import Sequence
 
-from .typing import Charge, Direction, Sector
 from .symmetry.base import SymmetryGroup
 from .symmetry.product import ProductGroup
-
+from .typing import Charge, Direction, Sector
 
 
 @dataclass(frozen=True)

@@ -35,15 +35,14 @@ a symbol on its first use.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
-from collections.abc import Callable, Sequence
 
 import torch
 import yuzuha
 
-from ..typing import Charge, Direction
-from ..typing import normalize_dtype_for_device
+from ..typing import Charge, Direction, normalize_dtype_for_device
 from .base import SymmetryGroup
 from .product import ProductGroup
 from .unitary import SU2Group

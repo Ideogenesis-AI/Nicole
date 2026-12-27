@@ -55,22 +55,23 @@ decomp(T, axes, mode="SVD", flow="><", itag=None, trunc=None)
 
 from __future__ import annotations
 
-from typing import Literal, NamedTuple
-from collections.abc import Sequence, MutableMapping
-from typing import Any
-from collections.abc import Iterator
 import contextlib
 import logging
 import math
+from collections.abc import Iterator, MutableMapping, Sequence
+from typing import (
+    Any,
+    Literal,
+    NamedTuple,
+)
 
 import torch
 
 from .blocks import BlockKey
 from .index import Index
-from .tensor import Tensor
-from .typing import Direction, Sector
-from .typing import real_dtype_for
 from .symmetry import delegate as dg
+from .tensor import Tensor
+from .typing import Direction, Sector, real_dtype_for
 
 # Library logger: deliberately left without a handler or a level, so its records
 # stay inert until the application configures logging.getLogger("nicole").

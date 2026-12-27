@@ -19,8 +19,8 @@
 """Spectrum tests: verify that contraction and axis-merging yield the correct
 eigenvalue structure for physically known models."""
 
-import torch
 import pytest
+import torch
 
 from nicole import Direction, Index, Sector, Tensor, contract, load_space, merge_axes
 

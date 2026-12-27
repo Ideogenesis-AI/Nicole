@@ -38,10 +38,10 @@ extension is unusable, so no alignment test needs a guard of its own.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from types import ModuleType
 from typing import TypeVar
-from collections.abc import Callable
 
 import numpy as np
 import torch

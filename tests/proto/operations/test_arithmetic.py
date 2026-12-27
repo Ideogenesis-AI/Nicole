@@ -36,9 +36,9 @@ import math
 
 import pytest
 import torch
+from nicole.decomp import svd
 
 from nicole import Direction, Index, ProductGroup, Sector, Tensor, U1Group, contract
-from nicole.decomp import svd
 
 from ..builders import (
     ABELIAN_GROUPS,

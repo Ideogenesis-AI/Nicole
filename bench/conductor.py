@@ -44,11 +44,9 @@ converges to
 import time
 
 import numpy as np
-
-from nicole import Tensor, load_space
-from nicole import einsum, identity, isometry, diag
 from nicole.decomp import eig
 
+from nicole import Tensor, diag, einsum, identity, isometry, load_space
 
 _ABELIAN_SYMMETRIES    = ("U1,U1", "Z2,U1")
 _NONABELIAN_SYMMETRIES = ("U1,SU2", "Z2,SU2")

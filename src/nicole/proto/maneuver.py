@@ -54,11 +54,9 @@ import torch
 
 from .blocks import BlockKey, BlockSchema
 from .index import Index
-from .tensor import Tensor
-from .typing import Charge, Sector
-from .typing import normalize_dtype_for_device
-from .typing import promote_tensors
 from .symmetry import delegate as dg
+from .tensor import Tensor
+from .typing import Charge, Sector, normalize_dtype_for_device, promote_tensors
 
 
 def allclose(A: Tensor, B: Tensor, rtol: float = 1e-5, atol: float = 1e-8) -> bool:

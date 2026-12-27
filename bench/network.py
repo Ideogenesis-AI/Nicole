@@ -21,8 +21,7 @@
 
 import numpy as np
 
-from nicole import Direction, Tensor
-from nicole import identity, einsum, decomp, trace
+from nicole import Direction, Tensor, decomp, einsum, identity, trace
 
 
 def canonical(

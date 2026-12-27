@@ -30,9 +30,9 @@ own tests, since the engine reads its arguments more strictly than the prototype
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from types import ModuleType
 from typing import Any
-from collections.abc import Callable
 
 import torch
 from hypothesis import given, settings

@@ -38,9 +38,9 @@ import io
 import math
 import pickle
 import re
+from collections.abc import Callable
 from types import ModuleType
 from typing import Any
-from collections.abc import Callable
 
 import pytest
 import torch

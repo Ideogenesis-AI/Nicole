@@ -32,8 +32,19 @@ import math
 import pytest
 import torch
 
-from nicole import Direction, Index, Sector, SU2Group, Tensor, U1Group, Z2Group
-from nicole import contract, identity, isometry, isometry_n
+from nicole import (
+    Direction,
+    Index,
+    Sector,
+    SU2Group,
+    Tensor,
+    U1Group,
+    Z2Group,
+    contract,
+    identity,
+    isometry,
+    isometry_n,
+)
 
 from ..builders import ABELIAN_GROUPS, GENERIC_GROUPS, GROUPS, dense, make_index, tolerance
 

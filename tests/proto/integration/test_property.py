@@ -30,7 +30,6 @@ and accumulates coverage across runs through Hypothesis' example database.
 
 from __future__ import annotations
 
-
 import pytest
 import torch
 from hypothesis import HealthCheck, assume, given, settings
@@ -40,8 +39,8 @@ from nicole import (
     Direction,
     Index,
     ProductGroup,
-    SU2Group,
     Sector,
+    SU2Group,
     Tensor,
     U1Group,
     Z2Group,
@@ -56,7 +55,6 @@ from nicole import (
 
 from ..builders import inverse
 from ..utils import assert_charge_neutral, assert_dtype_coherent
-
 
 # Each entry pairs a group factory with the charges it admits. Charge pools are
 # kept small: the number of admissible blocks grows combinatorially with order.

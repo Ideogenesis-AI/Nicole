@@ -28,9 +28,9 @@ order of their own on each side; its eigenpairs are compared as sets of keys.
 from __future__ import annotations
 
 import sys
+from collections.abc import Callable
 from types import ModuleType
 from typing import Any
-from collections.abc import Callable
 
 import pytest
 import torch

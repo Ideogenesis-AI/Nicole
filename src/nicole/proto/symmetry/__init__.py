@@ -19,11 +19,9 @@
 """Symmetry groups for block-symmetric tensors."""
 
 from .abelian import U1Group, Z2Group
-from .unitary import SU2Group
-from .base import SymmetryGroup
-from .base import AbelianGroup
-from .base import UnitaryGroup
+from .base import AbelianGroup, SymmetryGroup, UnitaryGroup
 from .product import ProductGroup
+from .unitary import SU2Group
 
 __all__ = [
     "SymmetryGroup",

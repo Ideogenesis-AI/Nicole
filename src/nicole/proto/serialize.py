@@ -60,18 +60,13 @@ Serialized dict schema (version 1):
 
 from __future__ import annotations
 
-
 import torch
 
 from .blocks import BlockKey
 from .index import Index
+from .symmetry import ProductGroup, SU2Group, SymmetryGroup, U1Group, Z2Group
 from .tensor import Tensor
 from .typing import Direction, Sector
-from .symmetry import SymmetryGroup
-from .symmetry import U1Group, Z2Group
-from .symmetry import SU2Group
-from .symmetry import ProductGroup
-
 
 # --- Group helpers ---
 

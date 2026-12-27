@@ -27,9 +27,9 @@ kernels, so the outcomes agree bit for bit, keys in order included.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
 from types import ModuleType
 from typing import Any
-from collections.abc import Callable, Sequence
 
 import pytest
 import torch

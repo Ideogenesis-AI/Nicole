@@ -26,19 +26,24 @@ charge conservation dictated by the index metadata.
 
 from __future__ import annotations
 
+from collections.abc import Mapping, MutableMapping, Sequence
 from dataclasses import dataclass, field
 from math import sqrt
-from collections.abc import Mapping, MutableMapping, Sequence
 
 import torch
 
 from .blocks import BlockKey, BlockSchema
 from .index import Index, union_indices
-from .typing import Direction, Sector
-from .typing import promote_tensors, normalize_dtype_for_device
-from .typing import real_dtype_for, scalar_result_dtype
 from .symmetry import SymmetryGroup
 from .symmetry import delegate as dg
+from .typing import (
+    Direction,
+    Sector,
+    normalize_dtype_for_device,
+    promote_tensors,
+    real_dtype_for,
+    scalar_result_dtype,
+)
 
 # Disable autograd by default for performance (tensor networks rarely need gradients)
 torch.set_grad_enabled(False)

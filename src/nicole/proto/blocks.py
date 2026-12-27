@@ -27,8 +27,8 @@ charge conservation for a given block key.
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping, Sequence
 from itertools import product
-from collections.abc import Sequence, Iterable, Mapping
 
 import torch
 

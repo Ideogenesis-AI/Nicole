@@ -9,10 +9,9 @@ To enable debug logging for bullet list conversions, set the environment variabl
 Logs are written to: .logging/hooks.log
 """
 
-import re
 import os
+import re
 from datetime import datetime
-
 
 # Global counter for tracking hook invocations
 _bullet_fix_counter = 0
