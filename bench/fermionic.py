@@ -145,8 +145,6 @@ def iter_diag_ferm(
     if symmetry not in ("U1", "Z2"):
         raise ValueError(f"Unsupported symmetry '{symmetry}'. Use 'U1' or 'Z2'.")
 
-    tol = Nkeep * 100 * np.finfo(float).eps
-
     # Get local fermionic space and operators
     Spc, Op = load_space("Ferm", symmetry)
     F = Op["F"]       # Annihilation operator: (bra, ket, aux)

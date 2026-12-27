@@ -36,8 +36,6 @@ def on_post_page(output, page, config):
     This runs after the page HTML is generated and converts any markdown-style
     bullet lists (- item) that appear in parameter tables to proper <ul>/<li> tags.
     """
-    global _bullet_fix_counter
-    
     # Initialize log for this build session
     if _debug_logging and _bullet_fix_counter == 0:
         print(f"[NICOLE_HOOKS_DEBUG] Logging enabled - writing to {_log_file_path}")

@@ -115,7 +115,7 @@ class TestLoadSpaceBasic:
     
     def test_spin_one(self):
         """Test spin-1 space creation."""
-        Spc, Op = load_space("Spin", "U1", {"J": 1.0})
+        Spc, _Op = load_space("Spin", "U1", {"J": 1.0})
         
         assert Spc.dim == 3
         assert len(Spc.sectors) == 3
@@ -126,7 +126,7 @@ class TestLoadSpaceBasic:
     
     def test_spin_three_halves(self):
         """Test spin-3/2 space creation."""
-        Spc, Op = load_space("Spin", "U1", {"J": 1.5})
+        Spc, _Op = load_space("Spin", "U1", {"J": 1.5})
         
         assert Spc.dim == 4
         assert len(Spc.sectors) == 4
@@ -137,7 +137,7 @@ class TestLoadSpaceBasic:
     
     def test_spin_two(self):
         """Test spin-2 space creation."""
-        Spc, Op = load_space("Spin", "U1", {"J": 2})
+        Spc, _Op = load_space("Spin", "U1", {"J": 2})
         
         assert Spc.dim == 5
         assert len(Spc.sectors) == 5
@@ -172,7 +172,7 @@ class TestOperatorStructure:
     
     def test_sz_structure(self):
         """Test Sz operator structure."""
-        Spc, Op = load_space("Spin", "U1", {"J": 1.0})
+        _Spc, Op = load_space("Spin", "U1", {"J": 1.0})
         Sz = Op["Sz"]
         
         # Should be 2-index tensor
@@ -190,7 +190,7 @@ class TestOperatorStructure:
     
     def test_sp_structure(self):
         """Test Sp operator structure."""
-        Spc, Op = load_space("Spin", "U1", {"J": 1.0})
+        _Spc, Op = load_space("Spin", "U1", {"J": 1.0})
         Sp = Op["Sp"]
         
         # Should be 3-index tensor
@@ -213,7 +213,7 @@ class TestOperatorStructure:
     
     def test_sm_structure(self):
         """Test Sm operator structure."""
-        Spc, Op = load_space("Spin", "U1", {"J": 1.0})
+        _Spc, Op = load_space("Spin", "U1", {"J": 1.0})
         Sm = Op["Sm"]
         
         # Should be 3-index tensor
@@ -240,7 +240,7 @@ class TestChargeConservation:
     
     def test_sz_charge_conservation(self):
         """Test Sz preserves charge."""
-        Spc, Op = load_space("Spin", "U1", {"J": 1.5})
+        _Spc, Op = load_space("Spin", "U1", {"J": 1.5})
         Sz = Op["Sz"]
         
         # Charge conservation: -q_out + q_in = 0
@@ -250,7 +250,7 @@ class TestChargeConservation:
     
     def test_sp_charge_conservation(self):
         """Test Sp charge conservation."""
-        Spc, Op = load_space("Spin", "U1", {"J": 1.5})
+        _Spc, Op = load_space("Spin", "U1", {"J": 1.5})
         Sp = Op["Sp"]
         
         # Charge conservation: -q_out + q_in + q_aux = 0
@@ -262,7 +262,7 @@ class TestChargeConservation:
     
     def test_sm_charge_conservation(self):
         """Test Sm charge conservation."""
-        Spc, Op = load_space("Spin", "U1", {"J": 1.5})
+        _Spc, Op = load_space("Spin", "U1", {"J": 1.5})
         Sm = Op["Sm"]
         
         # Charge conservation: -q_out + q_in + q_aux = 0
@@ -279,7 +279,7 @@ class TestMatrixElements:
     def test_sz_eigenvalues(self):
         """Test Sz has correct eigenvalues (m_z values)."""
         for J in [0, 0.5, 1, 1.5, 2]:
-            Spc, Op = load_space("Spin", "U1", {"J": J})
+            _Spc, Op = load_space("Spin", "U1", {"J": J})
             Sz = Op["Sz"]
             
             # Collect all m_z values from Sz blocks
@@ -295,7 +295,7 @@ class TestMatrixElements:
     
     def test_sp_matrix_elements_spin_half(self):
         """Test Sp matrix elements for spin-1/2."""
-        Spc, Op = load_space("Spin", "U1", {"J": 0.5})
+        _Spc, Op = load_space("Spin", "U1", {"J": 0.5})
         Sp = Op["Sp"]
         J = 0.5
         
@@ -312,7 +312,7 @@ class TestMatrixElements:
     
     def test_sm_matrix_elements_spin_half(self):
         """Test Sm matrix elements for spin-1/2."""
-        Spc, Op = load_space("Spin", "U1", {"J": 0.5})
+        _Spc, Op = load_space("Spin", "U1", {"J": 0.5})
         Sm = Op["Sm"]
         J = 0.5
         
@@ -329,7 +329,7 @@ class TestMatrixElements:
     
     def test_sp_matrix_elements_spin_one(self):
         """Test Sp matrix elements for spin-1."""
-        Spc, Op = load_space("Spin", "U1", {"J": 1.0})
+        _Spc, Op = load_space("Spin", "U1", {"J": 1.0})
         Sp = Op["Sp"]
         J = 1.0
         
@@ -352,7 +352,7 @@ class TestMatrixElements:
     
     def test_sm_matrix_elements_spin_one(self):
         """Test Sm matrix elements for spin-1."""
-        Spc, Op = load_space("Spin", "U1", {"J": 1.0})
+        _Spc, Op = load_space("Spin", "U1", {"J": 1.0})
         Sm = Op["Sm"]
         J = 1.0
         
@@ -375,7 +375,7 @@ class TestMatrixElements:
     
     def test_sp_has_minus_sign(self):
         """Test Sp has minus sign (spherical tensor convention)."""
-        Spc, Op = load_space("Spin", "U1", {"J": 1.0})
+        _Spc, Op = load_space("Spin", "U1", {"J": 1.0})
         
         # All Sp matrix elements should be negative
         for block in Op["Sp"].data.values():
@@ -388,7 +388,7 @@ class TestMatrixElements:
     def test_ladder_elements_are_exact_in_float64(self):
         """Sp and Sm hold their float64 values exactly, whatever the default dtype of torch."""
         J = 1.5
-        Spc, Op = load_space("Spin", "U1", {"J": J})
+        _Spc, Op = load_space("Spin", "U1", {"J": J})
         for (q_out, q_in, _), block in Op["Sp"].data.items():
             m_z = q_in / 2.0
             assert block.item() == -math.sqrt(J * (J + 1) - m_z * (m_z + 1)) / math.sqrt(2.0)
@@ -402,7 +402,7 @@ class TestOperatorRelations:
     
     def test_sp_boundary(self):
         """Test Sp acting on highest m_z gives zero."""
-        Spc, Op = load_space("Spin", "U1", {"J": 1.0})
+        _Spc, Op = load_space("Spin", "U1", {"J": 1.0})
         Sp = Op["Sp"]
         
         # Highest m_z is +1 (charge +2)
@@ -417,7 +417,7 @@ class TestOperatorRelations:
     
     def test_sm_boundary(self):
         """Test Sm acting on lowest m_z gives zero."""
-        Spc, Op = load_space("Spin", "U1", {"J": 1.0})
+        _Spc, Op = load_space("Spin", "U1", {"J": 1.0})
         Sm = Op["Sm"]
         
         # Lowest m_z is -1 (charge -2)
@@ -429,7 +429,7 @@ class TestOperatorRelations:
     def test_sz_traceless_for_j_gt_half(self):
         """Test Sz is traceless for J > 1/2."""
         for J in [1, 1.5, 2]:
-            Spc, Op = load_space("Spin", "U1", {"J": J})
+            _Spc, Op = load_space("Spin", "U1", {"J": J})
             Sz = Op["Sz"]
             
             # Sum of diagonal elements should be 0
@@ -439,7 +439,7 @@ class TestOperatorRelations:
     def test_dimensionality_formula(self):
         """Test space dimension equals 2J+1."""
         for J in [0, 0.5, 1, 1.5, 2, 2.5, 3]:
-            Spc, Op = load_space("Spin", "U1", {"J": J})
+            Spc, _Op = load_space("Spin", "U1", {"J": J})
             expected_dim = int(2 * J + 1)
             assert Spc.dim == expected_dim
             assert len(Spc.sectors) == expected_dim
@@ -534,7 +534,7 @@ class TestFermionOperatorStructure:
     
     def test_f_structure_u1(self):
         """Test F (annihilation) operator structure with U(1)."""
-        Spc, Op = load_space("Ferm", "U1")
+        _Spc, Op = load_space("Ferm", "U1")
         F = Op["F"]
         
         # Should be 3-index tensor
@@ -558,7 +558,7 @@ class TestFermionOperatorStructure:
     
     def test_f_structure_z2(self):
         """Test F (annihilation) operator structure with Z2."""
-        Spc, Op = load_space("Ferm", "Z2")
+        _Spc, Op = load_space("Ferm", "Z2")
         F = Op["F"]
         
         # Should be 3-index tensor
@@ -577,7 +577,7 @@ class TestFermionOperatorStructure:
     
     def test_z_structure_u1(self):
         """Test Z operator structure with U(1)."""
-        Spc, Op = load_space("Ferm", "U1")
+        _Spc, Op = load_space("Ferm", "U1")
         Z = Op["Z"]
         
         # Should be 2-index tensor
@@ -595,7 +595,7 @@ class TestFermionOperatorStructure:
     
     def test_z_structure_z2(self):
         """Test Z operator structure with Z2."""
-        Spc, Op = load_space("Ferm", "Z2")
+        _Spc, Op = load_space("Ferm", "Z2")
         Z = Op["Z"]
         
         # Should be 2-index tensor
@@ -612,7 +612,7 @@ class TestFermionChargeConservation:
     
     def test_f_charge_conservation_u1(self):
         """Test F charge conservation with U(1)."""
-        Spc, Op = load_space("Ferm", "U1")
+        _Spc, Op = load_space("Ferm", "U1")
         F = Op["F"]
         
         # Charge conservation with directions (IN, OUT, OUT): (+1)*q₀ + (-1)*q₁ + (-1)*q₂ = 0
@@ -624,7 +624,7 @@ class TestFermionChargeConservation:
     
     def test_f_charge_conservation_z2(self):
         """Test F charge conservation with Z2."""
-        Spc, Op = load_space("Ferm", "Z2")
+        _Spc, Op = load_space("Ferm", "Z2")
         F = Op["F"]
         
         # Charge conservation (mod 2): -q_out + q_in + q_aux = 0 (mod 2)
@@ -636,7 +636,7 @@ class TestFermionChargeConservation:
     
     def test_z_charge_conservation_u1(self):
         """Test Z preserves charge with U(1)."""
-        Spc, Op = load_space("Ferm", "U1")
+        _Spc, Op = load_space("Ferm", "U1")
         Z = Op["Z"]
         
         # Charge conservation with directions (IN, OUT): (+1)*q₀ + (-1)*q₁ = 0
@@ -646,7 +646,7 @@ class TestFermionChargeConservation:
     
     def test_z_charge_conservation_z2(self):
         """Test Z preserves parity with Z2."""
-        Spc, Op = load_space("Ferm", "Z2")
+        _Spc, Op = load_space("Ferm", "Z2")
         Z = Op["Z"]
         
         # Parity conservation: -p_out + p_in = 0 (mod 2)
@@ -660,7 +660,7 @@ class TestFermionMatrixElements:
     
     def test_f_matrix_elements_u1(self):
         """Test F matrix elements with U(1)."""
-        Spc, Op = load_space("Ferm", "U1")
+        _Spc, Op = load_space("Ferm", "U1")
         F = Op["F"]
         
         # F|1⟩ = |0⟩ → ⟨0|F|1⟩ = 1
@@ -670,7 +670,7 @@ class TestFermionMatrixElements:
     
     def test_f_matrix_elements_z2(self):
         """Test F matrix elements with Z2."""
-        Spc, Op = load_space("Ferm", "Z2")
+        _Spc, Op = load_space("Ferm", "Z2")
         F = Op["F"]
         
         # F|1⟩ = |0⟩ → ⟨0|F|1⟩ = 1
@@ -680,7 +680,7 @@ class TestFermionMatrixElements:
     
     def test_z_matrix_elements_u1(self):
         """Test Z matrix elements with U(1)."""
-        Spc, Op = load_space("Ferm", "U1")
+        _Spc, Op = load_space("Ferm", "U1")
         Z = Op["Z"]
         
         # Z|0⟩ = |0⟩ → ⟨0|Z|0⟩ = 1 (charge -1)
@@ -693,7 +693,7 @@ class TestFermionMatrixElements:
     
     def test_z_matrix_elements_z2(self):
         """Test Z matrix elements with Z2."""
-        Spc, Op = load_space("Ferm", "Z2")
+        _Spc, Op = load_space("Ferm", "Z2")
         Z = Op["Z"]
         
         # Z|0⟩ = |0⟩ → ⟨0|Z|0⟩ = 1
@@ -707,7 +707,7 @@ class TestFermionMatrixElements:
     def test_z_eigenvalues(self):
         """Test Z has eigenvalues +1 and -1."""
         for preserv in ["U1", "Z2"]:
-            Spc, Op = load_space("Ferm", preserv)
+            _Spc, Op = load_space("Ferm", preserv)
             Z = Op["Z"]
             
             eigenvalues = [float(Z.data[key][0, 0]) for key in sorted(Z.data.keys())]
@@ -720,7 +720,7 @@ class TestFermionVacuumIndex:
     
     def test_vacuum_index_u1(self):
         """Test vacuum index structure with U(1)."""
-        Spc, Op = load_space("Ferm", "U1")
+        _Spc, Op = load_space("Ferm", "U1")
         vac = Op["vac"]
         
         # Should be an Index, not a Tensor
@@ -735,7 +735,7 @@ class TestFermionVacuumIndex:
     
     def test_vacuum_index_z2(self):
         """Test vacuum index structure with Z2."""
-        Spc, Op = load_space("Ferm", "Z2")
+        _Spc, Op = load_space("Ferm", "Z2")
         vac = Op["vac"]
         
         # Should be an Index
@@ -766,8 +766,8 @@ class TestBandErrorHandling:
     
     def test_band_different_symmetries(self):
         """Test that different symmetries produce different structures."""
-        Spc_u1u1, Op_u1u1 = load_space("Band", "U1, U1")
-        Spc_z2u1, Op_z2u1 = load_space("Band", "Z2, U1")
+        Spc_u1u1, _Op_u1u1 = load_space("Band", "U1, U1")
+        Spc_z2u1, _Op_z2u1 = load_space("Band", "Z2, U1")
         
         # Different number of sectors
         assert len(Spc_u1u1.sectors) == 4
@@ -852,7 +852,7 @@ class TestBandOperatorStructure:
     
     def test_f_up_structure_u1u1(self):
         """Test F_up operator structure with U(1)xU(1)."""
-        Spc, Op = load_space("Band", "U1, U1")
+        _Spc, Op = load_space("Band", "U1, U1")
         F_up = Op["F_up"]
         
         # Should be 3-index tensor
@@ -869,7 +869,7 @@ class TestBandOperatorStructure:
     
     def test_f_dn_structure_u1u1(self):
         """Test F_dn operator structure with U(1)xU(1)."""
-        Spc, Op = load_space("Band", "U1, U1")
+        _Spc, Op = load_space("Band", "U1, U1")
         F_dn = Op["F_dn"]
         
         # Auxiliary index should have charge (-1, 1)
@@ -882,7 +882,7 @@ class TestBandOperatorStructure:
     
     def test_spin_operators_structure(self):
         """Test spin operator structure."""
-        Spc, Op = load_space("Band", "U1, U1")
+        _Spc, Op = load_space("Band", "U1, U1")
         
         # Sz should be diagonal with zero sectors trimmed
         Sz = Op["Sz"]
@@ -905,7 +905,7 @@ class TestBandChargeConservation:
     
     def test_f_up_charge_conservation_u1u1(self):
         """Test F_up charge conservation with U(1)xU(1)."""
-        Spc, Op = load_space("Band", "U1, U1")
+        _Spc, Op = load_space("Band", "U1, U1")
         F_up = Op["F_up"]
         
         for (q_out, q_in, q_aux), block in F_up.data.items():
@@ -918,7 +918,7 @@ class TestBandChargeConservation:
     
     def test_f_dn_charge_conservation_u1u1(self):
         """Test F_dn charge conservation with U(1)xU(1)."""
-        Spc, Op = load_space("Band", "U1, U1")
+        _Spc, Op = load_space("Band", "U1, U1")
         F_dn = Op["F_dn"]
         
         for (q_out, q_in, q_aux), block in F_dn.data.items():
@@ -930,7 +930,7 @@ class TestBandChargeConservation:
     
     def test_spin_charge_conservation(self):
         """Test spin operators conserve particle number."""
-        Spc, Op = load_space("Band", "U1, U1")
+        _Spc, Op = load_space("Band", "U1, U1")
         
         # Sp should conserve particle number, increase spin by 2
         Sp = Op["Sp"]
@@ -950,7 +950,7 @@ class TestBandMatrixElements:
     
     def test_f_up_matrix_elements(self):
         """Test F_up matrix elements."""
-        Spc, Op = load_space("Band", "U1, U1")
+        _Spc, Op = load_space("Band", "U1, U1")
         F_up = Op["F_up"]
         
         # F_up|↑⟩ = |0⟩: (0,1) → (-1,0)
@@ -965,7 +965,7 @@ class TestBandMatrixElements:
     
     def test_f_dn_matrix_elements(self):
         """Test F_dn matrix elements."""
-        Spc, Op = load_space("Band", "U1, U1")
+        _Spc, Op = load_space("Band", "U1, U1")
         F_dn = Op["F_dn"]
         
         # F_dn|↓⟩ = |0⟩: (0,-1) → (-1,0)
@@ -980,7 +980,7 @@ class TestBandMatrixElements:
     
     def test_sz_eigenvalues(self):
         """Test Sz eigenvalues (zero eigenvalues trimmed)."""
-        Spc, Op = load_space("Band", "U1, U1")
+        _Spc, Op = load_space("Band", "U1, U1")
         Sz = Op["Sz"]
         
         # Collect diagonal elements
@@ -998,7 +998,7 @@ class TestBandMatrixElements:
     
     def test_spin_ladder_operators(self):
         """Test spin ladder operator matrix elements."""
-        Spc, Op = load_space("Band", "U1, U1")
+        _Spc, Op = load_space("Band", "U1, U1")
         Sp = Op["Sp"]
         Sm = Op["Sm"]
         
@@ -1017,7 +1017,7 @@ class TestBandMatrixElements:
     @pytest.mark.parametrize("preserv", ["U1,U1", "Z2,U1"])
     def test_spin_ladder_elements_are_exact_in_float64(self, preserv):
         """Sp and Sm hold +-1/sqrt(2) exactly in float64, whatever the default dtype of torch."""
-        Spc, Op = load_space("Band", preserv)
+        _Spc, Op = load_space("Band", preserv)
         (Sp,) = Op["Sp"].data.values()
         (Sm,) = Op["Sm"].data.values()
         assert Sp.item() == -1.0 / math.sqrt(2.0)

@@ -274,5 +274,5 @@ def test_gradient_through_svd(group_name):
     with torch.enable_grad():
         T = random_tensor(group_name, 3, seed=45)
         T.requires_grad = True
-        U, S, Vh = decomp(T, axes="a", mode="SVD")
+        U, _S, Vh = decomp(T, axes="a", mode="SVD")
         _assert_connected(T, U, Vh)

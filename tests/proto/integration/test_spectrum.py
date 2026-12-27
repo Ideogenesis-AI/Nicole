@@ -722,7 +722,7 @@ def _build_ss_band_from_F(preserv: str):
     The resulting two-site operator is S₁·S₂, with eigenvalues matching those
     produced by _build_ss_band_from_S, which serves as the consistency check.
     """
-    Spc, Op = load_space("Band", preserv=preserv)
+    _Spc, Op = load_space("Band", preserv=preserv)
     F = Op["F"]
     Fd = F.conj().permute([1, 0, 2])
 
@@ -800,7 +800,7 @@ def _build_ss_band_from_fierz(preserv: str):
     6. regularize() brings the weights of the merged matrix to sqrt(irrep_dim),
        making _eigvalsh_block applicable.
     """
-    Spc, Op = load_space("Band", preserv=preserv)
+    _Spc, Op = load_space("Band", preserv=preserv)
     F = Op["F"]
     Fd = F.conj().permute([1, 0, 2])
 

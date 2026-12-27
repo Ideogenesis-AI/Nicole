@@ -120,8 +120,6 @@ def iter_diag_spin(
     if symmetry not in ("U1", "SU2"):
         raise ValueError(f"Unsupported symmetry '{symmetry}'. Use 'U1' or 'SU2'.")
 
-    tol = Nkeep * 100 * np.finfo(float).eps  # numerical tolerance for degeneracy
-    
     # Get local spin space and operators
     Spc, Op = load_space("Spin", symmetry, {"J": spin})
     if symmetry == "U1":

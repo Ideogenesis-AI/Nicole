@@ -41,7 +41,6 @@ from dataclasses import dataclass, field
 from itertools import product
 
 from .symmetry.base import SymmetryGroup
-from .symmetry.product import ProductGroup
 from .typing import Charge, Direction, Sector
 
 
