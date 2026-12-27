@@ -31,7 +31,9 @@ import itertools
 
 import pytest
 
+# isort: off
 from nicole import U1Group, Z2Group
+# isort: on
 
 from ..builders import ABELIAN_GROUPS, GROUPS, make_group, make_index
 
