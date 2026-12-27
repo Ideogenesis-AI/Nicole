@@ -461,10 +461,11 @@ def contract(
                     out_intw[out_key] = bridge_res
 
     # For scalar results or when all bridges are None, set intw to None
-    if out_intw is not None and (
-        len(out_indices) == 0 or (out_intw and all(v is None for v in out_intw.values()))
-    ):
-        out_intw = None
+    if out_intw is not None:
+        if len(out_indices) == 0:  # Scalar result  # noqa: SIM114
+            out_intw = None
+        elif out_intw and all(v is None for v in out_intw.values()):
+            out_intw = None
     
     out_tensor = Tensor(
         indices=out_indices, itags=out_itags, data=out_blocks,
