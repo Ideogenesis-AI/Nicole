@@ -145,7 +145,8 @@ def isometry(
     device:
         Device for the tensor blocks. If None, defaults to `torch.get_default_device()`.
     itags:
-        Optional tuple of tags for the three tensor indices. Defaults to `("_init_", "_init_", "_init_")`.
+        Optional tuple of tags for the three tensor indices.
+        Defaults to `("_init_", "_init_", "_init_")`.
     fused_direction:
         Optional direction for the fused index. Defaults to the dual of `first`.
 
@@ -259,7 +260,9 @@ def isometry(
                     
                     # Create Bridge for CG fusion
                     directions = [first.direction, second.direction, direction]
-                    bridge = dg.Bridge.from_block(group, (qa, qb, qf), directions, dtype=dtype, device=device)
+                    bridge = dg.Bridge.from_block(
+                        group, (qa, qb, qf), directions, dtype=dtype, device=device
+                    )
                     
                     # Apply normalization: weights = √(irrep_dim) of fused charge
                     irrep_dimension = group.irrep_dim(qf)
@@ -273,7 +276,9 @@ def isometry(
             if offset != dim_fused_map[q]:
                 raise RuntimeError("Fusion tensor construction mismatch")
 
-        return Tensor(indices=(first, second, fused), itags=itags, data=blocks, intw=intw, dtype=dtype)
+        return Tensor(
+            indices=(first, second, fused), itags=itags, data=blocks, intw=intw, dtype=dtype
+        )
 
 
 def isometry_n(

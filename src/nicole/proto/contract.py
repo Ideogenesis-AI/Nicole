@@ -81,7 +81,11 @@ def _detect_contraction_pairs(
             continue
         matches = sum(
             1 for ib, tag_b in enumerate(B.itags)
-            if ib not in excl_B and tag_a == tag_b and A.indices[ia].direction != B.indices[ib].direction
+            if (
+                ib not in excl_B
+                and tag_a == tag_b
+                and A.indices[ia].direction != B.indices[ib].direction
+            )
         )
         if matches > 1:
             raise ValueError(
@@ -94,7 +98,11 @@ def _detect_contraction_pairs(
             continue
         matches = sum(
             1 for ia, tag_a in enumerate(A.itags)
-            if ia not in excl_A and tag_a == tag_b and A.indices[ia].direction != B.indices[ib].direction
+            if (
+                ia not in excl_A
+                and tag_a == tag_b
+                and A.indices[ia].direction != B.indices[ib].direction
+            )
         )
         if matches > 1:
             raise ValueError(

@@ -414,7 +414,8 @@ def oplus(
     # Step 1: Validate basic compatibility
     if len(A.indices) != len(B.indices):
         raise ValueError(
-            f"Tensors must have the same number of indices, got {len(A.indices)} and {len(B.indices)}"
+            f"Tensors must have the same number of indices, "
+            f"got {len(A.indices)} and {len(B.indices)}"
         )
     
     if len(A.indices) == 0:
@@ -582,7 +583,9 @@ def oplus(
                     # dim_map is a valid source for the output dimension.
                     dim_map_A = A.indices[i].sector_dim_map()
                     dim_map_B = B.indices[i].sector_dim_map()
-                    out_shape.append(dim_map_A[charge] if charge in dim_map_A else dim_map_B[charge])
+                    out_shape.append(
+                        dim_map_A[charge] if charge in dim_map_A else dim_map_B[charge]
+                    )
             
             # Initialize output block with zeros
             out_block = torch.zeros(out_shape, dtype=A.dtype, device=device)
@@ -638,7 +641,9 @@ def oplus(
                     # Use whichever tensor has this charge in its non-merged index.
                     dim_map_A = A.indices[i].sector_dim_map()
                     dim_map_B = B.indices[i].sector_dim_map()
-                    out_shape.append(dim_map_A[charge] if charge in dim_map_A else dim_map_B[charge])
+                    out_shape.append(
+                        dim_map_A[charge] if charge in dim_map_A else dim_map_B[charge]
+                    )
             
             # Pad A's block if it exists
             padded_A = None

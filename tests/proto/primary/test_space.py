@@ -311,8 +311,12 @@ class TestMatrixElements:
         m_z_in = -0.5
         # Expected: -sqrt(J(J+1) - m_z(m_z+1)) / sqrt(2)
         expected = -math.sqrt(J * (J + 1) - m_z_in * (m_z_in + 1)) / math.sqrt(2.0)
-        assert torch.isclose(Sp.data[key][0, 0, 0], torch.tensor(expected, dtype=Sp.dtype), atol=1e-9)
-        assert torch.isclose(Sp.data[key][0, 0, 0], torch.tensor(-1/math.sqrt(2), dtype=Sp.dtype), atol=1e-9)
+        assert torch.isclose(
+            Sp.data[key][0, 0, 0], torch.tensor(expected, dtype=Sp.dtype), atol=1e-9
+        )
+        assert torch.isclose(
+            Sp.data[key][0, 0, 0], torch.tensor(-1 / math.sqrt(2), dtype=Sp.dtype), atol=1e-9
+        )
     
     def test_sm_matrix_elements_spin_half(self):
         """Test Sm matrix elements for spin-1/2."""
@@ -328,8 +332,12 @@ class TestMatrixElements:
         m_z_in = 0.5
         # Expected: sqrt(J(J+1) - m_z(m_z-1)) / sqrt(2)
         expected = math.sqrt(J * (J + 1) - m_z_in * (m_z_in - 1)) / math.sqrt(2.0)
-        assert torch.isclose(Sm.data[key][0, 0, 0], torch.tensor(expected, dtype=Sm.dtype), atol=1e-9)
-        assert torch.isclose(Sm.data[key][0, 0, 0], torch.tensor(1/math.sqrt(2), dtype=Sm.dtype), atol=1e-9)
+        assert torch.isclose(
+            Sm.data[key][0, 0, 0], torch.tensor(expected, dtype=Sm.dtype), atol=1e-9
+        )
+        assert torch.isclose(
+            Sm.data[key][0, 0, 0], torch.tensor(1 / math.sqrt(2), dtype=Sm.dtype), atol=1e-9
+        )
     
     def test_sp_matrix_elements_spin_one(self):
         """Test Sp matrix elements for spin-1."""
@@ -344,14 +352,18 @@ class TestMatrixElements:
         key1 = (0, -2, 2)
         m_z_in = -1.0
         expected1 = -math.sqrt(J * (J + 1) - m_z_in * (m_z_in + 1)) / math.sqrt(2.0)
-        assert torch.isclose(Sp.data[key1][0, 0, 0], torch.tensor(expected1, dtype=Sp.dtype), atol=1e-9)
+        assert torch.isclose(
+            Sp.data[key1][0, 0, 0], torch.tensor(expected1, dtype=Sp.dtype), atol=1e-9
+        )
         assert torch.isclose(Sp.data[key1][0, 0, 0], torch.tensor(-1.0, dtype=Sp.dtype), atol=1e-9)
         
         # |0⟩ → |+1⟩
         key2 = (2, 0, 2)
         m_z_in = 0.0
         expected2 = -math.sqrt(J * (J + 1) - m_z_in * (m_z_in + 1)) / math.sqrt(2.0)
-        assert torch.isclose(Sp.data[key2][0, 0, 0], torch.tensor(expected2, dtype=Sp.dtype), atol=1e-9)
+        assert torch.isclose(
+            Sp.data[key2][0, 0, 0], torch.tensor(expected2, dtype=Sp.dtype), atol=1e-9
+        )
         assert torch.isclose(Sp.data[key2][0, 0, 0], torch.tensor(-1.0, dtype=Sp.dtype), atol=1e-9)
     
     def test_sm_matrix_elements_spin_one(self):
@@ -367,14 +379,18 @@ class TestMatrixElements:
         key1 = (-2, 0, -2)
         m_z_in = 0.0
         expected1 = math.sqrt(J * (J + 1) - m_z_in * (m_z_in - 1)) / math.sqrt(2.0)
-        assert torch.isclose(Sm.data[key1][0, 0, 0], torch.tensor(expected1, dtype=Sm.dtype), atol=1e-9)
+        assert torch.isclose(
+            Sm.data[key1][0, 0, 0], torch.tensor(expected1, dtype=Sm.dtype), atol=1e-9
+        )
         assert torch.isclose(Sm.data[key1][0, 0, 0], torch.tensor(1.0, dtype=Sm.dtype), atol=1e-9)
         
         # |+1⟩ → |0⟩
         key2 = (0, 2, -2)
         m_z_in = 1.0
         expected2 = math.sqrt(J * (J + 1) - m_z_in * (m_z_in - 1)) / math.sqrt(2.0)
-        assert torch.isclose(Sm.data[key2][0, 0, 0], torch.tensor(expected2, dtype=Sm.dtype), atol=1e-9)
+        assert torch.isclose(
+            Sm.data[key2][0, 0, 0], torch.tensor(expected2, dtype=Sm.dtype), atol=1e-9
+        )
         assert torch.isclose(Sm.data[key2][0, 0, 0], torch.tensor(1.0, dtype=Sm.dtype), atol=1e-9)
     
     def test_sp_has_minus_sign(self):
@@ -1010,13 +1026,21 @@ class TestBandMatrixElements:
         # For spin-1/2: coefficient = -1/sqrt(2)
         key_p = ((0, 1), (0, -1), (0, 2))
         assert key_p in Sp.data
-        assert torch.isclose(Sp.data[key_p][0, 0, 0], torch.tensor(-1.0 / math.sqrt(2.0), dtype=Sp.dtype), atol=1e-9)
+        assert torch.isclose(
+            Sp.data[key_p][0, 0, 0],
+            torch.tensor(-1.0 / math.sqrt(2.0), dtype=Sp.dtype),
+            atol=1e-9,
+        )
         
         # Sm|↑⟩ = |↓⟩: (0,1) → (0,-1) with spherical convention
         # For spin-1/2: coefficient = +1/sqrt(2)
         key_m = ((0, -1), (0, 1), (0, -2))
         assert key_m in Sm.data
-        assert torch.isclose(Sm.data[key_m][0, 0, 0], torch.tensor(+1.0 / math.sqrt(2.0), dtype=Sm.dtype), atol=1e-9)
+        assert torch.isclose(
+            Sm.data[key_m][0, 0, 0],
+            torch.tensor(+1.0 / math.sqrt(2.0), dtype=Sm.dtype),
+            atol=1e-9,
+        )
 
     @pytest.mark.parametrize("preserv", ["U1,U1", "Z2,U1"])
     def test_spin_ladder_elements_are_exact_in_float64(self, preserv):
@@ -1376,17 +1400,30 @@ class TestBandU1SU2:
         """Z is +1 on vacuum/doubly-occ sectors, -1 on doublet sector."""
         _, Op = space
         Z = Op["Z"]
-        assert torch.allclose(Z.data[((-1, 0), (-1, 0))], torch.tensor([[[1.0]]], dtype=torch.float64))
-        assert torch.allclose(Z.data[((0, 1), (0, 1))], torch.tensor([[[-1.0]]], dtype=torch.float64))
-        assert torch.allclose(Z.data[((1, 0), (1, 0))], torch.tensor([[[1.0]]], dtype=torch.float64))
+        assert torch.allclose(
+            Z.data[((-1, 0), (-1, 0))], torch.tensor([[[1.0]]], dtype=torch.float64)
+        )
+        assert torch.allclose(
+            Z.data[((0, 1), (0, 1))], torch.tensor([[[-1.0]]], dtype=torch.float64)
+        )
+        assert torch.allclose(
+            Z.data[((1, 0), (1, 0))], torch.tensor([[[1.0]]], dtype=torch.float64)
+        )
 
     def test_z_bridge_weights(self, space):
         """Z Bridge weights = sqrt(irrep_dim): 1 for singlets, sqrt(2) for doublet."""
         _, Op = space
         Z = Op["Z"]
-        assert torch.allclose(Z.intw[((-1, 0), (-1, 0))].weights, torch.tensor([[1.0]], dtype=torch.float64))
-        assert torch.allclose(Z.intw[((0, 1), (0, 1))].weights, torch.sqrt(torch.tensor([[2.0]], dtype=torch.float64)))
-        assert torch.allclose(Z.intw[((1, 0), (1, 0))].weights, torch.tensor([[1.0]], dtype=torch.float64))
+        assert torch.allclose(
+            Z.intw[((-1, 0), (-1, 0))].weights, torch.tensor([[1.0]], dtype=torch.float64)
+        )
+        assert torch.allclose(
+            Z.intw[((0, 1), (0, 1))].weights,
+            torch.sqrt(torch.tensor([[2.0]], dtype=torch.float64)),
+        )
+        assert torch.allclose(
+            Z.intw[((1, 0), (1, 0))].weights, torch.tensor([[1.0]], dtype=torch.float64)
+        )
 
     def test_z_intw_keys_match_data(self, space):
         """Z.intw keys exactly match Z.data keys."""
@@ -1605,11 +1642,16 @@ class TestBandZ2SU2:
         assert torch.allclose(v, torch.tensor([[[-1.0]]], dtype=torch.float64))
 
     def test_z_bridge_weights(self, space):
-        """Z Bridge weights = sqrt(irrep_dim): 1 for even sector (singlets), sqrt(2) for odd sector (doublet)."""
+        """Z Bridge weights = sqrt(irrep_dim): 1 for even singlets, sqrt(2) for odd doublet."""
         _, Op = space
         Z = Op["Z"]
-        assert torch.allclose(Z.intw[((0, 0), (0, 0))].weights, torch.tensor([[1.0]], dtype=torch.float64))
-        assert torch.allclose(Z.intw[((1, 1), (1, 1))].weights, torch.sqrt(torch.tensor([[2.0]], dtype=torch.float64)))
+        assert torch.allclose(
+            Z.intw[((0, 0), (0, 0))].weights, torch.tensor([[1.0]], dtype=torch.float64)
+        )
+        assert torch.allclose(
+            Z.intw[((1, 1), (1, 1))].weights,
+            torch.sqrt(torch.tensor([[2.0]], dtype=torch.float64)),
+        )
 
     def test_z_intw_keys_match_data(self, space):
         """Z.intw keys exactly match Z.data keys."""

@@ -176,7 +176,8 @@ class Tensor:
             )
         if len(self.itags) != len(self.indices):
             raise ValueError(
-                f"Number of itags ({len(self.itags)}) must match number of indices ({len(self.indices)})"
+                f"Number of itags ({len(self.itags)}) must match "
+                f"number of indices ({len(self.indices)})"
             )
         # Validate all indices share the same symmetry group
         if len(self.indices) >= 2:
@@ -202,7 +203,9 @@ class Tensor:
             group = self.indices[0].group
             if not group.is_abelian:
                 if self.intw is None:
-                    raise ValueError("Generic (non-Abelian) tensors must have intertwiner (intw) populated")
+                    raise ValueError(
+                        "Generic (non-Abelian) tensors must have intertwiner (intw) populated"
+                    )
                 # Validate each Bridge has correct number of external edges
                 for key, bridge in self.intw.items():
                     if bridge.num_external != len(self.indices):
@@ -292,7 +295,9 @@ class Tensor:
             # Determine the dense shape implied by the current key and allocate zeros.
             if intw is not None and key in intw:
                 # Non-Abelian: append trailing reduced multiplicity dimension
-                shape = BlockSchema.shape_for_key(indices_tuple, key, num_components=intw[key].num_components)
+                shape = BlockSchema.shape_for_key(
+                    indices_tuple, key, num_components=intw[key].num_components
+                )
             else: # Abelian: no trailing dimension
                 shape = BlockSchema.shape_for_key(indices_tuple, key)
             block = torch.zeros(shape, dtype=dtype, device=device, requires_grad=requires_grad)
@@ -380,7 +385,9 @@ class Tensor:
             # Determine the dense shape implied by the current key
             if intw is not None and key in intw:
                 # Non-Abelian: append trailing reduced multiplicity dimension
-                shape = BlockSchema.shape_for_key(indices_tuple, key, num_components=intw[key].num_components)
+                shape = BlockSchema.shape_for_key(
+                    indices_tuple, key, num_components=intw[key].num_components
+                )
             else: # Abelian: no trailing dimension
                 shape = BlockSchema.shape_for_key(indices_tuple, key)
             
@@ -484,7 +491,8 @@ class Tensor:
         """Extract the scalar value from a 0D tensor."""
         if not self.is_scalar():
             raise ValueError(
-                f"item() can only be called on scalars (0D tensors), got {len(self.indices)} indices"
+                f"item() can only be called on scalars (0D tensors), "
+                f"got {len(self.indices)} indices"
             )
         if len(self.data) != 1 or () not in self.data:
             raise ValueError("Scalar tensor must have exactly one block with empty key ()")
@@ -518,8 +526,12 @@ class Tensor:
         
         indices = Tensor._prune_unused_sectors(self.indices, self.data)
         # Call tensor_summary with selected keys, original block ids, and no max_lines limit
-        print(tensor_summary(indices, self.itags, self.data, self.intw, self.dtype, self.label, self.norm(),
-            sorted_keys=selected_keys, max_lines=None, block_ids=list(block_ids)))
+        print(
+            tensor_summary(
+                indices, self.itags, self.data, self.intw, self.dtype, self.label, self.norm(),
+                sorted_keys=selected_keys, max_lines=None, block_ids=list(block_ids),
+            )
+        )
     
     # ------------------------------------------------------------
     #   Data type: resolution, casting, and real/imaginary parts
@@ -756,7 +768,8 @@ class Tensor:
         """
         if not self.is_scalar():
             raise ValueError(
-                f"backward() can only be called on scalars (0D tensors), got {len(self.indices)} indices"
+                f"backward() can only be called on scalars (0D tensors), "
+                f"got {len(self.indices)} indices"
             )
         # Verify the underlying torch tensor is a scalar (single element)
         block = self.data[()]
@@ -990,7 +1003,11 @@ class Tensor:
         idx = self.indices[position]
         group = self.indices[0].group
         neutral_charge = group.neutral
-        if len(idx.sectors) != 1 or idx.sectors[0].charge != neutral_charge or idx.sectors[0].dim != 1:
+        if (
+            len(idx.sectors) != 1
+            or idx.sectors[0].charge != neutral_charge
+            or idx.sectors[0].dim != 1
+        ):
             raise ValueError(
                 f"Index at position {position} is not trivial: expected a single sector "
                 f"with neutral charge {neutral_charge} and dimension 1."
@@ -1153,7 +1170,10 @@ class Tensor:
         """Ensure two tensors are compatible for element-wise binary operations."""
         if len(self.indices) != len(other.indices):
             raise ValueError("Cannot add/sub tensors with different order")
-        if any((a.group != b.group) or (a.direction != b.direction) for a, b in zip(self.indices, other.indices)):
+        if any(
+            (a.group != b.group) or (a.direction != b.direction)
+            for a, b in zip(self.indices, other.indices)
+        ):
             raise ValueError("Indices groups and directions must match")
         
         return self, other
@@ -1762,5 +1782,8 @@ class Tensor:
             if not isinstance(mapping_or_axes, Sequence):
                 raise TypeError("Expected a sequence of strings for full replacement")
             if len(mapping_or_axes) != len(self.itags):
-                raise ValueError(f"Number of new tags ({len(mapping_or_axes)}) must match number of indices ({len(self.itags)})")
+                raise ValueError(
+                    f"Number of new tags ({len(mapping_or_axes)}) must match "
+                    f"number of indices ({len(self.itags)})"
+                )
             self.itags = tuple(mapping_or_axes)

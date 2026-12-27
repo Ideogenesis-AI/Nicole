@@ -230,7 +230,9 @@ def test_inv_keeps_the_label(label):
                 label=label)
     D_inv = inv(D)
     assert D_inv.label == label
-    assert torch.allclose(D_inv.data[(0, 0)], torch.diag(torch.tensor([0.5, 0.25], dtype=torch.float64)))
+    assert torch.allclose(
+        D_inv.data[(0, 0)], torch.diag(torch.tensor([0.5, 0.25], dtype=torch.float64))
+    )
 
 
 @pytest.mark.parametrize(
@@ -255,7 +257,9 @@ def test_inv_inverts_values_just_above_machine_epsilon():
     """A value above machine epsilon still inverts."""
     small = torch.finfo(torch.float64).eps * 100
     D_inv = inv(_matrix({0: torch.diag(torch.tensor([small, 1.0]))}, label="Diagonal"))
-    assert torch.allclose(D_inv.data[(0, 0)], torch.diag(torch.tensor([1 / small, 1.0], dtype=torch.float64)))
+    assert torch.allclose(
+        D_inv.data[(0, 0)], torch.diag(torch.tensor([1 / small, 1.0], dtype=torch.float64))
+    )
 
 
 # refusals

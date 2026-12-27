@@ -185,7 +185,11 @@ def tensor_summary(
         if () in data:
             value = data[()].item()
             # Format value nicely
-            is_complex = value.is_complex() if isinstance(value, torch.Tensor) else isinstance(value, complex)
+            is_complex = (
+                value.is_complex()
+                if isinstance(value, torch.Tensor)
+                else isinstance(value, complex)
+            )
             if is_complex:
                 real_part = f"{value.real:.6g}"
                 imag_part = f"{abs(value.imag):.6g}"
@@ -195,7 +199,9 @@ def tensor_summary(
                 value_str = f"{value:.6g}"
             dtype_name = str(dtype).replace('torch.', '')
             info_line = f"\n  info:  0x {{ 1 x 0 }},   {label}"
-            data_line = f"  data:  0-D {dtype_name} ({_format_bytes(total_bytes)})    [ {value_str} ]"
+            data_line = (
+                f"  data:  0-D {dtype_name} ({_format_bytes(total_bytes)})    [ {value_str} ]"
+            )
             return info_line + "\n" + data_line
         else:
             # Empty scalar

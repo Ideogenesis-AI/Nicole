@@ -75,7 +75,9 @@ def _make_zero_mid(op_idx: Index, zero4: Tensor) -> Tensor:
                 bridge = Bridge.from_block(
                     op_idx.group, key, [_zp_idx[i].direction for i in range(4)]
                 )
-                _zp_data[key] = torch.zeros(ld, ld, bd, kd, bridge.num_components, dtype=torch.float64)
+                _zp_data[key] = torch.zeros(
+                    ld, ld, bd, kd, bridge.num_components, dtype=torch.float64
+                )
                 _zp_intw[key] = bridge
     zero_mid = zero4.clone()
     zero_mid.indices = _zp_idx
@@ -108,7 +110,8 @@ def build_heisenberg(
     -------
     list of Tensor
         MPO tensors, each with shape (left, right, phys_out, phys_in)
-        with directions (IN, OUT, IN, OUT) and itags ["W{i:02d}", "W{i:02d}", "s{i:02d}", "s{i:02d}"]
+        with directions (IN, OUT, IN, OUT) and itags
+        ["W{i:02d}", "W{i:02d}", "s{i:02d}", "s{i:02d}"]
         
     Notes
     -----

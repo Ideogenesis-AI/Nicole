@@ -56,7 +56,10 @@ from ..builders import (
     tolerance,
 )
 
-DTYPES = [pytest.param(torch.float64, id="float64"), pytest.param(torch.complex128, id="complex128")]
+DTYPES = [
+    pytest.param(torch.float64, id="float64"),
+    pytest.param(torch.complex128, id="complex128"),
+]
 ORDERS = [2, 3, 4]
 SCALARS = [pytest.param(3, id="int"), pytest.param(-2.5, id="float"),
            pytest.param(1.0 + 0.5j, id="complex")]

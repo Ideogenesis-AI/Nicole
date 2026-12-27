@@ -160,7 +160,8 @@ class BlockSchema:
                 if arr.shape != expected:
                     raise ValueError(
                         f"Block {key} has shape {arr.shape}, expected {expected} "
-                        f"(base shape {base_shape} + trailing reduced multiplicity {bridge.num_components})"
+                        f"(base shape {base_shape} + trailing reduced multiplicity "
+                        f"{bridge.num_components})"
                     )
             else:
                 # Abelian: no trailing dimension

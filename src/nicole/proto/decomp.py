@@ -224,7 +224,9 @@ def _svd_robust(
             logger.debug("Recovered with the gesvd driver (%s).", _describe_matrix(mat, sector))
             return U, s, Vh, fallbacks
         except torch.linalg.LinAlgError as exc:
-            logger.debug("The gesvd driver also failed (%s): %s.", _describe_matrix(mat, sector), exc)
+            logger.debug(
+                "The gesvd driver also failed (%s): %s.", _describe_matrix(mat, sector), exc
+            )
 
     fallbacks.append("full_rank_rsvd")
     try:
@@ -946,7 +948,9 @@ def eig(
         
         unsupported = set(trunc.keys()) - {"nkeep", "thresh"}
         if unsupported:
-            raise ValueError(f"Invalid truncation mode(s): {unsupported}. Must be 'nkeep' or 'thresh'")
+            raise ValueError(
+                f"Invalid truncation mode(s): {unsupported}. Must be 'nkeep' or 'thresh'"
+            )
     
     # Set bond tag
     bond_tag = itag if itag is not None else "_bond_eig"
@@ -1034,7 +1038,9 @@ def eig(
         bond_charge_dims = new_bond_charge_dims
     
     # Build bond index with sectors from charges
-    bond_sectors = tuple(Sector(q, d) for q, d in sorted(bond_charge_dims.items(), key=lambda x: str(x[0])))
+    bond_sectors = tuple(
+        Sector(q, d) for q, d in sorted(bond_charge_dims.items(), key=lambda x: str(x[0]))
+    )
     bond_direction = row_index.direction.reverse()
     bond_index = Index(direction=bond_direction, group=row_index.group, sectors=bond_sectors)
     
@@ -1114,7 +1120,7 @@ def _decomp_axis(
     bond_tags: tuple[str, str],
     trunc: dict[str, int | float] | None,
 ) -> tuple[Tensor, Tensor] | tuple[Tensor, Tensor, Tensor]:
-    """Run `decomp` with the single axis `axis` on the rows, a validated upper-case mode and flow."""
+    """Run `decomp` with single axis `axis` on rows, using validated upper-case mode and flow."""
     # Import here to avoid circular dependency
     from .maneuver import capcup
 
@@ -1377,6 +1383,8 @@ def decomp(
         return _decomp_axis(T, rows[0], mode.upper(), flow, bond_tags, trunc)
     # Rows of several axes are merged compactly, so no row is zero by symmetry
     # alone. The merged index comes first.
-    M, row_map = merge_axes(T, rows, merged_tag="_decomp_rows_", direction=Direction.OUT, compact=True)
+    M, row_map = merge_axes(
+        T, rows, merged_tag="_decomp_rows_", direction=Direction.OUT, compact=True
+    )
     first, *rest = _decomp_axis(M, 0, mode.upper(), flow, bond_tags, trunc)
     return (split_axis(first, 0, row_map), *rest)

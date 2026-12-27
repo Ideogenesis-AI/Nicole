@@ -83,7 +83,8 @@ def canonical(
             mps_new[i] = V
             mps_new[i].retag(0, mps[i].itags[0])
             
-            # Absorb L into left neighbor: (left, right, phys) * L(right, left') → (left, left', phys)
+            # Absorb L into left neighbor:
+            # (left, right, phys) * L(right, left') → (left, left', phys)
             mps_new[i-1] = einsum('abr,bc->acr', mps_new[i-1], L)
             mps_new[i-1].retag([0, 1], [mps[i-1].itags[0], mps[i-1].itags[1]])
     

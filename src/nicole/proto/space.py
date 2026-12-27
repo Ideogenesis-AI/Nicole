@@ -171,7 +171,9 @@ def load_space(
     elif preset == "Band":
         return _load_band_space(preserv, option)
     else:
-        raise ValueError(f"Unsupported system preset '{preset}'. Supported types: 'Spin', 'Ferm', 'Band'.")
+        raise ValueError(
+            f"Unsupported system preset '{preset}'. Supported types: 'Spin', 'Ferm', 'Band'."
+        )
 
 
 def _get_device(option: dict[str, Any]) -> torch.device:
@@ -890,10 +892,12 @@ def _load_band_z2u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
     # |↑⟩ → |0⟩: from sector (1,1) to sector (0,0) index 0
     # Block key: (charge_out, charge_in, charge_aux)
     # Shape: (dim_out, dim_in, dim_aux) = (2, 1, 1)
-    F_up_data[((0, 0), (1, 1), (1, -1))] = torch.tensor([[[1.0]], [[0.0]]], dtype=torch.float64)  # Output to |0⟩
+    # Output to |0⟩
+    F_up_data[((0, 0), (1, 1), (1, -1))] = torch.tensor([[[1.0]], [[0.0]]], dtype=torch.float64)
     # |↑↓⟩ → |↓⟩: from sector (0,0) index 1 to sector (1,-1)
     # Shape: (dim_out, dim_in, dim_aux) = (1, 2, 1)
-    F_up_data[((1, -1), (0, 0), (1, -1))] = torch.tensor([[[0.0], [1.0]]], dtype=torch.float64)  # Input from |↑↓⟩
+    # Input from |↑↓⟩
+    F_up_data[((1, -1), (0, 0), (1, -1))] = torch.tensor([[[0.0], [1.0]]], dtype=torch.float64)
     
     Op["F_up"] = Tensor(
         indices=(Spc, Spc.flip(), aux_F_up),
