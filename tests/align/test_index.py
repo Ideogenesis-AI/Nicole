@@ -35,8 +35,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from hypothesis import given
-from hypothesis import strategies as st
+from hypothesis import given, strategies as st
 
 from .harness import assert_refused_alike, assert_same_outcome
 from .strategies import (

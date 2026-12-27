@@ -34,8 +34,7 @@ import torch
 
 from .blocks import BlockKey, BlockSchema
 from .index import Index, union_indices
-from .symmetry import SymmetryGroup
-from .symmetry import delegate as dg
+from .symmetry import SymmetryGroup, delegate as dg
 from .typing import (
     Direction,
     Sector,

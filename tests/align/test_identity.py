@@ -29,8 +29,7 @@ from collections.abc import Callable
 
 import pytest
 import torch
-from hypothesis import given
-from hypothesis import strategies as st
+from hypothesis import given, strategies as st
 
 from .harness import assert_same_outcome
 from .strategies import IndexSpec, build_index, directions, specs

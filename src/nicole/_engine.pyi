@@ -31,8 +31,6 @@ from collections.abc import (
     Mapping,
     MutableMapping,
     Sequence,
-)
-from collections.abc import (
     Set as AbstractSet,
 )
 from enum import IntEnum

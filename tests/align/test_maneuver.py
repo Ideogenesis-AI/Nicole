@@ -31,8 +31,7 @@ from typing import Any
 
 import pytest
 import torch
-from hypothesis import assume, given
-from hypothesis import strategies as st
+from hypothesis import assume, given, strategies as st
 
 from .harness import PROTOTYPE, assert_same_outcome, on_both
 from .strategies import IndexSpec, build_index, seeds, specs

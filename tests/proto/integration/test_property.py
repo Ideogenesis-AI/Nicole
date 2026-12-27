@@ -32,8 +32,7 @@ from __future__ import annotations
 
 import pytest
 import torch
-from hypothesis import HealthCheck, assume, given, settings
-from hypothesis import strategies as st
+from hypothesis import HealthCheck, assume, given, settings, strategies as st
 
 # isort: off
 from nicole import U1Group, Z2Group, SU2Group, ProductGroup

@@ -35,8 +35,7 @@ from types import ModuleType
 from typing import Any
 
 import torch
-from hypothesis import given, settings
-from hypothesis import strategies as st
+from hypothesis import given, settings, strategies as st
 
 from .harness import assert_bitwise_equal, assert_same_outcome, on_both
 from .strategies import (
