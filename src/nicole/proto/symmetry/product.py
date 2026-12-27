@@ -301,7 +301,9 @@ class ProductGroup(SymmetryGroup):
         # Last component is UnitaryGroup: get all fusion channels
         unitary_comp = self.components[-1]
         if not isinstance(unitary_comp, UnitaryGroup):
-            raise RuntimeError("Internal error: expected last component to be UnitaryGroup")
+            raise RuntimeError(  # noqa: TRY004
+                "Internal error: expected last component to be UnitaryGroup"
+            )
         
         # Extract last component from each charge tuple
         unitary_charges = tuple(q[-1] for q in qs)
