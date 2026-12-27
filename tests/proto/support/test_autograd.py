@@ -101,9 +101,8 @@ def test_enable_grad_nests_and_restores_on_exception():
             assert torch.is_grad_enabled()
         assert torch.is_grad_enabled()
     assert not torch.is_grad_enabled()
-    with pytest.raises(ValueError):
-        with torch.enable_grad():
-            raise ValueError("Test exception")
+    with pytest.raises(ValueError), torch.enable_grad():
+        raise ValueError("Test exception")
     assert not torch.is_grad_enabled()
 
 

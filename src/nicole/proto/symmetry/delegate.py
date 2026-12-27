@@ -455,7 +455,7 @@ class Bridge:
         #   perm = [1, 2, ..., position, 0, position+1, ..., N-1]
         # Its inverse maps position → 0 while shifting everything else:
         #   perm_inv = [position, 0, 1, ..., position-1, position+1, ..., N-1]
-        perm_inv = [position] + list(range(0, position)) + list(range(position + 1, N))
+        perm_inv = [position] + list(range(position)) + list(range(position + 1, N))
         r_array, cgspec_at_0 = yuzuha.fetch_rsymbol(self.cgspec, perm_inv)
         r_symbol = torch.from_numpy(r_array)
         r_symbol = r_symbol.to(device=self.weights.device, dtype=self.weights.dtype)

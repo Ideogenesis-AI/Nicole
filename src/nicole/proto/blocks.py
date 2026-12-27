@@ -147,9 +147,8 @@ class BlockSchema:
                 raise TypeError("Blocks must be torch tensors")
         
         # Validate intw keys match block keys if provided
-        if intw is not None:
-            if set(intw.keys()) != set(blocks.keys()):
-                raise ValueError("Intertwiner (intw) keys must match block keys for non-Abelian groups")
+        if intw is not None and set(intw.keys()) != set(blocks.keys()):
+            raise ValueError("Intertwiner (intw) keys must match block keys for non-Abelian groups")
         
         # Validate block shapes
         for key, arr in blocks.items():
@@ -280,9 +279,11 @@ class BlockSchema:
         weights_b = bridge_b.weights
         
         # Check for identical weights
-        if weights_a.shape == weights_b.shape:
-            if torch.allclose(weights_a, weights_b, rtol=rtol, atol=atol):
-                return (True, 1.0)
+        if (
+            weights_a.shape == weights_b.shape
+            and torch.allclose(weights_a, weights_b, rtol=rtol, atol=atol)
+        ):
+            return (True, 1.0)
         
         # Check for collinear weights (only for single component case)
         if bridge_a.num_components == 1 and bridge_b.num_components == 1:

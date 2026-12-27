@@ -185,7 +185,7 @@ def assert_data_weights_equal(tensor1: Tensor, tensor2: Tensor, rtol: float = 1e
     assert set(tensor1.data.keys()) == set(tensor2.data.keys()), \
         f"{prefix}Block keys should match"
     
-    for key in tensor1.data.keys():
+    for key in tensor1.data:
         assert torch.allclose(tensor1.intw[key].weights, tensor2.intw[key].weights,
                             rtol=rtol, atol=atol), \
             f"{prefix}Block {key} weights should match"
@@ -215,7 +215,7 @@ def assert_physical_tensors_equal(tensor1: Tensor, tensor2: Tensor, rtol: float 
     assert set(tensor1.data.keys()) == set(tensor2.data.keys()), \
         f"{prefix}Block keys should match"
     
-    for key in tensor1.data.keys():
+    for key in tensor1.data:
         block1 = tensor1.data[key]
         block2 = tensor2.data[key]
         weights1 = tensor1.intw[key].weights
@@ -256,7 +256,7 @@ def populate_random_weights(tensor: Tensor, seed: int, min_components: int = 3, 
     gen = torch.Generator()
     gen.manual_seed(seed)
     
-    for key in tensor.data.keys():
+    for key in tensor.data:
         # Random component count for this block
         num_comp = torch.randint(min_components, max_components, (1,), generator=gen).item()
         

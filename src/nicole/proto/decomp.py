@@ -1010,7 +1010,7 @@ def eig(
         # For "descend": keep largest (most positive) eigenvalues
         # For "ascend": keep smallest (most negative) eigenvalues
         all_eigenvalues.sort(key=lambda x: x[0], reverse=(order == "descend"))
-        keep_set = set((q, idx) for _, q, idx in all_eigenvalues[:trunc["nkeep"]])
+        keep_set = {(q, idx) for _, q, idx in all_eigenvalues[:trunc["nkeep"]]}
         
         # Apply truncation to each block
         new_eig_results = {}

@@ -140,7 +140,7 @@ def test_product_get_component_rejects_an_index_out_of_range():
 @pytest.mark.parametrize(
     "components, error, match",
     [
-        (lambda: [], ValueError, "at least one component"),
+        (list, ValueError, "at least one component"),
         (lambda: [U1Group(), _product("U1xZ2")], TypeError, "Nested ProductGroups are not allowed"),
         (lambda: [_product("U1xZ2"), U1Group()], TypeError, "Nested ProductGroups are not allowed"),
         (lambda: [U1Group(), "Z2"], TypeError, "is not a SymmetryGroup instance"),

@@ -270,7 +270,7 @@ class Tensor:
         # Normalise input to an immutable tuple for downstream utilities.
         indices_tuple = tuple(indices)
         if itags is None:
-            itags_tuple = tuple(f"_init_" for _ in indices_tuple)
+            itags_tuple = tuple("_init_" for _ in indices_tuple)
         else:
             itags_tuple = tuple(itags)
         
@@ -358,7 +358,7 @@ class Tensor:
             
         indices_tuple = tuple(indices)
         if itags is None:
-            itags_tuple = tuple(f"_init_" for _ in indices_tuple)
+            itags_tuple = tuple("_init_" for _ in indices_tuple)
         else:
             itags_tuple = tuple(itags)
         
@@ -414,7 +414,7 @@ class Tensor:
         
         # Collect which charges appear in each axis
         charges_per_axis = [set() for _ in indices]
-        for block_key in data.keys():
+        for block_key in data:
             for axis, charge in enumerate(block_key):
                 charges_per_axis[axis].add(charge)
         
@@ -1088,7 +1088,7 @@ class Tensor:
         
         # Collect charges that appear in remaining blocks for each index position
         charges_present = [set() for _ in range(n_indices)]
-        for key in self.data.keys():
+        for key in self.data:
             for i, charge in enumerate(key):
                 charges_present[i].add(charge)
         

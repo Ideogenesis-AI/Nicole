@@ -185,7 +185,7 @@ class TestOperatorStructure:
         
         # Should have diagonal blocks only
         assert len(Sz.data) == 3  # 3 sectors for J=1
-        for (q_out, q_in) in Sz.data.keys():
+        for (q_out, q_in) in Sz.data:
             assert q_out == q_in  # Diagonal
     
     def test_sp_structure(self):
@@ -244,7 +244,7 @@ class TestChargeConservation:
         Sz = Op["Sz"]
         
         # Charge conservation: -q_out + q_in = 0
-        for (q_out, q_in), block in Sz.data.items():
+        for (q_out, q_in) in Sz.data:
             assert -q_out + q_in == 0
             assert q_out == q_in
     
@@ -254,7 +254,7 @@ class TestChargeConservation:
         Sp = Op["Sp"]
         
         # Charge conservation: -q_out + q_in + q_aux = 0
-        for (q_out, q_in, q_aux), block in Sp.data.items():
+        for (q_out, q_in, q_aux) in Sp.data:
             assert -q_out + q_in + q_aux == 0
             # Sp should raise: q_out = q_in + 2
             assert q_out == q_in + 2
@@ -266,7 +266,7 @@ class TestChargeConservation:
         Sm = Op["Sm"]
         
         # Charge conservation: -q_out + q_in + q_aux = 0
-        for (q_out, q_in, q_aux), block in Sm.data.items():
+        for (q_out, q_in, q_aux) in Sm.data:
             assert -q_out + q_in + q_aux == 0
             # Sm should lower: q_out = q_in - 2
             assert q_out == q_in - 2
@@ -284,7 +284,7 @@ class TestMatrixElements:
             
             # Collect all m_z values from Sz blocks
             m_z_values = []
-            for (q_out, q_in), block in Sz.data.items():
+            for block in Sz.data.values():
                 m_z = block[0, 0]
                 m_z_values.append(m_z)
             
@@ -407,12 +407,12 @@ class TestOperatorRelations:
         
         # Highest m_z is +1 (charge +2)
         # Sp should not have blocks with q_in = 2
-        q_in_values = [key[1] for key in Sp.data.keys()]
-        assert 2 not in q_in_values or len([k for k in Sp.data.keys() if k[1] == 2]) == 0
+        q_in_values = [key[1] for key in Sp.data]
+        assert 2 not in q_in_values or len([k for k in Sp.data if k[1] == 2]) == 0
         
         # Actually, for J=1, highest m_z should not appear as input
         highest_charge = 2
-        for (q_out, q_in, q_aux) in Sp.data.keys():
+        for (q_out, q_in, q_aux) in Sp.data:
             assert q_in < highest_charge
     
     def test_sm_boundary(self):
@@ -423,7 +423,7 @@ class TestOperatorRelations:
         # Lowest m_z is -1 (charge -2)
         # Sm should not have blocks with q_in = -2
         lowest_charge = -2
-        for (q_out, q_in, q_aux) in Sm.data.keys():
+        for (q_out, q_in, q_aux) in Sm.data:
             assert q_in > lowest_charge
     
     def test_sz_traceless_for_j_gt_half(self):
@@ -590,7 +590,7 @@ class TestFermionOperatorStructure:
         
         # Should have diagonal blocks only
         assert len(Z.data) == 2
-        for (q_out, q_in) in Z.data.keys():
+        for (q_out, q_in) in Z.data:
             assert q_out == q_in  # Diagonal
     
     def test_z_structure_z2(self):
@@ -603,7 +603,7 @@ class TestFermionOperatorStructure:
         
         # Should have diagonal blocks only
         assert len(Z.data) == 2
-        for (p_out, p_in) in Z.data.keys():
+        for (p_out, p_in) in Z.data:
             assert p_out == p_in  # Diagonal
 
 
@@ -616,7 +616,7 @@ class TestFermionChargeConservation:
         F = Op["F"]
         
         # Charge conservation with directions (IN, OUT, OUT): (+1)*q₀ + (-1)*q₁ + (-1)*q₂ = 0
-        for (q_out, q_in, q_aux), block in F.data.items():
+        for (q_out, q_in, q_aux) in F.data:
             assert (+1)*q_out + (-1)*q_in + (-1)*q_aux == 0
             # F should annihilate: q_out = q_in - 2 (from charge 1 to -1)
             assert q_out == q_in - 2
@@ -628,7 +628,7 @@ class TestFermionChargeConservation:
         F = Op["F"]
         
         # Charge conservation (mod 2): -q_out + q_in + q_aux = 0 (mod 2)
-        for (q_out, q_in, q_aux), block in F.data.items():
+        for (q_out, q_in, q_aux) in F.data:
             assert (-q_out + q_in + q_aux) % 2 == 0
             # F should annihilate: even → odd (0 → 1)
             assert q_in == 1 and q_out == 0
@@ -640,7 +640,7 @@ class TestFermionChargeConservation:
         Z = Op["Z"]
         
         # Charge conservation with directions (IN, OUT): (+1)*q₀ + (-1)*q₁ = 0
-        for (q_out, q_in), block in Z.data.items():
+        for (q_out, q_in) in Z.data:
             assert (+1)*q_out + (-1)*q_in == 0
             assert q_out == q_in
     
@@ -650,7 +650,7 @@ class TestFermionChargeConservation:
         Z = Op["Z"]
         
         # Parity conservation: -p_out + p_in = 0 (mod 2)
-        for (p_out, p_in), block in Z.data.items():
+        for (p_out, p_in) in Z.data:
             assert (-p_out + p_in) % 2 == 0
             assert p_out == p_in
 
@@ -908,7 +908,7 @@ class TestBandChargeConservation:
         _Spc, Op = load_space("Band", "U1, U1")
         F_up = Op["F_up"]
         
-        for (q_out, q_in, q_aux), block in F_up.data.items():
+        for (q_out, q_in, q_aux) in F_up.data:
             # Charge conservation with directions (IN, OUT, OUT): (+1)*q₀ + (-1)*q₁ + (-1)*q₂ = 0
             assert (+1)*q_out[0] + (-1)*q_in[0] + (-1)*q_aux[0] == 0  # Particle number
             assert (+1)*q_out[1] + (-1)*q_in[1] + (-1)*q_aux[1] == 0  # Spin
@@ -921,7 +921,7 @@ class TestBandChargeConservation:
         _Spc, Op = load_space("Band", "U1, U1")
         F_dn = Op["F_dn"]
         
-        for (q_out, q_in, q_aux), block in F_dn.data.items():
+        for (q_out, q_in, q_aux) in F_dn.data:
             assert (+1)*q_out[0] + (-1)*q_in[0] + (-1)*q_aux[0] == 0
             assert (+1)*q_out[1] + (-1)*q_in[1] + (-1)*q_aux[1] == 0
             # Charge changes: (0,-1)→(-1,0), (1,0)→(0,1) - both remove one particle and spin-down
@@ -934,13 +934,13 @@ class TestBandChargeConservation:
         
         # Sp should conserve particle number, increase spin by 2
         Sp = Op["Sp"]
-        for (q_out, q_in, q_aux), block in Sp.data.items():
+        for (q_out, q_in, q_aux) in Sp.data:
             assert q_out[0] == q_in[0]  # Same particle number
             assert q_out[1] == q_in[1] + 2  # Increase spin
         
         # Sm should conserve particle number, decrease spin by 2
         Sm = Op["Sm"]
-        for (q_out, q_in, q_aux), block in Sm.data.items():
+        for (q_out, q_in, q_aux) in Sm.data:
             assert q_out[0] == q_in[0]  # Same particle number
             assert q_out[1] == q_in[1] - 2  # Decrease spin
 
@@ -1063,7 +1063,7 @@ class TestLoadSpinSU2:
         for J in [0, 0.5, 1, 1.5, 2]:
             Spc, _ = load_space("Spin", "SU2", {"J": J})
             assert len(Spc.sectors) == 1
-            assert Spc.sectors[0].charge == int(round(2 * J))
+            assert Spc.sectors[0].charge == round(2 * J)
             assert Spc.sectors[0].dim == 1
 
     # ── Operator keys ──────────────────────────────────────────────────────────
@@ -1143,7 +1143,7 @@ class TestLoadSpinSU2:
     def test_s_block_shape(self):
         """S data block has shape (1, 1, 1, 1) = (dim_out, dim_in, dim_aux, num_components)."""
         for J in [0.5, 1, 1.5, 2]:
-            two_J = int(round(2 * J))
+            two_J = round(2 * J)
             _, Op = load_space("Spin", "SU2", {"J": J})
             S = Op["S"]
             assert S.data[(two_J, two_J, 2)].shape == (1, 1, 1, 1)
@@ -1153,7 +1153,7 @@ class TestLoadSpinSU2:
     def test_s_data_value(self):
         """data block stores sqrt(J(J+1)), Bridge weight stores sqrt(2J+1)."""
         for J in [0.5, 1, 1.5, 2, 2.5]:
-            two_J = int(round(2 * J))
+            two_J = round(2 * J)
             _, Op = load_space("Spin", "SU2", {"J": J})
             S = Op["S"]
             key = (two_J, two_J, 2)
@@ -1171,7 +1171,7 @@ class TestLoadSpinSU2:
     def test_s_full_rme(self):
         """data * weight = sqrt(J(J+1)(2J+1)), the full reduced matrix element."""
         for J in [0.5, 1, 1.5, 2, 2.5]:
-            two_J = int(round(2 * J))
+            two_J = round(2 * J)
             _, Op = load_space("Spin", "SU2", {"J": J})
             S = Op["S"]
             key = (two_J, two_J, 2)
@@ -1198,7 +1198,7 @@ class TestLoadSpinSU2:
     def test_s_block_key(self):
         """Block key is (2J, 2J, 2) for all J > 0."""
         for J in [0.5, 1, 1.5, 2]:
-            two_J = int(round(2 * J))
+            two_J = round(2 * J)
             _, Op = load_space("Spin", "SU2", {"J": J})
             assert (two_J, two_J, 2) in Op["S"].data
 

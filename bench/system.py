@@ -73,7 +73,7 @@ def _make_zero_mid(op_idx: Index, zero4: Tensor) -> Tensor:
                 _zp_data[key] = torch.zeros(ld, ld, bd, kd, dtype=torch.float64)
             else:
                 bridge = Bridge.from_block(
-                    op_idx.group, key, list(_zp_idx[i].direction for i in range(4))
+                    op_idx.group, key, [_zp_idx[i].direction for i in range(4)]
                 )
                 _zp_data[key] = torch.zeros(ld, ld, bd, kd, bridge.num_components, dtype=torch.float64)
                 _zp_intw[key] = bridge

@@ -57,7 +57,7 @@ def on_post_page(output, page, config):
             _log(f"\n{'-'*80}")
             _log(f"Match #{_bullet_fix_counter} - Page: {page.file.src_path}")
             _log(f"{'-'*80}")
-            _log(f"Original content (first 300 chars):")
+            _log("Original content (first 300 chars):")
             _log(content[:300].replace('\n', '\\n'))
             if len(content) > 300:
                 _log(f"... (total length: {len(content)} chars)")
@@ -138,7 +138,7 @@ def on_post_page(output, page, config):
         
         # Log the result (only if debug logging is enabled)
         if _debug_logging:
-            _log(f"\nConverted to HTML (first 300 chars):")
+            _log("\nConverted to HTML (first 300 chars):")
             _log(result[:300].replace('\n', '\\n'))
             if len(result) > 300:
                 _log(f"... (total length: {len(result)} chars)")

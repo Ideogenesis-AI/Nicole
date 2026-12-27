@@ -248,7 +248,7 @@ def _load_spin_u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
     m_z = -J
     while m_z <= J + 1e-10:  # Small tolerance for float comparison
         # For U1 symmetry, charge is 2*m_z (integer)
-        charge = int(round(2 * m_z))
+        charge = round(2 * m_z)
         # Each state has dimension 1
         sectors.append(Sector(charge=charge, dim=1))
         m_z += 1.0
@@ -389,7 +389,7 @@ def _load_spin_su2(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
     """
     device = _get_device(option)
     J = _validate_spin_J(option)
-    two_J = int(round(2 * J))
+    two_J = round(2 * J)
 
     group = SU2Group()
 

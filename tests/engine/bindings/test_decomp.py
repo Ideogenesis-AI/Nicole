@@ -274,9 +274,11 @@ def test_without_a_seed_the_randomized_svd_draws_from_the_global_generator():
 def test_a_failed_svd_raises_the_error_of_torch_and_logs_the_ladder(caplog):
     """Every step of the fallback ladder is logged, and the last failure is raised as a
     `torch.linalg.LinAlgError`."""
-    with caplog.at_level(logging.DEBUG, logger="nicole.decomp"):
-        with pytest.raises(torch.linalg.LinAlgError, match="no fallback succeeded"):
-            decomp_module.svd(nan_tensor(), 0)
+    with (
+        caplog.at_level(logging.DEBUG, logger="nicole.decomp"),
+        pytest.raises(torch.linalg.LinAlgError, match="no fallback succeeded"),
+    ):
+        decomp_module.svd(nan_tensor(), 0)
     messages = [record.getMessage() for record in caplog.records]
     assert all(record.name == "nicole.decomp" for record in caplog.records)
     assert messages[0].startswith("torch.linalg.svd did not converge (sector ")
@@ -285,9 +287,11 @@ def test_a_failed_svd_raises_the_error_of_torch_and_logs_the_ladder(caplog):
 
 def test_nothing_is_logged_above_the_debug_level(caplog):
     """The records are at the DEBUG level, and silent by default."""
-    with caplog.at_level(logging.INFO, logger="nicole.decomp"):
-        with pytest.raises(torch.linalg.LinAlgError):
-            engine.decomp(nan_tensor(), 0)
+    with (
+        caplog.at_level(logging.INFO, logger="nicole.decomp"),
+        pytest.raises(torch.linalg.LinAlgError),
+    ):
+        engine.decomp(nan_tensor(), 0)
     assert caplog.records == []
 
 
