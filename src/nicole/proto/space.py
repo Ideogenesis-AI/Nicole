@@ -111,6 +111,9 @@ def load_space(
     ------
     ValueError
         If `preset` or `preserv` are not supported, or if required options are missing
+        or out of range.
+    TypeError
+        If option `J` is not an `int` or `float`.
     
     Examples
     --------
@@ -213,7 +216,7 @@ def _validate_spin_J(option: dict[str, Any]) -> float:
     
     # Validate J is a half-integer
     if not isinstance(J, (int, float)):
-        raise ValueError(f"J must be a number, got {type(J)}")
+        raise TypeError(f"J must be a number, got {type(J)}")
     if J < 0:
         raise ValueError(f"J must be non-negative, got {J}")
     if not (2 * float(J)).is_integer():

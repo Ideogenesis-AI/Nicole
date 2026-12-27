@@ -56,7 +56,7 @@ class TestErrorHandling:
     
     def test_invalid_j_type(self):
         """Test error for invalid J type."""
-        with pytest.raises(ValueError, match="J must be a number"):
+        with pytest.raises(TypeError, match="J must be a number"):
             load_space("Spin", "U1", {"J": "invalid"})
     
     def test_negative_j(self):
