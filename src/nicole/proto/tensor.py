@@ -1169,35 +1169,35 @@ class Tensor:
         """
         # Promote up front so that the branches below, including the ones where
         # only one side holds a block, all emit blocks of a single dtype.
-        self, other = promote_tensors(self, other)
+        A, B = promote_tensors(self, other)
 
         # Special case for scalar + scalar
-        if self.is_scalar() and other.is_scalar():
+        if A.is_scalar() and B.is_scalar():
             # Perform operation on torch tensors to preserve computational graph
-            scalar_data = self.data[()] + other.data[()]
+            scalar_data = A.data[()] + B.data[()]
             return Tensor(
                 indices=(), itags=(), data={(): scalar_data},
-                dtype=self.dtype, label=self.label
+                dtype=A.dtype, label=A.label
             )
         
-        self._align_for_binary(other)
+        A._align_for_binary(B)
         
         # Union indices to include all sectors from both tensors
         new_indices = tuple(
             union_indices(idx_a, idx_b) 
-            for idx_a, idx_b in zip(self.indices, other.indices)
+            for idx_a, idx_b in zip(A.indices, B.indices)
         )
         
         # Perform addition on blocks
-        keys = set(self.data.keys()) | set(other.data.keys())
+        keys = set(A.data.keys()) | set(B.data.keys())
         new_data: dict[BlockKey, torch.Tensor] = {}
         new_intw: dict[BlockKey, dg.Bridge] | None = None
         
         # Abelian groups: direct block addition
-        if not self.indices or self.indices[0].group.is_abelian:
+        if not A.indices or A.indices[0].group.is_abelian:
             for k in keys:
-                a = self.data.get(k)
-                b = other.data.get(k)
+                a = A.data.get(k)
+                b = B.data.get(k)
                 if a is None:
                     new_data[k] = (+b)
                 elif b is None:
@@ -1208,10 +1208,10 @@ class Tensor:
             # Non-Abelian groups: handle intertwiners
             new_intw: dict[BlockKey, dg.Bridge] = {}
             for k in keys:
-                a = self.data.get(k)
-                b = other.data.get(k)
-                bridge_a = self.intw.get(k) if a is not None else None
-                bridge_b = other.intw.get(k) if b is not None else None
+                a = A.data.get(k)
+                b = B.data.get(k)
+                bridge_a = A.intw.get(k) if a is not None else None
+                bridge_b = B.intw.get(k) if b is not None else None
                 
                 # block_add concatenates components when weights are non-collinear;
                 # compress any resulting linear dependence (e.g. identical tensors).
@@ -1223,8 +1223,8 @@ class Tensor:
                 )
         
         return Tensor(
-            indices=new_indices, itags=self.itags, data=new_data, intw=new_intw,
-            dtype=self.dtype, label=self.label
+            indices=new_indices, itags=A.itags, data=new_data, intw=new_intw,
+            dtype=A.dtype, label=A.label
         )
 
     def __sub__(self, other: Tensor) -> Tensor:
@@ -1237,35 +1237,35 @@ class Tensor:
         """
         # Promote up front so that the branches below, including the ones where
         # only one side holds a block, all emit blocks of a single dtype.
-        self, other = promote_tensors(self, other)
+        A, B = promote_tensors(self, other)
 
         # Special case for scalar - scalar
-        if self.is_scalar() and other.is_scalar():
+        if A.is_scalar() and B.is_scalar():
             # Perform operation on torch tensors to preserve computational graph
-            scalar_data = self.data[()] - other.data[()]
+            scalar_data = A.data[()] - B.data[()]
             return Tensor(
                 indices=(), itags=(), data={(): scalar_data},
-                dtype=self.dtype, label=self.label
+                dtype=A.dtype, label=A.label
             )
         
-        self._align_for_binary(other)
+        A._align_for_binary(B)
         
         # Union indices to include all sectors from both tensors
         new_indices = tuple(
             union_indices(idx_a, idx_b) 
-            for idx_a, idx_b in zip(self.indices, other.indices)
+            for idx_a, idx_b in zip(A.indices, B.indices)
         )
         
         # Perform subtraction on blocks
-        keys = set(self.data.keys()) | set(other.data.keys())
+        keys = set(A.data.keys()) | set(B.data.keys())
         new_data: dict[BlockKey, torch.Tensor] = {}
         new_intw: dict[BlockKey, dg.Bridge] | None = None
         
         # Abelian groups: direct block subtraction
-        if not self.indices or self.indices[0].group.is_abelian:
+        if not A.indices or A.indices[0].group.is_abelian:
             for k in keys:
-                a = self.data.get(k)
-                b = other.data.get(k)
+                a = A.data.get(k)
+                b = B.data.get(k)
                 if a is None:
                     new_data[k] = -b
                 elif b is None:
@@ -1276,10 +1276,10 @@ class Tensor:
             # Generic (non-Abelian) groups: handle intertwiners
             new_intw: dict[BlockKey, dg.Bridge] = {}
             for k in keys:
-                a = self.data.get(k)
-                b = other.data.get(k)
-                bridge_a = self.intw.get(k) if a is not None else None
-                bridge_b = other.intw.get(k) if b is not None else None
+                a = A.data.get(k)
+                b = B.data.get(k)
+                bridge_a = A.intw.get(k) if a is not None else None
+                bridge_b = B.intw.get(k) if b is not None else None
                 
                 # block_add concatenates components when weights are non-collinear;
                 # compress any resulting linear dependence (e.g. identical tensors).
@@ -1292,8 +1292,8 @@ class Tensor:
                 )
         
         return Tensor(
-            indices=new_indices, itags=self.itags, data=new_data, intw=new_intw,
-            dtype=self.dtype, label=self.label
+            indices=new_indices, itags=A.itags, data=new_data, intw=new_intw,
+            dtype=A.dtype, label=A.label
         )
 
     def __mul__(self, scalar: int | float | complex) -> Tensor:
