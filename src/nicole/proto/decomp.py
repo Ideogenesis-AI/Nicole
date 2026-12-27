@@ -1120,7 +1120,7 @@ def _decomp_axis(
     bond_tags: tuple[str, str],
     trunc: dict[str, int | float] | None,
 ) -> tuple[Tensor, Tensor] | tuple[Tensor, Tensor, Tensor]:
-    """Run `decomp` with single axis `axis` on rows, using validated upper-case mode and flow."""
+    """Run `decomp` on the rows of one axis, with a validated upper-case mode and flow."""
     # Import here to avoid circular dependency
     from .maneuver import capcup
 
