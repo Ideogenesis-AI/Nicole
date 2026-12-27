@@ -104,7 +104,7 @@ def _check_trunc(trunc: dict[str, Any] | None) -> None:
     if trunc is None:
         return
     if not isinstance(trunc, dict):
-        raise ValueError("trunc must be a dict with keys 'nkeep' and/or 'thresh'")
+        raise TypeError("trunc must be a dict with keys 'nkeep' and/or 'thresh'")
     unsupported = set(trunc.keys()) - _TRUNC_KEYS
     if unsupported:
         raise ValueError(
@@ -515,11 +515,11 @@ def svd(
     Raises
     ------
     ValueError
-        If trunc format is invalid or contains unsupported modes, if engine is not
-        "exact" or "random", if engine="random" is used without `trunc["nkeep"]`, or
-        if the axis is invalid or ambiguous.
+        If trunc contains unsupported modes, if engine is not "exact" or "random",
+        if engine="random" is used without `trunc["nkeep"]`, or if the axis is
+        invalid or ambiguous.
     TypeError
-        If the axis is neither an `int` nor a `str`.
+        If the axis is neither an `int` nor a `str`, or if `trunc` is not a dict.
     torch.linalg.LinAlgError
         If a sector fails to converge and no step of the fallback ladder succeeds.
     
@@ -871,8 +871,10 @@ def eig(
     Raises
     ------
     ValueError
-        If T is not a square matrix, or if indices are not compatible,
-        or if trunc format is invalid or contains unsupported modes.
+        If T is not a square matrix, if indices are not compatible,
+        or if trunc contains unsupported modes.
+    TypeError
+        If `trunc` is not a dict.
     
     Notes
     -----
@@ -940,7 +942,7 @@ def eig(
     # Validate trunc parameter
     if trunc is not None:
         if not isinstance(trunc, dict):
-            raise ValueError("trunc must be a dict with keys 'nkeep' and/or 'thresh'")
+            raise TypeError("trunc must be a dict with keys 'nkeep' and/or 'thresh'")
         
         unsupported = set(trunc.keys()) - {"nkeep", "thresh"}
         if unsupported:
@@ -1318,7 +1320,7 @@ def decomp(
         if the axes are invalid or cover every axis of `T`,
         or if mode="RSVD" is used without `trunc["nkeep"]`
     TypeError
-        If an axis is neither an `int` nor a `str`.
+        If an axis is neither an `int` nor a `str`, or if `trunc` is not a dict.
     
     Examples
     --------

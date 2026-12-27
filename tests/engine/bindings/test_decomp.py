@@ -179,7 +179,7 @@ def test_svd_refuses_an_unknown_engine():
 def test_truncations_of_the_wrong_form_are_refused():
     """A truncation is a dictionary of known keys and a non-negative `nkeep`."""
     tensor = u1_tensor()
-    with pytest.raises(ValueError, match="trunc must be a dict"):
+    with pytest.raises(TypeError, match="trunc must be a dict"):
         decomp_module.svd(tensor, 0, [("nkeep", 1)])
     with pytest.raises(ValueError, match=r"Invalid truncation mode\(s\): \{'rank'\}"):
         decomp_module.svd(tensor, 0, {"rank": 1})
