@@ -560,7 +560,10 @@ def oplus(
     out_data: dict[BlockKey, torch.Tensor] = {}
     out_intw: dict[BlockKey, dg.Bridge] | None = None
 
-    if A.intw is None or B.intw is None:
+    # Check if we need to handle SU(2) symmetry
+    is_abelian = len(A.indices) == 0 or A.indices[0].group.is_abelian
+
+    if is_abelian:
         # Abelian case: direct block placement
         # A tensor without blocks reports the default device, which says nothing
         # about where the data lives, so take the device from an operand with blocks.
@@ -624,6 +627,7 @@ def oplus(
                 out_data[charge_key] = out_block
     else:
         # Generic (non-Abelian) case: pad blocks and use block_add
+        assert A.intw is not None and B.intw is not None
         out_intw = {}
 
         for charge_key in all_charge_keys:
@@ -1092,7 +1096,8 @@ def capcup(A: Tensor, axis_a: int, B: Tensor, axis_b: int) -> None:
     # The phase (-1)^{2j} is applied iff both bonds are at the same axis type
     # (both leading or both terminal) in their respective CG fusion trees.
     group = B.indices[axis_b].group
-    if B.intw is not None:
+    if not group.is_abelian:
+        assert B.intw is not None
         is_terminal_a = (axis_a == len(A.indices) - 1)
         is_terminal_b = (axis_b == len(B.indices) - 1)
         if is_terminal_a == is_terminal_b:
