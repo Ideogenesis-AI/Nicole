@@ -348,11 +348,11 @@ def contract(
 
     # Iterate over all admissible blocks in the input tensors.
     for keyA, arrA in A.data.items():
-        required_signature = []
+        signature_list = []
         for ia in axesA:
             qa = _dir_weight(A.indices[ia], keyA[ia])
-            required_signature.append(A.indices[ia].group.dual(qa))
-        required_signature = tuple(required_signature)
+            signature_list.append(A.indices[ia].group.dual(qa))
+        required_signature = tuple(signature_list)
 
         for keyB in index_B.get(required_signature, ()):
             arrB = B.data[keyB]
@@ -666,7 +666,7 @@ def trace(
         if isinstance(axes, tuple) and len(axes) == 2 and isinstance(axes[0], int):
             pairs = [axes]
         else:
-            pairs = list(axes)  # type: ignore[arg-type]
+            pairs = list(axes)
     else:
         # Automatic mode: detect pairs, possibly with exclusions
         excl_set = set()
@@ -759,10 +759,6 @@ def trace(
         # torch.diagonal moves the traced diagonal to the last axis; summing collapses it.
         # For non-Abelian blocks arr has a trailing component axis k that is preserved.
         diag = torch.diagonal(arr, dim1=a, dim2=b).sum(dim=-1)
-
-        # Ensure diag is a proper tensor (not a scalar)
-        if not isinstance(diag, torch.Tensor):
-            diag = torch.tensor(diag)
 
         out_key = tuple(key[i] for i in keep_axes)
 
