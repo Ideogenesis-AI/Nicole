@@ -57,12 +57,10 @@ from .index import Index
 from .typing import Charge, Direction
 
 
-def _charge_components(charge: Charge | list[Charge]) -> tuple:
+def _charge_components(charge: Charge) -> tuple:
     """Normalise a charge to a tuple of components."""
     if isinstance(charge, tuple):
         return charge
-    if isinstance(charge, list):
-        return tuple(charge)
     return (charge,)
 
 
