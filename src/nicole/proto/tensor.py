@@ -149,23 +149,43 @@ class Tensor:
     itags: tuple[str, ...]
     data: MutableMapping[BlockKey, torch.Tensor]
     intw: MutableMapping[BlockKey, dg.Bridge] | None = field(default=None)
-    dtype: torch.dtype | None = None
+    dtype: torch.dtype = torch.float64
     label: str = "Tensor"
-    _sorted_keys: tuple[BlockKey, ...] | None = field(default=None, repr=False, compare=False)
+    _sorted_keys: tuple[BlockKey, ...] | None = field(
+        default=None, init=False, repr=False, compare=False
+    )
+
+    def __init__(
+        self,
+        indices: tuple[Index, ...],
+        itags: tuple[str, ...],
+        data: MutableMapping[BlockKey, torch.Tensor],
+        intw: MutableMapping[BlockKey, dg.Bridge] | None = None,
+        dtype: torch.dtype | None = None,
+        label: str = "Tensor",
+    ) -> None:
+        self.indices = indices
+        self.itags = itags
+        self.data = data
+        self.intw = intw
+        # A supplied dtype is trusted; omitting it samples one block instead,
+        # so a forgotten argument cannot mislabel complex data as float64.
+        # Sampling beats scanning: operations keep a tensor's dtype uniform,
+        # so blocks can only disagree if one deliberately builds in that way.
+        if dtype is None:
+            self.dtype = next(iter(data.values())).dtype if data else torch.float64
+        else:
+            self.dtype = dtype
+        self.label = label
+        self._sorted_keys = None
+        self.__post_init__()
 
     # ------------------------------------------------------------
     #   Post-initialization validation
     # ------------------------------------------------------------
 
     def __post_init__(self) -> None:
-        """Resolve the dtype and validate the block dictionary against the index schema."""
-        # A supplied dtype is trusted; omitting it samples one block instead,
-        # so a forgotten argument cannot mislabel complex data as float64.
-        # Sampling beats scanning: operations keep a tensor's dtype uniform,
-        # so blocks can only disagree if one deliberately builds in that way.
-        if self.dtype is None:
-            sampled = next(iter(self.data.values())).dtype if self.data else torch.float64
-            object.__setattr__(self, "dtype", sampled)
+        """Validate the block dictionary against the index schema."""
 
         # Allow 0 indices (scalars) or >= 2 indices
         # Disallow exactly 1 index (breaks symmetry semantics)
