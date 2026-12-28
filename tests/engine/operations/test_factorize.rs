@@ -300,7 +300,7 @@ fn keeping_nothing_leaves_an_empty_bond() {
     };
     let svd = exact(&tensor, 0, &trunc);
     assert!(svd.s.is_empty() && svd.u.data().is_empty() && svd.vh.data().is_empty());
-    assert!(svd.u.indices()[1].sectors().is_empty());
+    assert_eq!(svd.u.indices()[1].sectors(), []);
     assert!((svd.info.unwrap().discarded_weight - 1.0).abs() < 1e-12);
 }
 
@@ -641,7 +641,7 @@ fn eigenvalues_are_ordered_and_truncated_by_their_real_parts() {
     assert_eq!(spectrum(EigOrder::Descend, sifted(middle)), above);
     assert_eq!(spectrum(EigOrder::Ascend, first(2)), all[..2]);
     assert_eq!(spectrum(EigOrder::Descend, first(2)), all[all.len() - 2..]);
-    assert!(spectrum(EigOrder::Ascend, first(0)).is_empty());
+    assert_eq!(spectrum(EigOrder::Ascend, first(0)), Vec::<f64>::new());
 }
 
 #[test]

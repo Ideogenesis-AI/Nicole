@@ -619,7 +619,7 @@ mod tests {
         let a = index(Direction::In, U1Group, &[(1, 2)]);
         let b = index(Direction::In, U1Group, &[]);
         let fused = combine_indices(Direction::In, &[&a, &b]).unwrap();
-        assert!(fused.sectors().is_empty());
+        assert_eq!(fused.sectors(), []);
     }
 
     #[test]
