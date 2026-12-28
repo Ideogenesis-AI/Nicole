@@ -139,7 +139,7 @@ The script builds the extension with coverage instrumentation, runs pytest once 
 
 Python follows modern best practices:
 
-- Use `ruff` for linting and formatting
+- Use `ruff check` for linting (`ruff format` is optional)
 - Follow PEP 8 conventions
 - Use type hints throughout
 - Write clear docstrings in NumPy style
