@@ -568,6 +568,7 @@ class Bridge:
         # Create yuzuha edges
         edges = []
         for two_j, direction in zip(two_js, directions):
+            assert isinstance(two_j, int)
             spin = yuzuha.Spin(two_j)
             # Nicole: Direction.IN = +1, Direction.OUT = -1
             # Yuzuha: incoming = +1, outgoing = -1
@@ -736,6 +737,7 @@ def fs_phase(group: SymmetryGroup, charge: Charge) -> float:
         two_j = charge[-1] if isinstance(charge, tuple) else charge
     else:
         return 1.0
+    assert isinstance(two_j, int)
     return float(yuzuha.fs_phase_for_spin(yuzuha.Spin(two_j)))
 
 
