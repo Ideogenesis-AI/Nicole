@@ -500,7 +500,7 @@ class Tensor:
         dtype = normalize_dtype_for_device(dtype, device)
 
         block = torch.tensor(value, dtype=dtype, device=device, requires_grad=requires_grad)
-        data = {(): block}
+        data: dict[BlockKey, torch.Tensor] = {(): block}
         return cls(indices=(), itags=(), data=data, dtype=dtype, label=label)
 
     def is_scalar(self) -> bool:
