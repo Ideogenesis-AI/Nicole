@@ -189,7 +189,7 @@ class BlockSchema:
             charge if idx.direction == Direction.OUT else group.dual(charge)
             for idx, charge in zip(indices, key)
         ]
-        return group.fuse_unique(*contributions)
+        return group.fuse_unique(*contributions)  # type: ignore[attr-defined]
 
     @staticmethod
     def charge_avail(indices: Sequence[Index], key: BlockKey) -> tuple[Charge, ...]:
@@ -212,7 +212,7 @@ class BlockSchema:
             contributions.append(contribution)
 
         # Non-Abelian: multiple fusion channels
-        return group.fuse_channels(*contributions)
+        return group.fuse_channels(*contributions)  # type: ignore[attr-defined]
 
     @staticmethod
     def charges_conserved(indices: Sequence[Index], key: BlockKey) -> bool:
