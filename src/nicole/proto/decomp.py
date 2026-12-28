@@ -416,7 +416,8 @@ def _right_factor(
             width = math.prod(piece.shape)
             data[piece.key] = rows[:, start:start + width].reshape((rows.shape[0],) + piece.shape)
             start += width
-            if intw is not None:
+            if intw is not None and T.intw is not None:
+                assert piece.weights is not None
                 intw[piece.key] = dg.Bridge(cgspec=T.intw[piece.key].cgspec, weights=piece.weights)
     return Tensor(
         indices=(bond.flip(),) + tuple(T.indices[1:]), itags=(itag,) + tuple(T.itags[1:]),
