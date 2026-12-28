@@ -299,7 +299,7 @@ class Tensor:
         # Create intertwiner (intw) for generic groups first
         intw: dict[BlockKey, dg.Bridge] | None = None
         if indices_tuple and not indices_tuple[0].group.is_abelian:
-            intw: dict[BlockKey, dg.Bridge] = {}
+            intw = {}
             directions = [idx.direction for idx in indices_tuple]
             for key in BlockSchema.iter_admissible_keys(indices_tuple):
                 if not BlockSchema.charges_conserved(indices_tuple, key):
@@ -389,7 +389,7 @@ class Tensor:
         # Create intertwiner (intw) for generic (non-Abelian) groups first
         intw: dict[BlockKey, dg.Bridge] | None = None
         if indices_tuple and not indices_tuple[0].group.is_abelian:
-            intw: dict[BlockKey, dg.Bridge] = {}
+            intw = {}
             directions = [idx.direction for idx in indices_tuple]
             for key in BlockSchema.iter_admissible_keys(indices_tuple):
                 if not BlockSchema.charges_conserved(indices_tuple, key):
@@ -810,7 +810,7 @@ class Tensor:
             return 0.0
 
         # Abelian: direct Frobenius norm
-        if not self.indices or self.indices[0].group.is_abelian:
+        if self.intw is None:
             return float(
                 torch.sqrt(sum(torch.sum(torch.abs(block) ** 2) for block in self.data.values()))
             )
@@ -974,7 +974,7 @@ class Tensor:
             # Add singleton dimension at the appropriate axis
             new_data[new_key] = torch.unsqueeze(arr, dim=position)
 
-            if new_intw is not None:
+            if new_intw is not None and self.intw is not None:
                 new_intw[new_key] = self.intw[key].insert_edge(position, direction)
 
         self.data = new_data
@@ -1052,7 +1052,7 @@ class Tensor:
             new_key = key[:position] + key[position + 1:]
             new_data[new_key] = arr.squeeze(dim=position)
 
-            if new_intw is not None:
+            if new_intw is not None and self.intw is not None:
                 new_intw[new_key] = self.intw[key].remove_edge(position)
 
         self.data = new_data
@@ -1171,15 +1171,18 @@ class Tensor:
             return False
         if set(self.data.keys()) != set(other.data.keys()):
             return False
-        # Check intertwiners for generic tensors
-        if (self.intw is None) != (other.intw is None):
-            return False
         if self.dtype is not other.dtype:
             return False
-        # Expensive element-wise comparisons last
+        # Check intertwiners for generic tensors and compare blocks last
+        if self.intw is None:
+            if other.intw is not None:
+                return False
+            return all(torch.equal(self.data[k], other.data[k]) for k in self.data)
+        if other.intw is None:
+            return False
         return (
             all(torch.equal(self.data[k], other.data[k]) for k in self.data)
-            and (self.intw is None or all(self.intw[k] == other.intw[k] for k in self.intw))
+            and all(self.intw[k] == other.intw[k] for k in self.intw)
         )
 
     # ------------------------------------------------------------
@@ -1233,19 +1236,19 @@ class Tensor:
         new_intw: dict[BlockKey, dg.Bridge] | None = None
 
         # Abelian groups: direct block addition
-        if not A.indices or A.indices[0].group.is_abelian:
+        if A.intw is None or B.intw is None:
             for k in keys:
                 a = A.data.get(k)
                 b = B.data.get(k)
                 if a is None:
-                    new_data[k] = (+b)
+                    new_data[k] = +B.data[k]
                 elif b is None:
-                    new_data[k] = (+a)
+                    new_data[k] = +a
                 else:
                     new_data[k] = a + b
         else:
             # Non-Abelian groups: handle intertwiners
-            new_intw: dict[BlockKey, dg.Bridge] = {}
+            new_intw = {}
             for k in keys:
                 a = A.data.get(k)
                 b = B.data.get(k)
@@ -1301,19 +1304,19 @@ class Tensor:
         new_intw: dict[BlockKey, dg.Bridge] | None = None
 
         # Abelian groups: direct block subtraction
-        if not A.indices or A.indices[0].group.is_abelian:
+        if A.intw is None or B.intw is None:
             for k in keys:
                 a = A.data.get(k)
                 b = B.data.get(k)
                 if a is None:
-                    new_data[k] = -b
+                    new_data[k] = -B.data[k]
                 elif b is None:
                     new_data[k] = +a
                 else:
                     new_data[k] = a - b
         else:
             # Generic (non-Abelian) groups: handle intertwiners
-            new_intw: dict[BlockKey, dg.Bridge] = {}
+            new_intw = {}
             for k in keys:
                 a = A.data.get(k)
                 b = B.data.get(k)
@@ -1521,9 +1524,7 @@ class Tensor:
         # Update intw with flipped directions
         new_intw: dict[BlockKey, dg.Bridge] | None = None
         if self.intw is not None:
-            new_intw: dict[BlockKey, dg.Bridge] = {}
-            for key, bridge in self.intw.items():
-                new_intw[key] = bridge.conj()
+            new_intw = {key: bridge.conj() for key, bridge in self.intw.items()}
 
         if in_place:
             # Modify in-place and return self for chaining
@@ -1598,7 +1599,7 @@ class Tensor:
         # Update intw with R-symbols for non-Abelian case
         new_intw: dict[BlockKey, dg.Bridge] | None = None
         if self.intw is not None:
-            new_intw: dict[BlockKey, dg.Bridge] = {}
+            new_intw = {}
             for key, bridge in self.intw.items():
                 # Compute R-symbol for this permutation
                 r_symbol, spec_permuted = dg.compute_rsymbol(bridge, order)
