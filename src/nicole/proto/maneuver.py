@@ -219,9 +219,10 @@ def permute(tensor: Tensor, order: Sequence[int]) -> Tensor:
             new_data[new_key] = torch.permute(arr, order_with_om).clone()
     else:
         # Abelian: standard permutation
+        order_tuple = tuple(order)
         for key, arr in tensor.data.items():
             new_key = tuple(key[i] for i in order)
-            new_data[new_key] = torch.permute(arr, order).clone()
+            new_data[new_key] = torch.permute(arr, order_tuple).clone()
 
     # Update intw with R-symbols for non-Abelian case
     new_intw: dict[BlockKey, dg.Bridge] | None = None
@@ -445,7 +446,11 @@ def oplus(
                 raise ValueError(f"Itag '{tag}' not found in tensor A")
     else:
         # Sequence of integers
-        axes_int = list(axes)
+        axes_int = []
+        for ax in axes:
+            if not isinstance(ax, int) or ax < 0 or ax >= n_axes:
+                raise ValueError(f"Invalid axis {ax}, must be in range [0, {n_axes})")
+            axes_int.append(ax)
 
     # Without a merged axis, the blocks of A and B would overlap
     if not axes_int:
@@ -517,7 +522,7 @@ def oplus(
             sector_info = {}
             new_sectors = []
 
-            for charge in sorted(all_charges):
+            for charge in sorted(all_charges):  # type: ignore[type-var]
                 dim_A = dim_map_A.get(charge, 0)
                 dim_B = dim_map_B.get(charge, 0)
                 dim_total = dim_A + dim_B
@@ -544,7 +549,7 @@ def oplus(
             all_charges_i = set(idx_A_i.charges()) | set(idx_B_i.charges())
             union_sectors = tuple(
                 Sector(c, dim_map_A_i[c] if c in dim_map_A_i else dim_map_B_i[c])
-                for c in sorted(all_charges_i)
+                for c in sorted(all_charges_i)  # type: ignore[type-var]
             )
             out_indices.append(Index(direction=idx_A_i.direction, group=idx_A_i.group,
                                      sectors=union_sectors))
@@ -804,7 +809,7 @@ def diag(
         diag_itags = ("_bond_L", "_bond_R")
     else:
         if not isinstance(itags, tuple) or len(itags) != 2:
-            length = len(itags) if isinstance(itags, (tuple, list)) else "N/A"
+            length = len(itags) if isinstance(itags, (tuple, list)) else "N/A"  # type: ignore[unreachable]
             raise ValueError(
                 f"itags must be a tuple of two strings, got {type(itags)} with length {length}"
             )
@@ -835,10 +840,10 @@ def diag(
 
     # Check if group is Abelian or generic (non-Abelian)
     group = bond_index.group
+    diag_blocks: dict[BlockKey, torch.Tensor] = {}
 
     if group.is_abelian:
         # Abelian case: standard diagonal matrices
-        diag_blocks: dict[BlockKey, torch.Tensor] = {}
         for key, vec_array in S_blocks.items():
             # Create diagonal matrix from 1D array
             if dtype_or_device_differs:
@@ -853,7 +858,6 @@ def diag(
         )
     else:
         # Generic (non-Abelian) case: diagonal with intertwiner normalization
-        diag_blocks: dict[BlockKey, torch.Tensor] = {}
         intw: dict[BlockKey, dg.Bridge] = {}
 
         left = bond_index.flip()
