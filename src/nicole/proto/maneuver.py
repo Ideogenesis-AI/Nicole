@@ -428,6 +428,8 @@ def oplus(
         axes_int = list(range(n_axes))
     elif isinstance(axes, int):
         # Single integer axis
+        if axes < 0 or axes >= n_axes:
+            raise ValueError(f"Invalid axis {axes}, must be in range [0, {n_axes})")
         axes_int = [axes]
     elif isinstance(axes, str):
         # Single string itag - convert to integer position
@@ -455,11 +457,6 @@ def oplus(
     # Without a merged axis, the blocks of A and B would overlap
     if not axes_int:
         raise ValueError("Direct sum requires at least one axis to merge, got none")
-
-    # Validate axes range
-    for ax in axes_int:
-        if not isinstance(ax, int) or ax < 0 or ax >= n_axes:
-            raise ValueError(f"Invalid axis {ax}, must be in range [0, {n_axes})")
 
     # Remove duplicates and sort
     axes_int = sorted(set(axes_int))
