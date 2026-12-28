@@ -352,7 +352,8 @@ class ReshapeMap:
             key = slot.charges + (slot.fused_charge,)
             if key not in data:
                 shape = slot.dims + (fused_dims[slot.fused_charge],)
-                if intw is not None:
+                if generic:
+                    assert intw is not None
                     bridge = self.isometry_bridge(
                         slot.charges, slot.fused_charge, dtype=dtype, device=device
                     )
