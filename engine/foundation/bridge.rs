@@ -116,6 +116,7 @@ impl Bridge {
     }
 
     /// The weight matrix, of shape `(num_components, om_dimension)`.
+    #[must_use]
     pub const fn weights(&self) -> &Tensor {
         &self.weights
     }
