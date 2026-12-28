@@ -36,6 +36,7 @@ from .blocks import BlockKey, BlockSchema
 from .index import Index, union_indices
 from .symmetry import SymmetryGroup, delegate as dg
 from .typing import (
+    Charge,
     Direction,
     Sector,
     normalize_dtype_for_device,
@@ -439,7 +440,7 @@ class Tensor:
             return tuple(Index(idx.direction, idx.group, sectors=()) for idx in indices)
 
         # Collect which charges appear in each axis
-        charges_per_axis = [set() for _ in indices]
+        charges_per_axis: list[set[Charge]] = [set() for _ in indices]
         for block_key in data:
             for axis, charge in enumerate(block_key):
                 charges_per_axis[axis].add(charge)
@@ -811,18 +812,22 @@ class Tensor:
 
         # Abelian: direct Frobenius norm
         if self.intw is None:
-            return float(
-                torch.sqrt(sum(torch.sum(torch.abs(block) ** 2) for block in self.data.values()))
-            )
+            blocks_iter = iter(self.data.values())
+            total = torch.sum(torch.abs(next(blocks_iter)) ** 2)
+            for block in blocks_iter:
+                total = total + torch.sum(torch.abs(block) ** 2)
+            return float(torch.sqrt(total))
         else:
             # Generic: ||T||² = Σ_blocks Tr(W† R† R W)
-            total = 0.0
+            total_sq: torch.Tensor | None = None
             for key, block in self.data.items():
                 r_flat = block.flatten(0, -2)  # (d₁...dₙ, r)
                 weights = self.intw[key].weights  # (r, μ)
                 gram = r_flat.T.conj() @ r_flat  # (r, r)
-                total += torch.sum(weights.conj() * (gram @ weights)).real
-            return float(torch.sqrt(total))
+                contrib = torch.sum(weights.conj() * (gram @ weights)).real
+                total_sq = contrib if total_sq is None else total_sq + contrib
+            assert total_sq is not None
+            return float(torch.sqrt(total_sq))
 
     def clone(self) -> Tensor:
         """Create a deep clone of this tensor."""
@@ -859,8 +864,9 @@ class Tensor:
     def sorted_keys(self) -> tuple[BlockKey, ...]:
         """Return block keys sorted in display order (cached)."""
         if self._sorted_keys is None:
-            object.__setattr__(self, "_sorted_keys",
-                               tuple(sorted(self.data.keys(), key=str)))
+            keys = tuple(sorted(self.data.keys(), key=str))
+            object.__setattr__(self, "_sorted_keys", keys)
+            return keys
         return self._sorted_keys
 
     def key(self, i: int) -> BlockKey:
@@ -1123,7 +1129,7 @@ class Tensor:
             return
 
         # Collect charges that appear in remaining blocks for each index position
-        charges_present = [set() for _ in range(n_indices)]
+        charges_present: list[set[Charge]] = [set() for _ in range(n_indices)]
         for key in self.data:
             for i, charge in enumerate(key):
                 charges_present[i].add(charge)
@@ -1592,9 +1598,10 @@ class Tensor:
                 new_data[new_key] = torch.permute(arr, order_with_om)
         else:
             # Abelian: standard permutation
+            order_tuple = tuple(order)
             for key, arr in self.data.items():
                 new_key = tuple(key[i] for i in order)
-                new_data[new_key] = torch.permute(arr, order)
+                new_data[new_key] = torch.permute(arr, order_tuple)
 
         # Update intw with R-symbols for non-Abelian case
         new_intw: dict[BlockKey, dg.Bridge] | None = None
@@ -1772,10 +1779,11 @@ class Tensor:
         elif new_tags is not None:
             # Mode 3: Update specific indices
             # Convert single int to list
+            raw_axes: list[int | str]
             if isinstance(mapping_or_axes, int):
-                axes = [mapping_or_axes]
+                raw_axes = [mapping_or_axes]
             elif isinstance(mapping_or_axes, Sequence):
-                axes = list(mapping_or_axes)
+                raw_axes = list(mapping_or_axes)
             else: # mapping_or_axes is not a sequence of integers
                 raise TypeError("When new_tags is provided, first argument must be an integer "
                     "or sequence of integers")
@@ -1786,10 +1794,13 @@ class Tensor:
             else:
                 tags = list(new_tags)
 
-            if len(axes) != len(tags):
+            if len(raw_axes) != len(tags):
                 raise ValueError("Number of axes must match number of new tags")
-            if not all(isinstance(i, int) for i in axes):
-                raise TypeError("Index positions (axes) must be integers")
+            axes: list[int] = []
+            for item in raw_axes:
+                if not isinstance(item, int):
+                    raise TypeError("Index positions (axes) must be integers")
+                axes.append(item)
             if any(i < 0 or i >= len(self.itags) for i in axes):
                 raise IndexError("Index position (axis) out of range")
 
@@ -1807,4 +1818,4 @@ class Tensor:
                     f"Number of new tags ({len(mapping_or_axes)}) must match "
                     f"number of indices ({len(self.itags)})"
                 )
-            self.itags = tuple(mapping_or_axes)
+            self.itags = tuple(mapping_or_axes)  # type: ignore[arg-type]
