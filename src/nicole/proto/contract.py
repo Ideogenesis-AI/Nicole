@@ -372,7 +372,7 @@ def contract(
                 continue
 
             # Handle Abelian vs non-Abelian contraction
-            if A.intw is None:
+            if A.intw is None or B.intw is None:
                 # Abelian: simple tensordot
                 res = torch.tensordot(arrA, arrB, dims=(axesA, axesB))
                 bridge_res = None
@@ -454,7 +454,7 @@ def contract(
                 if A.intw is None:
                     # Abelian: simple addition
                     out_blocks[out_key] = out_blocks[out_key] + res
-                elif bridge_res is None:
+                elif bridge_res is None or out_intw is None:
                     # Non-Abelian scalar: simple addition
                     out_blocks[out_key] = out_blocks[out_key] + res
                 else:
@@ -766,7 +766,7 @@ def trace(
 
         out_key = tuple(key[i] for i in keep_axes)
 
-        if T.intw is None:
+        if T.intw is None or out_intw is None:
             # Abelian: plain accumulation.
             out_blocks[out_key] = out_blocks.get(out_key, 0) + diag
         else:
