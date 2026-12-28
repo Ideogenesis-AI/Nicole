@@ -20,7 +20,7 @@ key1 = (0, 0)      # Both indices have charge 0
 key2 = (1, 1)      # Both indices have charge 1
 ```
 
-It is a type alias for `Tuple[Charge, ...]`, not a class, so any tuple of the right length serves as a key and the charge type follows the group — an integer for U(1) and Z(2), a tuple for a `ProductGroup`. Position in the key matches position of the index, so a key reads as the coordinates of a block.
+It is a type alias for `tuple[Charge, ...]`, not a class, so any tuple of the right length serves as a key and the charge type follows the group — an integer for U(1) and Z(2), a tuple for a `ProductGroup`. Position in the key matches position of the index, so a key reads as the coordinates of a block.
 
 ### BlockSchema
 
