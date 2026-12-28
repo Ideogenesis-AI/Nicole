@@ -471,6 +471,20 @@ def svd(
 ) -> tuple[Tensor, MutableMapping[BlockKey, torch.Tensor], Tensor, dict[str, Any]]: ...
 
 
+@overload
+def svd(
+    T: Tensor,
+    axis: int | str,
+    trunc: dict[str, int | float] | None = None,
+    *, # keyword-only arguments
+    requires_info: bool,
+    engine: Literal["exact", "random"] = "exact",
+) -> (
+    tuple[Tensor, MutableMapping[BlockKey, torch.Tensor], Tensor]
+    | tuple[Tensor, MutableMapping[BlockKey, torch.Tensor], Tensor, dict[str, Any]]
+): ...
+
+
 def svd(
     T: Tensor,
     axis: int | str,
