@@ -372,7 +372,7 @@ def contract(
                 continue
 
             # Handle Abelian vs non-Abelian contraction
-            if A.intw is None or B.intw is None:
+            if A.intw is None:
                 # Abelian: simple tensordot
                 res = torch.tensordot(arrA, arrB, dims=(axesA, axesB))
                 bridge_res = None
@@ -380,6 +380,7 @@ def contract(
                 # Non-Abelian (SU(2)): contract physical axes only, preserve component dimensions
                 # Block A: (...phys_A..., k_a), Block B: (...phys_B..., k_b)
                 # Contract ONLY physical axes, keeping component dimensions separate
+                assert B.intw is not None
                 res_phys = torch.tensordot(arrA, arrB, dims=(axesA, axesB))
 
                 # After tensordot, the component dimensions are scattered in the result
@@ -454,11 +455,12 @@ def contract(
                 if A.intw is None:
                     # Abelian: simple addition
                     out_blocks[out_key] = out_blocks[out_key] + res
-                elif bridge_res is None or out_intw is None:
+                elif bridge_res is None:
                     # Non-Abelian scalar: simple addition
                     out_blocks[out_key] = out_blocks[out_key] + res
                 else:
                     # Non-Abelian: use block_add to combine blocks and weights
+                    assert out_intw is not None
                     out_blocks[out_key], out_intw[out_key] = BlockSchema.block_add(
                         out_blocks[out_key], out_intw[out_key],
                         res, bridge_res
@@ -762,11 +764,12 @@ def trace(
 
         out_key = tuple(key[i] for i in keep_axes)
 
-        if T.intw is None or out_intw is None:
+        if T.intw is None:
             # Abelian: plain accumulation.
             out_blocks[out_key] = out_blocks.get(out_key, 0) + diag
         else:
             # Non-Abelian (SU(2) / ProductGroup with SU(2)).
+            assert out_intw is not None
             # Tracing axes a and b is equivalent to contracting with a 2nd order identity
             # tensor on those indices. Build bridge_I at charge q = qa = qb with directions
             # reversed from T's traced indices and weight √(irrep_dim(q)), exactly as
