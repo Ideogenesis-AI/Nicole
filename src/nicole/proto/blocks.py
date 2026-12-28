@@ -387,18 +387,20 @@ class BlockSchema:
         >>> # Subtraction
         >>> data_diff, bridge_diff = BlockSchema.block_add(data_a, bridge_a, -data_b, bridge_b)
         """
-        if data_a is None and data_b is None:
-            raise ValueError("At least one data block must be provided")
-
         if data_a is None:
+            if data_b is None:
+                raise ValueError("At least one data block must be provided")
             # Only b has this block
+            assert bridge_b is not None
             return data_b.clone(), bridge_b.clone()
 
         if data_b is None:
             # Only a has this block
+            assert bridge_a is not None
             return data_a.clone(), bridge_a.clone()
 
         # Both have this block: check weight relationship
+        assert bridge_a is not None and bridge_b is not None
         compatible, scale = BlockSchema.bridge_collinear(
             bridge_a, bridge_b, rtol=rtol, atol=atol
         )
