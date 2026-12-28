@@ -21,11 +21,14 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from typing import Any, Generic, TypeVar
 
 from ..typing import Charge
 
+Q = TypeVar("Q", bound=Charge)
 
-class SymmetryGroup(ABC):
+
+class SymmetryGroup(ABC, Generic[Q]):
     """Abstract protocol that symmetry group implementations must satisfy."""
 
     @property
@@ -35,7 +38,7 @@ class SymmetryGroup(ABC):
 
     @property
     @abstractmethod
-    def neutral(self) -> Charge:
+    def neutral(self) -> Q:
         ...
 
     @property
@@ -50,7 +53,7 @@ class SymmetryGroup(ABC):
         ...
 
     @abstractmethod
-    def dual(self, q: Charge) -> Charge:
+    def dual(self, q: Q) -> Q:
         """Return the dual (contragredient) representation of a charge.
 
         The dual representation is the representation that makes contraction
@@ -61,15 +64,15 @@ class SymmetryGroup(ABC):
         ...
 
     @abstractmethod
-    def equal(self, a: Charge, b: Charge) -> bool:
+    def equal(self, a: Q, b: Q) -> bool:
         ...
 
     @abstractmethod
-    def validate_charge(self, q: Charge) -> None:
+    def validate_charge(self, q: Any) -> None:
         ...
 
     @abstractmethod
-    def irrep_dim(self, q: Charge) -> int:
+    def irrep_dim(self, q: Q) -> int:
         """Return the dimension of the irreducible representation labeled by charge q.
 
         For Abelian groups, this is always 1. For non-Abelian groups like SU(2),
@@ -78,7 +81,7 @@ class SymmetryGroup(ABC):
         ...
 
 
-class AbelianGroup(SymmetryGroup, ABC):
+class AbelianGroup(SymmetryGroup[Q], ABC):
     """Base class for Abelian symmetry groups with deterministic fusion."""
 
     @property
@@ -86,12 +89,12 @@ class AbelianGroup(SymmetryGroup, ABC):
         """Return True for all Abelian groups."""
         return True
 
-    def irrep_dim(self, q: Charge) -> int:
+    def irrep_dim(self, q: Q) -> int:
         """Return dimension of irreducible representation (always 1 for Abelian groups)."""
         return 1
 
     @abstractmethod
-    def fuse_unique(self, *qs: Charge) -> Charge:
+    def fuse_unique(self, *qs: Q) -> Q:
         """Fuse charges deterministically (single unique result).
 
         Parameters
@@ -101,13 +104,13 @@ class AbelianGroup(SymmetryGroup, ABC):
 
         Returns
         -------
-        Charge
+        Q
             The unique fusion result.
         """
         ...
 
 
-class UnitaryGroup(SymmetryGroup, ABC):
+class UnitaryGroup(SymmetryGroup[Q], ABC):
     """Base class for non-Abelian unitary groups with multi-channel fusion."""
 
     @property
@@ -116,7 +119,7 @@ class UnitaryGroup(SymmetryGroup, ABC):
         return False
 
     @abstractmethod
-    def irrep_dim(self, q: Charge) -> int:
+    def irrep_dim(self, q: Q) -> int:
         """Return dimension of the irreducible representation labeled by charge q.
 
         For non-Abelian groups, this is the dimension of the representation space.
@@ -126,7 +129,7 @@ class UnitaryGroup(SymmetryGroup, ABC):
         ...
 
     @abstractmethod
-    def fuse_channels(self, *qs: Charge) -> tuple[Charge, ...]:
+    def fuse_channels(self, *qs: Q) -> tuple[Q, ...]:
         """Fuse multiple charges, returning all achievable total charge channels.
 
         Returns all total charge values achievable by fusing the given charges,
