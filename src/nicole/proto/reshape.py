@@ -53,11 +53,14 @@ from __future__ import annotations
 
 import math
 from collections.abc import Collection, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import pairwise, product
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 
 import torch
+
+if TYPE_CHECKING:
+    import yuzuha
 
 from .blocks import BlockKey, BlockSchema
 from .index import Index
@@ -138,6 +141,21 @@ class ReshapeMap:
     fused: Index
     slots: tuple[ReshapeSlot, ...]
     support: frozenset[tuple[tuple[Charge, ...], Charge]] | None = None
+
+    if TYPE_CHECKING:
+        _by_charges: dict[tuple[Charge, ...], tuple[ReshapeSlot, ...]] = field(
+            init=False, repr=False, compare=False
+        )
+        _by_fused: dict[Charge, tuple[ReshapeSlot, ...]] = field(
+            init=False, repr=False, compare=False
+        )
+        _chains: dict[tuple[tuple[Charge, ...], Charge], dg.Bridge] = field(
+            init=False, repr=False, compare=False
+        )
+        _bridges: dict[
+            tuple[tuple[Charge, ...], Charge, bool, torch.dtype, torch.device], dg.Bridge
+        ] = field(init=False, repr=False, compare=False)
+        _mirror: ReshapeMap | None = field(init=False, repr=False, compare=False)
 
     @property
     def group(self):
@@ -398,6 +416,7 @@ class ReshapeMap:
                 bridge = dg.Bridge(cgspec=step_spec, weights=weights.reshape(1, -1))
             rows.append(bridge.weights)
             spec = bridge.cgspec
+        assert spec is not None
         return dg.Bridge(cgspec=spec, weights=torch.cat(rows, dim=0))
 
     def _mirrored_bridge(self, charges: tuple[Charge, ...], fused_charge: Charge) -> dg.Bridge:
@@ -406,7 +425,8 @@ class ReshapeMap:
         The two maps share charges, fused charges and offsets, and their paths
         are duals of each other, by which the weight rows are matched.
         """
-        if self._mirror is None:
+        mirror = self._mirror
+        if mirror is None:
             mirror = ReshapeMap.build(
                 tuple(idx.flip() for idx in self.indices), self.itags, Direction.OUT,
                 support=self.support,
@@ -415,7 +435,7 @@ class ReshapeMap:
         dual = self.group.dual
         mirror_rows = {
             tuple(dual(q) for q in slot.path): slot.component
-            for slot in self._mirror.slots_of(charges)
+            for slot in mirror.slots_of(charges)
             if slot.fused_charge == fused_charge
         }
         rows = [
@@ -423,7 +443,7 @@ class ReshapeMap:
             for slot in self.slots_of(charges)
             if slot.fused_charge == fused_charge
         ]
-        conjugate = self._mirror.isometry_bridge(charges, fused_charge).conj()
+        conjugate = mirror.isometry_bridge(charges, fused_charge).conj()
         return dg.Bridge(cgspec=conjugate.cgspec, weights=conjugate.weights[rows])
 
     def __post_init__(self) -> None:
@@ -526,7 +546,7 @@ class _Contribution(NamedTuple):
     rows: slice
     data: torch.Tensor
     weights: torch.Tensor
-    cgspec: object
+    cgspec: yuzuha.CGSpec
 
 
 def _merge_generic(
@@ -557,7 +577,7 @@ def _merge_generic(
         moved = arr.permute(perm)
         # The source data flattened onto the rows of a slot.
         flat = moved.reshape((-1,) + tuple(moved.shape[n:]))
-        couplings: dict[Charge, tuple[torch.Tensor, object]] = {}
+        couplings: dict[Charge, tuple[torch.Tensor, torch.Tensor, yuzuha.CGSpec]] = {}
         for slot in reshape_map.slots_of(charges):
             target = (slot.fused_charge,) + rest_key
             if not BlockSchema.charges_conserved(indices, target):
@@ -606,7 +626,7 @@ def _split_generic(
         fused_charge = key[position]
         other_key = tuple(key[i] for i in others)
         bridge = tensor.intw[key]
-        couplings: dict[tuple[Charge, ...], tuple[torch.Tensor, object]] = {}
+        couplings: dict[tuple[Charge, ...], tuple[torch.Tensor, torch.Tensor, yuzuha.CGSpec]] = {}
         for slot in reshape_map.slots_in(fused_charge):
             target = slot.charges + other_key
             if not BlockSchema.charges_conserved(indices, target):
