@@ -394,7 +394,7 @@ class ReshapeMap:
                     [Direction.IN, flipped[i], directions[i - 1]],
                 )
                 x_symbol, step_spec = dg.compute_xsymbol(bridge, step, [i], [0])
-                weights = torch.einsum('ia,jb,abc->ijc', bridge.weights, step.weights, x_symbol)
+                weights = torch.einsum("ia,jb,abc->ijc", bridge.weights, step.weights, x_symbol)
                 bridge = dg.Bridge(cgspec=step_spec, weights=weights.reshape(1, -1))
             rows.append(bridge.weights)
             spec = bridge.cgspec
@@ -570,7 +570,7 @@ def _merge_generic(
             iso_weights, x_symbol, spec = couplings[slot.fused_charge]
             # The slot's path is one row of the isometry weights.
             weights = torch.einsum(
-                'a,jb,abc->jc', iso_weights[slot.component], bridge.weights, x_symbol
+                "a,jb,abc->jc", iso_weights[slot.component], bridge.weights, x_symbol
             )
             rows = slice(slot.offset, slot.offset + slot.rows)
             targets.setdefault(target, []).append(_Contribution(rows, flat, weights, spec))
@@ -617,7 +617,7 @@ def _split_generic(
                 couplings[slot.charges] = (iso.weights, x_symbol, spec)
             iso_weights, x_symbol, spec = couplings[slot.charges]
             weights = torch.einsum(
-                'a,jb,abc->jc', iso_weights[slot.component], bridge.weights, x_symbol
+                "a,jb,abc->jc", iso_weights[slot.component], bridge.weights, x_symbol
             )
             # Rows of the slot, unflattened and moved to the front.
             piece = arr.narrow(position, slot.offset, slot.rows).unflatten(position, slot.dims)

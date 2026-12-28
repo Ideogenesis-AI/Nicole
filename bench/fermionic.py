@@ -176,7 +176,7 @@ def iter_diag_ferm(
             # First iteration: sandwich zero Hamiltonian with A0
             # Anow.conj()[a,b,r], H0[r,s], Anow[a,c,s] → Hnow[b,c]
             Anow = A0
-            Hnow = einsum('abr,rs,acs->bc', Anow.conj(), H0, Anow)
+            Hnow = einsum("abr,rs,acs->bc", Anow.conj(), H0, Anow)
 
         else:
             # Add new site: isometry (left, phys, right) → permute to (left, right, phys)
@@ -185,7 +185,7 @@ def iter_diag_ferm(
 
             # Sandwich previous Hamiltonian with Anow
             # Hprev[a,c], Anow[c,d,r], Anow.conj()[a,b,r] → Hnow[b,d]
-            Hnow = einsum('ac,cdr,abr->bd', Hprev, Anow, Anow.conj())
+            Hnow = einsum("ac,cdr,abr->bd", Hprev, Anow, Anow.conj())
 
             # Hopping term: -t (F†_prev F_now + F†_now F_prev)
             # Hopping term: F†_now = Fnow.conj().permute([2,1,0]) → Fn_dag[o,s,r]
@@ -193,7 +193,7 @@ def iter_diag_ferm(
             Fn_dag = Fnow.conj().permute([2, 1, 0])
 
             # Fn_dag[o,s,r], Anow[c,d,r], Fprev[a,c,o], Anow.conj()[a,b,s] → HFF[b,d]
-            HFF = einsum('osr,cdr,aco,abs->bd', Fn_dag, Anow, Fprev, Anow.conj())
+            HFF = einsum("osr,cdr,aco,abs->bd", Fn_dag, Anow, Fprev, Anow.conj())
 
             # Add Hermitian conjugate (= F†_prev ⊗ F_now) and scale
             HFF = (HFF + HFF.conj().transpose()) * (-t)
@@ -216,7 +216,7 @@ def iter_diag_ferm(
         Eg[itN - 1] = np.min(all_eigvals)
 
         # Anow[a,b,r], V[b,c] → AK[a,c,r] = (left, right_new, phys)
-        AK = einsum('abr,bc->acr', Anow, V)
+        AK = einsum("abr,bc->acr", Anow, V)
         mps.append(AK.clone())
 
         bond_index = V.indices[1]
@@ -224,7 +224,7 @@ def iter_diag_ferm(
 
         # Accumulate annihilation operator on the new right edge for the next step
         # AK[a,c,s], Fnow[r,s,o], AK.conj()[a,b,r] → Fprev[b,c,o] = (right_conj, right, op)
-        Fprev = einsum('acs,rso,abr->bco', AK, Fnow, AK.conj())
+        Fprev = einsum("acs,rso,abr->bco", AK, Fnow, AK.conj())
 
         if verbose:
             NK = AK.indices[0].dim

@@ -809,7 +809,7 @@ def diag(
         diag_itags = ("_bond_L", "_bond_R")
     else:
         if not isinstance(itags, tuple) or len(itags) != 2:
-            length = len(itags) if isinstance(itags, (tuple, list)) else 'N/A'
+            length = len(itags) if isinstance(itags, (tuple, list)) else "N/A"
             raise ValueError(
                 f"itags must be a tuple of two strings, got {type(itags)} with length {length}"
             )

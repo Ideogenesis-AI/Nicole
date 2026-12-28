@@ -165,7 +165,7 @@ class Tensor:
         # so blocks can only disagree if one deliberately builds in that way.
         if self.dtype is None:
             sampled = next(iter(self.data.values())).dtype if self.data else torch.float64
-            object.__setattr__(self, 'dtype', sampled)
+            object.__setattr__(self, "dtype", sampled)
 
         # Allow 0 indices (scalars) or >= 2 indices
         # Disallow exactly 1 index (breaks symmetry semantics)
@@ -197,7 +197,7 @@ class Tensor:
                 raise ValueError("Scalar tensor must have empty tuple () as key")
             # Set default label for scalars if still using the default "Tensor" label
             if self.label == "Tensor":
-                object.__setattr__(self, 'label', "Scalar")
+                object.__setattr__(self, "label", "Scalar")
         # Validate intertwiners (intw) and block shapes for generic groups
         if len(self.indices) > 0:
             group = self.indices[0].group
@@ -554,7 +554,7 @@ class Tensor:
                         "here cannot represent"
                     )
 
-        if part == 'real':
+        if part == "real":
             data = {k: v.real.contiguous() for k, v in self.data.items()}
         elif self.dtype.is_complex:
             data = {k: v.imag.contiguous() for k, v in self.data.items()}
@@ -585,7 +585,7 @@ class Tensor:
         """
         if not self.dtype.is_complex:
             return self
-        return self._split_complex('real')
+        return self._split_complex("real")
 
     @property
     def imag(self) -> Tensor:
@@ -594,7 +594,7 @@ class Tensor:
         Unlike `torch.Tensor.imag`, which rejects a real input, a real tensor
         yields zeros, following NumPy.
         """
-        return self._split_complex('imag')
+        return self._split_complex("imag")
 
     # ------------------------------------------------------------
     #   Device management: cpu, cuda, mps
@@ -685,11 +685,11 @@ class Tensor:
 
     def cpu(self) -> Tensor:
         """Move tensor to CPU."""
-        return self.to('cpu')
+        return self.to("cpu")
 
     def cuda(self) -> Tensor:
         """Move tensor to CUDA device."""
-        return self.to('cuda')
+        return self.to("cuda")
 
     # ------------------------------------------------------------
     #   Autograd control: requires_grad
@@ -833,13 +833,13 @@ class Tensor:
 
     def _invalidate_sorted_keys(self) -> None:
         """Clear the sorted keys cache (call after modifying data)."""
-        object.__setattr__(self, '_sorted_keys', None)
+        object.__setattr__(self, "_sorted_keys", None)
 
     @property
     def sorted_keys(self) -> tuple[BlockKey, ...]:
         """Return block keys sorted in display order (cached)."""
         if self._sorted_keys is None:
-            object.__setattr__(self, '_sorted_keys',
+            object.__setattr__(self, "_sorted_keys",
                                tuple(sorted(self.data.keys(), key=str)))
         return self._sorted_keys
 

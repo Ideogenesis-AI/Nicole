@@ -161,7 +161,7 @@ def iter_diag_spin(
             # First iteration: sandwich H0 with A0
             # Anow.conj()[a,b,r], H0[r,s], Anow[a,c,s] → Hnow[b,c]
             Anow = A0
-            Hnow = einsum('abr,rs,acs->bc', Anow.conj(), H0, Anow)
+            Hnow = einsum("abr,rs,acs->bc", Anow.conj(), H0, Anow)
 
         else:
             # Add new site: create isometry (left, phys, right) → permute to (left, right, phys)
@@ -170,14 +170,14 @@ def iter_diag_spin(
 
             # Update Hamiltonian: sandwich Hprev with Anow
             # Hprev[a,c], Anow[c,d,r], Anow.conj()[a,b,r] → Hnow[b,d]
-            Hnow = einsum('ac,cdr,abr->bd', Hprev, Anow, Anow.conj())
+            Hnow = einsum("ac,cdr,abr->bd", Hprev, Anow, Anow.conj())
 
             # Spin-spin interaction: Sprev-Snow interaction sandwiched by Anow
             # Snow: (bra, ket, op) → conjugate then permute to (op, ket, bra) → Sn[o,s,r]
             Sn = Snow.conj().permute([2, 1, 0])
 
             # Sn[o,s,r], Anow[c,d,r], Sprev[a,c,o], Anow.conj()[a,b,s] → HSS[b,d]
-            HSS = einsum('osr,cdr,aco,abs->bd', Sn, Anow, Sprev, Anow.conj())
+            HSS = einsum("osr,cdr,aco,abs->bd", Sn, Anow, Sprev, Anow.conj())
             HSS = HSS * J
 
             Hnow = Hnow + HSS
@@ -203,7 +203,7 @@ def iter_diag_spin(
 
         # Contract Anow with V to get AK
         # Anow[a,b,r], V[b,c] → AK[a,c,r] = (left, right_new, phys)
-        AK = einsum('abr,bc->acr', Anow, V)
+        AK = einsum("abr,bc->acr", Anow, V)
 
         # Store AK for this iteration
         mps.append(AK.clone())
@@ -214,7 +214,7 @@ def iter_diag_spin(
 
         # Spin operator at the current site: sandwich Snow with AK
         # AK[a,c,s], Snow[r,s,o], AK.conj()[a,b,r] → Sprev[b,c,o] = (right_conj, right, op)
-        Sprev = einsum('acs,rso,abr->bco', AK, Snow, AK.conj())
+        Sprev = einsum("acs,rso,abr->bco", AK, Snow, AK.conj())
 
         # Display progress
         if verbose:

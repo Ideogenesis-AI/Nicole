@@ -178,7 +178,7 @@ def load_space(
 
 def _get_device(option: dict[str, Any]) -> torch.device:
     """Return the device specified in option, defaulting to torch.get_default_device()."""
-    device = option.get('device', None)
+    device = option.get("device", None)
     if device is None:
         device = torch.get_default_device()
     return torch.device(device)

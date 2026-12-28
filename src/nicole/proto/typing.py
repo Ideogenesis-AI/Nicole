@@ -222,7 +222,7 @@ def normalize_dtype_for_device(dtype: torch.dtype, device: str | torch.device) -
     if not isinstance(device, torch.device):
         device = torch.device(device)
 
-    if device.type == 'mps':
+    if device.type == "mps":
         # MPS doesn't support float64 or complex128
         if dtype == torch.float64:
             return torch.float32

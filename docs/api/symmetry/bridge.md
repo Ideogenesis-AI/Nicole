@@ -94,8 +94,8 @@ print(bridge.num_external)   # 3
 A `Bridge`'s `weights` tensor lives on the same device as the corresponding data block. Use `.to()` to move it:
 
 ```python
-bridge_gpu = bridge.to('cuda')
-bridge_gpu = bridge.to('cuda', dtype=torch.float32)  # also cast dtype
+bridge_gpu = bridge.to("cuda")
+bridge_gpu = bridge.to("cuda", dtype=torch.float32)  # also cast dtype
 ```
 
 ### OM Dimension

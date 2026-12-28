@@ -100,11 +100,11 @@ print(f"MPS available: {torch.backends.mps.is_available()}")
 
 # Create tensor on GPU (if available)
 if torch.cuda.is_available():
-    device = 'cuda'
+    device = "cuda"
 elif torch.backends.mps.is_available():
-    device = 'mps'
+    device = "mps"
 else:
-    device = 'cpu'
+    device = "cpu"
 
 # Create tensor directly on device
 T_gpu = Tensor.random([idx, idx.flip()], itags=["i", "j"], device=device)
@@ -119,13 +119,13 @@ T_gpu = T_cpu.to(device)
 ```python
 # BAD: Unnecessary CPU→GPU round-trip each iteration
 for i in range(100):
-    T = Tensor.random([idx, idx.flip()], device='cpu')
+    T = Tensor.random([idx, idx.flip()], device="cpu")
     T_gpu = T.cuda()  # Redundant transfer — tensor was never needed on CPU
     result = contract(T_gpu, B_gpu)
 
 # GOOD: Create tensors directly on the target device
 for i in range(100):
-    T_gpu = Tensor.random([idx, idx.flip()], device='cuda')
+    T_gpu = Tensor.random([idx, idx.flip()], device="cuda")
     result = contract(T_gpu, B_gpu)
 ```
 

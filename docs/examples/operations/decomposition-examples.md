@@ -128,7 +128,7 @@ To monitor truncation loss, pass `requires_info=True`. The reported discarded we
 
 ```python exec="1" session="decomposition" result="console" idprefix="" source="material-block"
 U_sv, S_dict, Vh_sv, info = svd(T, axis=0, trunc={"nkeep": 2}, requires_info=True)
-print(f"Discarded weight: {info['discarded_weight']:.4e}")
+print(f"Discarded weight: {info["discarded_weight"]:.4e}")
 ```
 
 ## QR Decomposition

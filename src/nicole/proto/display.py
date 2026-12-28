@@ -197,7 +197,7 @@ def tensor_summary(
                 value_str = f"{real_part}{sign}{imag_part}i"
             else:
                 value_str = f"{value:.6g}"
-            dtype_name = str(dtype).replace('torch.', '')
+            dtype_name = str(dtype).replace("torch.", "")
             info_line = f"\n  info:  0x {{ 1 x 0 }},   {label}"
             data_line = (
                 f"  data:  0-D {dtype_name} ({_format_bytes(total_bytes)})    [ {value_str} ]"
@@ -205,7 +205,7 @@ def tensor_summary(
             return info_line + "\n" + data_line
         else:
             # Empty scalar
-            dtype_name = str(dtype).replace('torch.', '')
+            dtype_name = str(dtype).replace("torch.", "")
             info_line = f"\n  info:  0x {{ 1 x 0 }},   {label}"
             data_line = f"  data:  0-D {dtype_name} (0 B)    [ empty ]"
             return info_line + "\n" + data_line
@@ -234,7 +234,7 @@ def tensor_summary(
     # -------------------------------------------------------------------
     # Data line: dtype, total bytes, multiplet counts, state counts, norm
     # -------------------------------------------------------------------
-    dtype_name = str(dtype).replace('torch.', '')
+    dtype_name = str(dtype).replace("torch.", "")
     multiplet_counts_list = [idx.dim for idx in indices]
     multiplet_counts = _format_count_list(multiplet_counts_list)
     state_counts_list = [idx.num_states for idx in indices]

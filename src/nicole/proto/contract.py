@@ -441,7 +441,7 @@ def contract(
                     # Combine weights: (k_a, om_a) ⊗ (k_b, om_b) × X(om_a, om_b, om_c) → (k_c, om_c)
                     weights_a = bridge_a.weights
                     weights_b = bridge_b.weights
-                    weights_c = torch.einsum('ia,jb,abc->ijc', weights_a, weights_b, x_symbol)
+                    weights_c = torch.einsum("ia,jb,abc->ijc", weights_a, weights_b, x_symbol)
 
                     # Reshape to (k_a * k_b, om_c)
                     weights_c = weights_c.reshape(k_c, x_symbol.shape[2])
@@ -804,7 +804,7 @@ def trace(
 
                 # Combine weights: (k_T, om_T) ⊗ (1, 1) × X(om_T, 1, om_c) → (k_T, om_c)
                 weights_c = torch.einsum(
-                    'ia,jb,abc->ijc', bridge_T.weights, bridge_I.weights, x_symbol
+                    "ia,jb,abc->ijc", bridge_T.weights, bridge_I.weights, x_symbol
                 ).reshape(bridge_T.num_components, x_symbol.shape[2])
                 bridge_res = Bridge(cgspec=spec_c, weights=weights_c)
 

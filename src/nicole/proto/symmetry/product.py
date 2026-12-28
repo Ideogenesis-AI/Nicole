@@ -132,9 +132,9 @@ class ProductGroup(SymmetryGroup):
             )
 
         # Use object.__setattr__ since dataclass is frozen
-        object.__setattr__(self, 'components', tuple(components))
-        object.__setattr__(self, '_has_unitary', bool(unitary_indices))
-        object.__setattr__(self, '_neutral', tuple(comp.neutral for comp in components))
+        object.__setattr__(self, "components", tuple(components))
+        object.__setattr__(self, "_has_unitary", bool(unitary_indices))
+        object.__setattr__(self, "_neutral", tuple(comp.neutral for comp in components))
 
         self._install_fast_paths()
 
@@ -168,9 +168,9 @@ class ProductGroup(SymmetryGroup):
         # A None fuse_unique leaves the generic method in place, which is what
         # products containing a UnitaryGroup need so that it still raises.
         if fuse_unique is not None:
-            object.__setattr__(self, 'fuse_unique', fuse_unique)
-        object.__setattr__(self, 'fuse_channels', fuse_channels)
-        object.__setattr__(self, 'dual', dual)
+            object.__setattr__(self, "fuse_unique", fuse_unique)
+        object.__setattr__(self, "fuse_channels", fuse_channels)
+        object.__setattr__(self, "dual", dual)
 
     def __reduce__(self):
         """Rebuild through `__init__` so pickling never touches the fast paths.

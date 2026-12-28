@@ -139,7 +139,7 @@ print(f"Available operators: {list(Op.keys())}\n")
 
 # The spin operator S is a rank-1 spherical tensor
 # It stores the reduced tensor element (Wigner-Eckart theorem)
-print(f"S operator (reduced tensor element):\n{Op['S']}")
+print(f"S operator (reduced tensor element):\n{Op["S"]}")
 ```
 
 With SU(2) symmetry, there is only one independent spin operator `S` (the spherical tensor), compared to three separate operators (`Sp`, `Sm`, `Sz`) needed for the explicit U(1) case. Nicole uses the Wigner–Eckart theorem to reconstruct full tensor elements on the fly.

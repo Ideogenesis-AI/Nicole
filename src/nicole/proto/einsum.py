@@ -76,14 +76,14 @@ def _parse_equation(
         strings does not match the number of tensors, or if any subscript
         length does not match the order of the corresponding tensor.
     """
-    if '->' not in equation:
+    if "->" not in equation:
         raise ValueError(
             "einsum equation must contain '->'. "
             "Implicit output subscripts are not supported."
         )
 
-    lhs, output_sub = equation.split('->', 1)
-    input_subs = lhs.split(',')
+    lhs, output_sub = equation.split("->", 1)
+    input_subs = lhs.split(",")
 
     if len(input_subs) != len(tensors):
         raise ValueError(

@@ -480,7 +480,7 @@ def test_tensor_summary_su2_trims_reduced_multiplicity():
             # Should not have a 4th dimension shown
             import re
             # Look for pattern like "2x2xNxM" which would indicate 4 dimensions
-            assert not re.search(r'2x2x\d+x\d+', line), f"Found 4-D shape in: {line}"
+            assert not re.search(r"2x2x\d+x\d+", line), f"Found 4-D shape in: {line}"
 
 
 # sign suffix

@@ -167,7 +167,7 @@ from nicole import einsum
 
 ```python exec="1" session="contraction" result="console" idprefix="" source="material-block"
 T = Tensor.random([idx_out, idx_in], itags=["i", "j"], seed=30)
-T_T = einsum('ij->ji', T)
+T_T = einsum("ij->ji", T)
 print(f"Original indices: {T.itags}")
 print(f"Transposed indices: {T_T.itags}")
 ```
@@ -176,7 +176,7 @@ print(f"Transposed indices: {T_T.itags}")
 
 ```python exec="1" session="contraction" result="console" idprefix="" source="material-block"
 T_sq = Tensor.random([idx_out, idx_in], itags=["i", "i"], seed=31)
-scalar = einsum('ii->', T_sq)
+scalar = einsum("ii->", T_sq)
 print(f"Trace result is scalar: {scalar.is_scalar()}")
 print(f"Value: {scalar.norm():.4f}")
 ```
@@ -186,7 +186,7 @@ print(f"Value: {scalar.norm():.4f}")
 ```python exec="1" session="contraction" result="console" idprefix="" source="material-block"
 A_e = Tensor.random([idx_out, idx_out], itags=["i", "j"], seed=32)
 B_e = Tensor.random([idx_in, idx_out], itags=["j", "k"], seed=33)
-C_e = einsum('ij,jk->ik', A_e, B_e)
+C_e = einsum("ij,jk->ik", A_e, B_e)
 print(f"Result indices: {C_e.itags}")
 ```
 
@@ -197,7 +197,7 @@ idx_mid = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
 X = Tensor.random([idx_out, idx_mid], itags=["i", "j"], seed=40)
 Y = Tensor.random([idx_mid.flip(), idx_mid], itags=["j", "k"], seed=41)
 Z = Tensor.random([idx_mid.flip(), idx_in], itags=["k", "l"], seed=42)
-result = einsum('ij,jk,kl->il', X, Y, Z)
+result = einsum("ij,jk,kl->il", X, Y, Z)
 print(f"Chain result indices: {result.itags}")
 ```
 

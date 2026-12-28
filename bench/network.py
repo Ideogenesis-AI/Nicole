@@ -77,7 +77,7 @@ def canonical(
         for i in range(len(mps_new) - 1, 0, -1):
             # Decompose: split left index from (left, right, phys)
             # LV mode with << flow: L (with S) goes left, V (isometry) stays here
-            L, V = decomp(mps_new[i], axes=0, flow='<<', mode='LV', trunc=trunc)
+            L, V = decomp(mps_new[i], axes=0, flow="<<", mode="LV", trunc=trunc)
 
             # Isometry stays at current position
             mps_new[i] = V
@@ -85,7 +85,7 @@ def canonical(
 
             # Absorb L into left neighbor:
             # (left, right, phys) * L(right, left') → (left, left', phys)
-            mps_new[i-1] = einsum('abr,bc->acr', mps_new[i-1], L)
+            mps_new[i-1] = einsum("abr,bc->acr", mps_new[i-1], L)
             mps_new[i-1].retag([0, 1], [mps[i-1].itags[0], mps[i-1].itags[1]])
 
     else:  # direction == "left"
@@ -95,7 +95,7 @@ def canonical(
             # Decompose: split right index from (left, right, phys)
             # UR mode with >> flow: U (isometry) stays here, R (with S) goes right
             # After decomp: U has (left, phys, right'), R has (right', right)
-            U, R = decomp(mps_new[i], axes=[0, 2], flow='>>', mode='UR', trunc=trunc)
+            U, R = decomp(mps_new[i], axes=[0, 2], flow=">>", mode="UR", trunc=trunc)
 
             # Permute U to restore (left, right, phys) ordering
             mps_new[i] = U.permute([0, 2, 1])
@@ -103,7 +103,7 @@ def canonical(
 
             # Absorb R into right neighbor: R(left', right) * MPS(right, next_right, phys)
             # Result is already in (left, right, phys) form: (left', next_right, phys)
-            mps_new[i+1] = einsum('ab,bcr->acr', R, mps_new[i+1])
+            mps_new[i+1] = einsum("ab,bcr->acr", R, mps_new[i+1])
             mps_new[i+1].retag([0, 1], [mps[i+1].itags[0], mps[i+1].itags[1]])
 
     return mps_new
@@ -159,7 +159,7 @@ def norm(mps: list[Tensor]) -> float:
     # Site 0: bra and ket share the same trivial left bond 'a'; sum over a and r (physical).
     # mps[0].conj(): (a=bra_left, b=bra_right, r=phys)
     # mps[0]:        (a=ket_left, c=ket_right, r=phys)
-    gram = einsum('abr,acr->bc', mps[0].conj(), mps[0])
+    gram = einsum("abr,acr->bc", mps[0].conj(), mps[0])
     # gram: (b=bra_right, c=ket_right)
 
     # Process remaining sites
@@ -167,7 +167,7 @@ def norm(mps: list[Tensor]) -> float:
         # gram:          (a=bra_left, c=ket_left)
         # mps[i].conj(): (a=bra_left, b=bra_right, r=phys)
         # mps[i]:        (c=ket_left, d=ket_right, r=phys)
-        gram = einsum('abr,ac,cdr->bd', mps[i].conj(), gram, mps[i])
+        gram = einsum("abr,ac,cdr->bd", mps[i].conj(), gram, mps[i])
         # gram: (b=bra_right, d=ket_right)
 
     # Trace the Gram matrix over the right bond to obtain ‖ψ‖²
@@ -244,7 +244,7 @@ def observe(mps: list[Tensor], mpo: list[Tensor]) -> float:
         # mps[i]: (c=ket_left, d=ket_right, s=phys_ket)
         # mpo[i]: (o=mpo_left, p=mpo_right, r=phys_bra, s=phys_ket)
         # mps[i].conj(): (a=bra_left, b=bra_right, r=phys_bra)
-        E = einsum('aoc,cds,oprs,abr->bpd', E, mps[i], mpo[i], mps[i].conj())
+        E = einsum("aoc,cds,oprs,abr->bpd", E, mps[i], mpo[i], mps[i].conj())
         # E: (b=bra_right, p=mpo_right, d=ket_right)
 
     # After all sites E has shape (b=bra_right, p=mpo_right, d=ket_right).
