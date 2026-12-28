@@ -1137,14 +1137,12 @@ def _row_positions(T: Tensor, axes: int | str | Sequence[int | str]) -> list[int
     """Resolve the axes that `decomp` puts on the rows to sorted positions."""
     from .reshape import _resolve_axes
 
-    if isinstance(axes, (int, str)):
-        rows = [_axis_position(T, axes)]
-    elif isinstance(axes, (list, tuple)):
+    if isinstance(axes, (list, tuple)):
         if len(axes) < 2:
             raise ValueError("When providing a sequence of axes, must specify at least 2 axes")
         rows = _resolve_axes(T, axes)
     else:
-        raise TypeError(f"Axis must be int or str, got {type(axes)}")
+        rows = [_axis_position(T, cast(int | str, axes))]
     if len(rows) == len(T.indices):
         raise ValueError(
             "Cannot decompose over every axis of a tensor: at least one axis must "
