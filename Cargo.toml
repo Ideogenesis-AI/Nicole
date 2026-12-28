@@ -5,7 +5,6 @@ edition = "2024"
 rust-version = "1.85"
 license = "GPL-3.0-or-later"
 description = "Nicole: a symmetry-aware tensor library"
-homepage = "https://ideogenesis-ai.github.io/Nicole"
 repository = "https://github.com/Ideogenesis-AI/Nicole"
 documentation = "https://ideogenesis-ai.github.io/Nicole"
 keywords = ["tensor", "symmetry", "quantum", "pytorch", "block-sparse"]
