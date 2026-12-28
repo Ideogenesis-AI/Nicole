@@ -27,7 +27,7 @@ from .base import UnitaryGroup
 
 
 @dataclass(frozen=True)
-class SU2Group(UnitaryGroup):
+class SU2Group(UnitaryGroup[int]):
     """SU(2) symmetry group with integer-valued quantum numbers.
 
     The SU(2) group represents rotational symmetry in quantum mechanics.
