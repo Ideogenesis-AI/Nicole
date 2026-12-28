@@ -334,7 +334,7 @@ class ReshapeMap:
             key = slot.charges + (slot.fused_charge,)
             if key not in data:
                 shape = slot.dims + (fused_dims[slot.fused_charge],)
-                if generic:
+                if intw is not None:
                     bridge = self.isometry_bridge(
                         slot.charges, slot.fused_charge, dtype=dtype, device=device
                     )
@@ -548,6 +548,7 @@ def _merge_generic(
     perm = list(positions) + list(rest) + [len(tensor.indices)]
     fused_dims = reshape_map.fused.sector_dim_map()
 
+    assert tensor.intw is not None
     targets: dict[BlockKey, list[_Contribution]] = {}
     for key, arr in tensor.data.items():
         charges = tuple(key[i] for i in positions)
@@ -599,6 +600,7 @@ def _split_generic(
     """
     n = len(reshape_map.indices)
     others = [i for i in range(len(tensor.indices)) if i != position]
+    assert tensor.intw is not None
     targets: dict[BlockKey, list[_Contribution]] = {}
     for key, arr in tensor.data.items():
         fused_charge = key[position]
