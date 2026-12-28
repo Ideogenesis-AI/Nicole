@@ -202,7 +202,7 @@ def isometry(
                 # Charges being fused (IN) contribute as-is, already fused (OUT) contribute dual
                 contrib_a = qa if first.direction == Direction.IN else group.dual(qa)
                 contrib_b = qb if second.direction == Direction.IN else group.dual(qb)
-                total_contrib = group.fuse_unique(contrib_a, contrib_b)
+                total_contrib = group.fuse_unique(contrib_a, contrib_b)  # type: ignore[attr-defined]
                 # Fused index: dual when direction is IN
                 qf = group.dual(total_contrib) if direction == Direction.IN else total_contrib
 
@@ -240,7 +240,7 @@ def isometry(
                 contrib_b = qb if second.direction == Direction.IN else group.dual(qb)
 
                 # Generic (non-Abelian) case: get all fusion channels
-                total_contribs = group.fuse_channels(contrib_a, contrib_b)
+                total_contribs = group.fuse_channels(contrib_a, contrib_b)  # type: ignore[attr-defined]
 
                 for total_contrib in total_contribs:
                     # Apply direction transformation to get fused charge
