@@ -53,8 +53,8 @@ dual_charge = group.dual(5)
 print(f"Dual of 5: {dual_charge}\n")
 
 # Multiple fusion
-result = group.fuse_unique(1, 2, -1, 3)
-print(f"1 + 2 + (-1) + 3 = {result}")
+total_charge = group.fuse_unique(1, 2, -1, 3)
+print(f"1 + 2 + (-1) + 3 = {total_charge}")
 ```
 
 ## Charge Conservation Verification

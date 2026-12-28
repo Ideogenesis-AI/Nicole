@@ -426,8 +426,8 @@ class TestContractDevice:
         group = U1Group()
         idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 2)))
         T = Tensor.random([idx, idx.flip()], seed=5, itags=["a", "a"], device=accel_device)
-        result = trace(T)
-        assert_on_device(result, accel_device, "trace/U1")
+        traced = trace(T)
+        assert_on_device(traced, accel_device, "trace/U1")
 
     def test_trace_su2(self, accel_device: torch.device) -> None:
         group = SU2Group()
@@ -435,8 +435,8 @@ class TestContractDevice:
         T = Tensor.random([idx, idx.flip()], seed=14, dtype=torch.float32,
                           itags=["a", "a"], device=accel_device)
         populate_random_weights(T, seed=7)
-        result = trace(T)
-        assert_on_device(result, accel_device, "trace/SU2")
+        traced = trace(T)
+        assert_on_device(traced, accel_device, "trace/SU2")
 
 
 # =======================================================

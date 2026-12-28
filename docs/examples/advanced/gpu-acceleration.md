@@ -189,19 +189,19 @@ Device transfers are expensive. Do them once at the start:
 for i in range(100):
     T_cpu = Tensor.random([idx, idx.flip()], device="cpu")
     T_gpu = T_cpu.cuda()
-    result = contract(T_gpu, B_gpu)
-    result_cpu = result.cpu()  # Unnecessary transfer
+    out = contract(T_gpu, B_gpu)
+    out_cpu = out.cpu()  # Unnecessary transfer
 
 # GOOD: Work entirely on GPU
 B_gpu = Tensor.random([idx, idx.flip()], device="cuda")
-results = []
+outputs = []
 for i in range(100):
     T_gpu = Tensor.random([idx, idx.flip()], device="cuda")
-    result = contract(T_gpu, B_gpu)
-    results.append(result)
+    out = contract(T_gpu, B_gpu)
+    outputs.append(out)
 
 # Transfer back once at the end if needed
-results_cpu = [r.cpu() for r in results]
+outputs_cpu = [out.cpu() for out in outputs]
 ```
 
 ### 2. Batch Transfer Operations
@@ -265,7 +265,7 @@ T_cpu = Tensor.random([idx_large, idx_large.flip()], itags=["i", "j"], device="c
 U_cpu = Tensor.random([idx_large, idx_large.flip()], itags=["j", "k"], device="cpu")
 
 start = time.time()
-result_cpu = contract(T_cpu, U_cpu)
+out_cpu = contract(T_cpu, U_cpu)
 cpu_time = time.time() - start
 print(f"CPU time: {cpu_time:.4f} seconds")
 
@@ -280,7 +280,7 @@ if torch.cuda.is_available():
 
     # Actual benchmark
     start = time.time()
-    result_gpu = contract(T_gpu, U_gpu)
+    out_gpu = contract(T_gpu, U_gpu)
     torch.cuda.synchronize()  # Wait for GPU to finish
     gpu_time = time.time() - start
     print(f"GPU time: {gpu_time:.4f} seconds")
@@ -295,13 +295,13 @@ if torch.cuda.is_available():
 # BAD: Timing without synchronization
 if torch.cuda.is_available():
     start = time.time()
-    result = contract(A_gpu, B_gpu)
+    out = contract(A_gpu, B_gpu)
     elapsed = time.time() - start  # Wrong! GPU might still be running
 
 # GOOD: Synchronize before timing
 if torch.cuda.is_available():
     start = time.time()
-    result = contract(A_gpu, B_gpu)
+    out = contract(A_gpu, B_gpu)
     torch.cuda.synchronize()
     elapsed = time.time() - start  # Correct
 ```
@@ -312,11 +312,11 @@ if torch.cuda.is_available():
 # This will error
 A_cpu = Tensor.random([idx, idx.flip()], device="cpu")
 B_gpu = Tensor.random([idx, idx.flip()], device="cuda")
-# result = contract(A_cpu, B_gpu)  # Error!
+# out = contract(A_cpu, B_gpu)  # Error!
 
 # Solution: Move to same device first
 B_cpu = B_gpu.cpu()
-result = contract(A_cpu, B_cpu)  # OK
+out = contract(A_cpu, B_cpu)  # OK
 ```
 
 ## When to Use GPU

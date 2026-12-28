@@ -134,18 +134,18 @@ def on_post_page(output, page, config):
         elif preamble_lines:
             new_lines.extend(preamble_lines)
 
-        result = "\n".join(new_lines)
+        html = "\n".join(new_lines)
 
-        # Log the result (only if debug logging is enabled)
+        # Log the converted HTML (only if debug logging is enabled)
         if _debug_logging:
             _log("\nConverted to HTML (first 300 chars):")
-            _log(result[:300].replace("\n", "\\n"))
-            if len(result) > 300:
-                _log(f"... (total length: {len(result)} chars)")
+            _log(html[:300].replace("\n", "\\n"))
+            if len(html) > 300:
+                _log(f"... (total length: {len(html)} chars)")
             num_extracted = sum(line.startswith("<") for line in new_lines)
             _log(f"Number of list items extracted: {num_extracted}")
 
-        return f"<p>{result}</p>"
+        return f"<p>{html}</p>"
 
     # Find all <p> tags inside table cells that might contain bullet lists
     # Pattern allows inline HTML tags like <code>, <em>, <strong>, <a>, etc.

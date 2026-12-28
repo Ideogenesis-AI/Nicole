@@ -121,12 +121,12 @@ T_gpu = T_cpu.to(device)
 for i in range(100):
     T = Tensor.random([idx, idx.flip()], device="cpu")
     T_gpu = T.cuda()  # Redundant transfer — tensor was never needed on CPU
-    result = contract(T_gpu, B_gpu)
+    out = contract(T_gpu, B_gpu)
 
 # GOOD: Create tensors directly on the target device
 for i in range(100):
     T_gpu = Tensor.random([idx, idx.flip()], device="cuda")
-    result = contract(T_gpu, B_gpu)
+    out = contract(T_gpu, B_gpu)
 ```
 
 If tensors must originate from CPU (e.g. loaded from disk), transfer them all before the compute loop to avoid interleaving transfers with GPU kernels:
@@ -134,12 +134,12 @@ If tensors must originate from CPU (e.g. loaded from disk), transfer them all be
 ```python
 # BAD: Transfer interleaved with GPU compute
 for T in tensors_cpu:
-    result = contract(T.cuda(), B_gpu)
+    out = contract(T.cuda(), B_gpu)
 
 # GOOD: Batch-transfer first, then compute
 tensors_gpu = [T.cuda() for T in tensors_cpu]
 for T_gpu in tensors_gpu:
-    result = contract(T_gpu, B_gpu)
+    out = contract(T_gpu, B_gpu)
 ```
 
 ## Profiling
@@ -172,7 +172,7 @@ import torch
 
 # For CPU timing
 start = time.time()
-result = contract(A, B)
+out = contract(A, B)
 elapsed = time.time() - start
 print(f"Contraction took {elapsed:.3f} seconds")
 
@@ -180,7 +180,7 @@ print(f"Contraction took {elapsed:.3f} seconds")
 if torch.cuda.is_available():
     torch.cuda.synchronize()  # Ensure all GPU ops are done
     start = time.time()
-    result = contract(A_gpu, B_gpu)
+    out = contract(A_gpu, B_gpu)
     torch.cuda.synchronize()
     elapsed = time.time() - start
     print(f"GPU contraction took {elapsed:.3f} seconds")
@@ -208,9 +208,9 @@ for i in range(100):
 import torch
 
 # BAD: Manual iteration
-result = 0
+total = 0
 for block in tensor.data.values():
-    result += torch.sum(block ** 2)
+    total += torch.sum(block ** 2)
 
 # GOOD: Use built-in methods
 norm_squared = tensor.norm() ** 2

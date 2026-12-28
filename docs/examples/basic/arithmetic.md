@@ -98,14 +98,14 @@ print(f"Match: {abs(norm - manual_norm.item()) < 1e-10}")
 ```python exec="1" session="arithmetic" result="console" idprefix="" source="material-block"
 # Linear combinations
 alpha, beta = 2.0, 1.5
-result = alpha * A + beta * B
+combined = alpha * A + beta * B
 
 # Verify: compute manually
-manual_result = (alpha * A) + (beta * B)
+manual_combined = (alpha * A) + (beta * B)
 
-print(f"Combined result norm: {result.norm():.4f}")
-print(f"Manual result norm: {manual_result.norm():.4f}")
-print(f"Results match: {abs(result.norm() - manual_result.norm()) < 1e-10}")
+print(f"Combined result norm: {combined.norm():.4f}")
+print(f"Manual result norm: {manual_combined.norm():.4f}")
+print(f"Results match: {abs(combined.norm() - manual_combined.norm()) < 1e-10}")
 ```
 
 ## In-Place Operations

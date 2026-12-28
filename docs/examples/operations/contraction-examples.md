@@ -52,8 +52,8 @@ M1 = Tensor.random([idx_out, idx_in], itags=["i", "j"], seed=20)
 M2 = Tensor.random([idx_out, idx_in], itags=["j", "k"], seed=21)
 
 # Multiply: M1 @ M2 (contracts on "j")
-result_mm = contract(M1, M2)
-print(f"Result indices: {result_mm.itags}")
+product = contract(M1, M2)
+print(f"Result indices: {product.itags}")
 ```
 
 ## Full Contraction (Scalar Result)
@@ -85,12 +85,12 @@ M_dag = conj(M)
 print(f"M† tensor:\n{M_dag}\n")
 
 # Method 1: Specify which axes to contract (axes 0 and 2)
-result1 = contract(M, M_dag, axes=((0, 2), (0, 2)))
-print(f"Method 1 result (axes=[0,2]):\n{result1}\n")
+C_axes = contract(M, M_dag, axes=((0, 2), (0, 2)))
+print(f"Method 1 result (axes=[0,2]):\n{C_axes}\n")
 
 # Method 2: Exclude right auxiliary index (position 1)
-result2 = contract(M, M_dag, excl=((1,),()))
-print(f"Method 2 result (excl=1):\n{result2}")
+C_excl = contract(M, M_dag, excl=((1,),()))
+print(f"Method 2 result (excl=1):\n{C_excl}")
 ```
 
 ## Trace
@@ -121,8 +121,8 @@ T_multi = Tensor.random(
 )
 
 # Automatic mode: trace all matching pairs
-result_auto = trace(T_multi)
-print(f"Result is scalar: {result_auto.is_scalar()}")
+tr_auto = trace(T_multi)
+print(f"Result is scalar: {tr_auto.is_scalar()}")
 
 # Manual mode: trace specific pair only
 partial = trace(T_multi, axes=(0, 1))
@@ -197,8 +197,8 @@ idx_mid = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
 X = Tensor.random([idx_out, idx_mid], itags=["i", "j"], seed=40)
 Y = Tensor.random([idx_mid.flip(), idx_mid], itags=["j", "k"], seed=41)
 Z = Tensor.random([idx_mid.flip(), idx_in], itags=["k", "l"], seed=42)
-result = einsum("ij,jk,kl->il", X, Y, Z)
-print(f"Chain result indices: {result.itags}")
+chain = einsum("ij,jk,kl->il", X, Y, Z)
+print(f"Chain result indices: {chain.itags}")
 ```
 
 ## See Also
