@@ -702,9 +702,12 @@ def svd(
     # norms, so subtracting what survived gives what was lost, without ever having
     # computed the discarded singular values themselves.
     if requires_info and engine == "random":
-        _kept_sq = sum(
-            multiplicity(key) * float((s ** 2).sum()) for key, (_, s, _) in triplets.items()
-        )
+        # Accumulate with `+=` (matching `_total_sq` and the Rust engine) instead
+        # of built-in `sum()`, whose Neumaier summation in Python 3.12+ can differ
+        # by 1 ULP from Python 3.11 and plain IEEE-754 addition.
+        _kept_sq = 0.0
+        for key, (_, s, _) in triplets.items():
+            _kept_sq += multiplicity(key) * float((s ** 2).sum())
         _discarded_sq = max(0.0, _total_sq - _kept_sq)
     
     # Singular values are real even for a complex tensor, so they are stored at
