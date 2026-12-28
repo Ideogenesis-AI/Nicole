@@ -147,7 +147,7 @@ This conversion happens automatically in two scenarios:
 if torch.backends.mps.is_available():
     T = Tensor.random([idx, idx.flip()], dtype=torch.float64, device='mps')
     print(f"Requested: float64, Actual: {T.dtype}")  # float32
-    
+
     # Same for complex types
     T_complex = Tensor.random([idx, idx.flip()], dtype=torch.complex128, device='mps')
     print(f"Requested: complex128, Actual: {T_complex.dtype}")  # complex64
@@ -208,7 +208,7 @@ results_cpu = [r.cpu() for r in results]
 
 ```python
 # Transfer multiple tensors together
-tensors_cpu = [Tensor.random([idx, idx.flip()], itags=[f"a{i}", f"b{i}"]) 
+tensors_cpu = [Tensor.random([idx, idx.flip()], itags=[f"a{i}", f"b{i}"])
                for i in range(10)]
 
 # BAD: Transfer one by one
@@ -230,7 +230,7 @@ if torch.backends.mps.is_available():
 if torch.cuda.is_available():
     # float32: faster, less memory, good for most applications
     T_fast = Tensor.random([idx, idx.flip()], dtype=torch.float32, device='cuda')
-    
+
     # float64: slower, more memory, higher precision
     T_precise = Tensor.random([idx, idx.flip()], dtype=torch.float64, device='cuda')
 ```
@@ -243,10 +243,10 @@ if torch.cuda.is_available():
     print(f"Allocated: {torch.cuda.memory_allocated() / 1024**2:.2f} MB")
     print(f"Reserved: {torch.cuda.memory_reserved() / 1024**2:.2f} MB")
     print(f"Max allocated: {torch.cuda.max_memory_allocated() / 1024**2:.2f} MB")
-    
+
     # Reset peak stats
     torch.cuda.reset_peak_memory_stats()
-    
+
     # Clear cache if needed
     torch.cuda.empty_cache()
 ```
@@ -257,7 +257,7 @@ if torch.cuda.is_available():
 import time
 
 # Create test tensors
-idx_large = Index(Direction.OUT, group, 
+idx_large = Index(Direction.OUT, group,
                   sectors=tuple(Sector(i, 10) for i in range(10)))
 
 # CPU benchmark
@@ -273,11 +273,11 @@ print(f"CPU time: {cpu_time:.4f} seconds")
 if torch.cuda.is_available():
     T_gpu = T_cpu.cuda()
     U_gpu = U_cpu.cuda()
-    
+
     # Warmup
     _ = contract(T_gpu, U_gpu)
     torch.cuda.synchronize()
-    
+
     # Actual benchmark
     start = time.time()
     result_gpu = contract(T_gpu, U_gpu)

@@ -99,7 +99,7 @@ class Index:
         """Return a formatted multiline summary of the Index."""
         from .display import index_summary
         return index_summary(self)
-    
+
     __repr__ = __str__
 
     def flip(self) -> Index:
@@ -128,7 +128,7 @@ class Index:
 
 def combine_indices(direction: Direction, *inds: Index) -> Index:
     """Fuse multiple indices into one, accumulating sector dimensions.
-    
+
     For Abelian groups, fuses any number of indices using unique fusion.
     For non-Abelian groups, only supports pairwise fusion (exactly 2 indices).
 
@@ -162,7 +162,7 @@ def combine_indices(direction: Direction, *inds: Index) -> Index:
             f"Non-Abelian group {group.name} only supports pairwise fusion. "
             f"Got {len(inds)} indices, expected exactly 2."
         )
-    
+
     # Fuse the charges from each component index using the group's fusion rule,
     # keeping track of the cumulative dimension contributed by the block tuple.
     # Apply direction-aware charge contributions: OUT uses charge as-is, IN uses dual.
@@ -183,7 +183,7 @@ def combine_indices(direction: Direction, *inds: Index) -> Index:
                 )
                 total_contrib = group.fuse_unique(total_contrib, contrib)
                 dim *= sector.dim
-            
+
             # Apply output direction
             fused_charge = group.dual(total_contrib) if direction == Direction.IN else total_contrib
             charge_to_dim[fused_charge] = charge_to_dim.get(fused_charge, 0) + dim
@@ -202,10 +202,10 @@ def combine_indices(direction: Direction, *inds: Index) -> Index:
                 if ind2.direction == Direction.IN
                 else group.dual(sector2.charge)
             )
-            
+
             # Get all possible fusion channels
             channels = group.fuse_channels(contrib1, contrib2)
-            
+
             # Each channel contributes to the result
             dim = sector1.dim * sector2.dim
             for channel in channels:
@@ -225,7 +225,7 @@ def split_index(parent: Index, parts: Sequence[Index]) -> tuple[Index, ...]:
     This helper mirrors `combine_indices` by fusing the proposed child indices
     and confirming that the resulting sector map matches the parent. No new
     indices are created; the original `parts` are returned once validated.
-    
+
     For non-Abelian groups, only supports pairwise splits (exactly 2 parts).
 
     Parameters
@@ -256,28 +256,28 @@ def split_index(parent: Index, parts: Sequence[Index]) -> tuple[Index, ...]:
 
 def union_indices(idx_a: Index, idx_b: Index) -> Index:
     """Create an index containing the union of sectors from two indices.
-    
+
     The two indices must have the same symmetry group and direction.
     If a charge appears in both indices, it must have the same dimension.
-    
+
     Parameters
     ----------
     idx_a : Index
         First index
     idx_b : Index
         Second index
-    
+
     Returns
     -------
     Index
         New index containing all sectors from both inputs, sorted by charge
-    
+
     Raises
     ------
     ValueError
         If indices have different groups, directions, or overlapping sectors
         with mismatched dimensions
-    
+
     Examples
     --------
     >>> from nicole.symmetry import U1Group
@@ -291,12 +291,12 @@ def union_indices(idx_a: Index, idx_b: Index) -> Index:
         raise ValueError("Indices must have the same symmetry group")
     if idx_a.direction != idx_b.direction:
         raise ValueError("Indices must have the same direction")
-    
+
     # Combine sectors: charge -> dim
     sector_map = {}
     for sector in idx_a.sectors:
         sector_map[sector.charge] = sector.dim
-    
+
     for sector in idx_b.sectors:
         if sector.charge in sector_map:
             # Charge appears in both - dimensions must match
@@ -307,7 +307,7 @@ def union_indices(idx_a: Index, idx_b: Index) -> Index:
                 )
         else:
             sector_map[sector.charge] = sector.dim
-    
+
     # Create new index with merged sectors, sorted by charge
     merged_sectors = tuple(Sector(charge, dim) for charge, dim in sorted(sector_map.items()))
     return Index(

@@ -68,7 +68,7 @@ def _charge_components(charge: Charge) -> tuple:
 
 def _group_signature(indices: Sequence[Index], components_per_charge: int) -> str:
     """Return a symmetry signature string identifying the group type.
-    
+
     U1Group uses 'A', other Abelian groups use their name (e.g., 'Z2'),
     ProductGroup uses the full product name (e.g., 'U1×Z2'), and generic
     groups (e.g., SU2Group) use their name repeated per component.
@@ -266,7 +266,7 @@ def tensor_summary(
             sorted_keys = sorted(data.keys(), key=str)
         sorted_blocks = [(k, data[k]) for k in sorted_keys]
         blocks_to_show = sorted_blocks if max_lines is None else sorted_blocks[:max_lines]
-        
+
         # Determine block ids for display
         if block_ids is not None:
             # Use provided block ids (preserves original ids)
@@ -274,7 +274,7 @@ def tensor_summary(
         else:
             # Default: sequential numbering starting from 1
             display_numbers = list(range(1, len(blocks_to_show) + 1))
-        
+
         for idx_num, (key, arr) in zip(display_numbers, blocks_to_show):
             # Dense dims (state space) and CGC dims (irrep dimensions).
             # For generic tensors, trim the trailing reduced multiplicity dimension.
@@ -331,12 +331,12 @@ def tensor_summary(
 
 def index_summary(index: Index) -> str:
     """Create a formatted summary for an Index.
-    
+
     Parameters
     ----------
     index:
         Index to summarize
-        
+
     Returns
     -------
     str
@@ -354,20 +354,20 @@ def index_summary(index: Index) -> str:
         group_name = group.name
     else:
         group_name = getattr(group, "name", "Unknown")
-    
+
     # Get direction string
     dir_str = "-" if index.direction == Direction.OUT else "+"
-    
+
     # First line
     header = f"\n  Index having '{group_name}' with {dir_str}\n"
-    
+
     # If no sectors, return early
     if not index.sectors:
         return header + "\n  (no sectors)"
-    
+
     # Build the table
     table_lines = []
-    
+
     # Determine charge width based on all charges
     charge_strs = []
     is_product_group = False
@@ -380,25 +380,25 @@ def index_summary(index: Index) -> str:
         else:
             charge_str = str(charge)
         charge_strs.append(charge_str)
-    
+
     # Calculate column widths
     charge_width = max(len(s) for s in charge_strs)
     charge_width = max(charge_width, len("Charge"))
-    
+
     dim_strs = [str(sector.dim) for sector in index.sectors]
     dim_width = max(len(s) for s in dim_strs)
     dim_width = max(dim_width, len("Dims"))
-    
+
     # Adjust indentation based on group type
     # Product groups: 6 spaces, single groups: 4 spaces
     indent = "      " if is_product_group else "    "
-    
+
     # Header row
     table_lines.append(f"      {'Charge':>{charge_width}}  {'Dims':>{dim_width}}")
-    
+
     # Sector rows
     for charge_str, dim_str in zip(charge_strs, dim_strs):
         table_lines.append(f"{indent}{charge_str:>{charge_width}}  {dim_str:>{dim_width}}")
-    
+
     return header + "\n" + "\n".join(table_lines)
 

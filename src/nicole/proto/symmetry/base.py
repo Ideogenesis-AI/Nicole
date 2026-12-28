@@ -42,7 +42,7 @@ class SymmetryGroup(ABC):
     @abstractmethod
     def is_abelian(self) -> bool:
         """Return True if the group is Abelian, False otherwise.
-        
+
         Abelian groups have unique fusion outcomes, while non-Abelian groups
         (UnitaryGroup and ProductGroup with UnitaryGroup components) can have
         multiple fusion channels.
@@ -52,7 +52,7 @@ class SymmetryGroup(ABC):
     @abstractmethod
     def dual(self, q: Charge) -> Charge:
         """Return the dual (contragredient) representation of a charge.
-        
+
         The dual representation is the representation that makes contraction
         well-defined in the presence of symmetries. For Abelian groups, this
         coincides with the group inverse, but conceptually they are different:
@@ -71,7 +71,7 @@ class SymmetryGroup(ABC):
     @abstractmethod
     def irrep_dim(self, q: Charge) -> int:
         """Return the dimension of the irreducible representation labeled by charge q.
-        
+
         For Abelian groups, this is always 1. For non-Abelian groups like SU(2),
         this is the dimension of the spin-j representation (2j+1).
         """
@@ -93,12 +93,12 @@ class AbelianGroup(SymmetryGroup, ABC):
     @abstractmethod
     def fuse_unique(self, *qs: Charge) -> Charge:
         """Fuse charges deterministically (single unique result).
-        
+
         Parameters
         ----------
         *qs:
             Variable number of charges to fuse sequentially.
-        
+
         Returns
         -------
         Charge
@@ -118,7 +118,7 @@ class UnitaryGroup(SymmetryGroup, ABC):
     @abstractmethod
     def irrep_dim(self, q: Charge) -> int:
         """Return dimension of the irreducible representation labeled by charge q.
-        
+
         For non-Abelian groups, this is the dimension of the representation space.
         For example, in SU(2), charge q = 2j labels a spin-j representation with
         dimension 2j+1.
@@ -128,23 +128,23 @@ class UnitaryGroup(SymmetryGroup, ABC):
     @abstractmethod
     def fuse_channels(self, *qs: Charge) -> tuple[Charge, ...]:
         """Fuse multiple charges, returning all achievable total charge channels.
-        
+
         Returns all total charge values achievable by fusing the given charges,
         independent of the fusion tree structure. The specific fusion tree needed
         to achieve each value is determined via Yuzuha protocol.
-        
+
         Parameters
         ----------
         *qs:
             One or more charges to fuse.
-        
+
         Returns
         -------
         tuple[Charge, ...]
             Tuple of all achievable total charge channels satisfying the group's
             fusion rules. For example, in SU(2) with the triangular inequality,
             all values from the minimum to maximum in steps of 2.
-        
+
         Notes
         -----
         The returned channels represent all possible outcomes regardless of

@@ -38,7 +38,7 @@ def load_space(
     option: dict[str, Any] | None = None
 ) -> tuple[Index, dict[str, Tensor]]:
     """Load physical space and operators for quantum many-body systems.
-    
+
     Parameters
     ----------
     preset : str
@@ -58,7 +58,7 @@ def load_space(
         - For "Spin": {"J": float} where J is the total spin (half-integer)
         - For "Ferm": No options required for spinless fermions
         - For "Band": No options required for spinful fermions
-    
+
     Returns
     -------
     Spc : Index
@@ -106,7 +106,7 @@ def load_space(
         data block = sqrt(3/4), Bridge weight = sqrt(2)
         Full RME: ⟨J=1/2||T^1||J=1/2⟩ = sqrt(3/2)
     - vac: Index representing trivial vacuum space
-    
+
     Raises
     ------
     ValueError
@@ -114,7 +114,7 @@ def load_space(
         or out of range.
     TypeError
         If option `J` is not an `int` or `float`.
-    
+
     Examples
     --------
     >>> # Create spin-1/2 system with U(1) symmetry
@@ -123,12 +123,12 @@ def load_space(
     2
     >>> list(Op.keys())
     ['Sp', 'Sm', 'Sz', 'vac']
-    
+
     >>> # Create spin-1 system
     >>> Spc, Op = load_space("Spin", "U1", {"J": 1.0})
     >>> Spc.dim  # 3 states: m_z = -1, 0, +1
     3
-    
+
     >>> # Create spin-1/2 system with full SU(2) symmetry
     >>> Spc, Op = load_space("Spin", "SU2", {"J": 0.5})
     >>> Spc.dim       # 1 multiplet (multiplicity space)
@@ -137,21 +137,21 @@ def load_space(
     2
     >>> list(Op.keys())
     ['S', 'vac']
-    
+
     >>> # Create spinless fermion system with U(1) symmetry
     >>> Spc, Op = load_space("Ferm", "U1")
     >>> Spc.dim  # 2 states: |0⟩, |1⟩
     2
     >>> list(Op.keys())
     ['F', 'Z', 'vac']
-    
+
     >>> # Create spinful fermion system with U(1)xU(1) symmetry
     >>> Spc, Op = load_space("Band", "U1,U1")
     >>> Spc.dim  # 4 states: |0⟩, |↑⟩, |↓⟩, |↑↓⟩
     4
     >>> list(Op.keys())
     ['F_up', 'F_dn', 'Z', 'Sz', 'Sp', 'Sm', 'vac']
-    
+
     >>> # Create spinful fermion system with U(1)xSU(2) symmetry
     >>> Spc, Op = load_space("Band", "U1,SU2")
     >>> Spc.dim       # 3 multiplets: |0⟩, {|↑⟩,|↓⟩}, |↑↓⟩
@@ -163,7 +163,7 @@ def load_space(
     """
     if option is None:
         option = {}
-    
+
     if preset == "Spin":
         return _load_spin_space(preserv, option)
     elif preset == "Ferm":
@@ -186,14 +186,14 @@ def _get_device(option: dict[str, Any]) -> torch.device:
 
 def _load_spin_space(preserv: str, option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
     """Load spin space and operators.
-    
+
     Parameters
     ----------
     preserv : str
         Symmetry to preserve: "U1" or "SU2"
     option : dict
         Options including "J" (total spin)
-    
+
     Returns
     -------
     Spc : Index
@@ -213,9 +213,9 @@ def _validate_spin_J(option: dict[str, Any]) -> float:
     """Validate and return J from option dict. Shared by U1 and SU2 spin loaders."""
     if "J" not in option:
         raise ValueError("Option 'J' (total spin) is required for Spin systems.")
-    
+
     J = option["J"]
-    
+
     # Validate J is a half-integer
     if not isinstance(J, (int, float)):
         raise TypeError(f"J must be a number, got {type(J)}")
@@ -228,12 +228,12 @@ def _validate_spin_J(option: dict[str, Any]) -> float:
 
 def _load_spin_u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
     """Load spin space and operators with U(1) symmetry.
-    
+
     Parameters
     ----------
     option : dict
         Options including "J" (total spin)
-    
+
     Returns
     -------
     Spc : Index
@@ -251,7 +251,7 @@ def _load_spin_u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
     # This maps spin-1/2 (m_z = ±0.5) to charges ±1, spin-1 (m_z = -1,0,1) to charges -2,0,2, etc.
     group = U1Group()
     sectors = []
-    
+
     # Generate all m_z values: -J, -J+1, ..., J-1, J
     m_z = -J
     while m_z <= J + 1e-10:  # Small tolerance for float comparison
@@ -260,16 +260,16 @@ def _load_spin_u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         # Each state has dimension 1
         sectors.append(Sector(charge=charge, dim=1))
         m_z += 1.0
-    
+
     Spc = Index(
         direction=Direction.IN,
         group=group,
         sectors=tuple(sectors)
     )
-    
+
     # Create operators
     Op = {}
-    
+
     # Build S^z operator (diagonal)
     # S^z |m_z⟩ = m_z |m_z⟩
     Sz_data = {}
@@ -280,7 +280,7 @@ def _load_spin_u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         key = (charge, charge)
         # Value is m_z (1x1 matrix)
         Sz_data[key] = torch.tensor([[m_z]], dtype=torch.float64)
-    
+
     Op["Sz"] = Tensor(
         indices=(Spc, Spc.flip()),
         itags=("_init_", "_init_"),
@@ -288,7 +288,7 @@ def _load_spin_u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         dtype=torch.float64,
         label="Operator"
     ).to(device)
-    
+
     # Build S^+ operator (raising operator)
     # S^+ |m_z⟩ = sqrt(J(J+1) - m_z(m_z+1)) |m_z+1⟩
     # With directions (IN, OUT, OUT): first index is output, second is input
@@ -301,22 +301,22 @@ def _load_spin_u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         group=group,
         sectors=(Sector(charge=2, dim=1),)
     )
-    
+
     Sp_data = {}
     for i, sector in enumerate(sectors[:-1]):  # Exclude highest m_z
         charge = sector.charge  # input charge (2*m_z)
         charge_next = sectors[i + 1].charge  # output charge (2*m_z+2)
         m_z = charge / 2.0  # input m_z value
-        
+
         # Matrix element: -⟨m_z+1| S^+ |m_z⟩ / sqrt(2)
         # Additional minus sign for spherical tensor component convention
         # Scaled by 1/sqrt(2) so that S^+S^- + S^-S^+ = S_x^2 + S_y^2
         coeff = -math.sqrt(J * (J + 1) - m_z * (m_z + 1)) / math.sqrt(2.0)
-        
+
         # Block key: (charge_out, charge_in, charge_aux)
         key = (charge_next, charge, 2)
         Sp_data[key] = torch.tensor([[[coeff]]], dtype=torch.float64)
-    
+
     Op["Sp"] = Tensor(
         indices=(Spc, Spc.flip(), aux_plus),
         itags=("_init_", "_init_", "_aux_"),
@@ -324,7 +324,7 @@ def _load_spin_u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         dtype=torch.float64,
         label="Operator"
     ).to(device)
-    
+
     # Build S^- operator (lowering operator)
     # S^- |m_z⟩ = sqrt(J(J+1) - m_z(m_z-1)) |m_z-1⟩
     # With directions (IN, OUT, OUT): first index is output, second is input
@@ -337,21 +337,21 @@ def _load_spin_u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         group=group,
         sectors=(Sector(charge=-2, dim=1),)
     )
-    
+
     Sm_data = {}
     for i, sector in enumerate(sectors[1:], start=1):  # Exclude lowest m_z
         charge = sector.charge  # input charge (2*m_z)
         charge_prev = sectors[i - 1].charge  # output charge (2*m_z-2)
         m_z = charge / 2.0  # input m_z value
-        
+
         # Matrix element: ⟨m_z-1| S^- |m_z⟩ / sqrt(2)
         # Scaled by 1/sqrt(2) so that S^+S^- + S^-S^+ = S_x^2 + S_y^2
         coeff = math.sqrt(J * (J + 1) - m_z * (m_z - 1)) / math.sqrt(2.0)
-        
+
         # Block key: (charge_out, charge_in, charge_aux)
         key = (charge_prev, charge, -2)
         Sm_data[key] = torch.tensor([[[coeff]]], dtype=torch.float64)
-    
+
     Op["Sm"] = Tensor(
         indices=(Spc, Spc.flip(), aux_minus),
         itags=("_init_", "_init_", "_aux_"),
@@ -359,7 +359,7 @@ def _load_spin_u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         dtype=torch.float64,
         label="Operator"
     ).to(device)
-    
+
     # Create vacuum index (trivial space with charge 0)
     vac_index = Index(
         direction=Direction.IN,
@@ -367,7 +367,7 @@ def _load_spin_u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         sectors=(Sector(charge=0, dim=1),)
     )
     Op["vac"] = vac_index
-    
+
     return Spc, Op
 
 
@@ -462,14 +462,14 @@ def _load_spin_su2(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
 
 def _load_ferm_space(preserv: str, option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
     """Load spinless fermion space and operators.
-    
+
     Parameters
     ----------
     preserv : str
         Symmetry to preserve: "U1" or "Z2"
     option : dict
         Options (none required for spinless fermions)
-    
+
     Returns
     -------
     Spc : Index
@@ -490,48 +490,48 @@ def _load_ferm_space(preserv: str, option: dict[str, Any]) -> tuple[Index, dict[
 
 def _load_ferm_u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
     """Load spinless fermion space with U(1) symmetry.
-    
+
     For spinless fermions (half-filling at charge 0):
     - |0⟩: empty state, charge = -1
     - |1⟩: occupied state, charge = 1
-    
+
     Returns F (annihilation) and Z (Jordan-Wigner string) operators.
     """
     device = _get_device(option)
     group = U1Group()
-    
+
     # Create physical space: two sectors for |0⟩ and |1⟩
     sectors = [
         Sector(charge=-1, dim=1),  # |0⟩: empty state
         Sector(charge=1, dim=1),   # |1⟩: occupied state
     ]
-    
+
     Spc = Index(
         direction=Direction.IN,
         group=group,
         sectors=tuple(sectors)
     )
-    
+
     Op = {}
-    
+
     # Build F operator (annihilation operator)
     # F|1⟩ = |0⟩, F|0⟩ = 0
     # This is a 3-index tensor with directions (IN, OUT, OUT)
     # Charge conservation: (+1)*q₀ + (-1)*q₁ + (-1)*q₂ = 0
     # For ⟨0|F|1⟩: q₀=-1 (out), q₁=1 (in), q₂=?
     # (+1)*(-1) + (-1)*(1) + (-1)*q₂ = 0 → q₂ = -2
-    
+
     aux_F = Index(
         direction=Direction.OUT,
         group=group,
         sectors=(Sector(charge=-2, dim=1),)
     )
-    
+
     F_data = {}
     # Matrix element: ⟨0|F|1⟩ = 1
     # Block key: (q_out, q_in, q_aux) = (-1, 1, -2)
     F_data[(-1, 1, -2)] = torch.tensor([[[1.0]]], dtype=torch.float64)
-    
+
     Op["F"] = Tensor(
         indices=(Spc, Spc.flip(), aux_F),
         itags=("_init_", "_init_", "_aux_"),
@@ -547,7 +547,7 @@ def _load_ferm_u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
     Z_data = {}
     Z_data[(-1, -1)] = torch.tensor([[1.0]], dtype=torch.float64)   # ⟨0|Z|0⟩ = 1
     Z_data[(1, 1)] = torch.tensor([[-1.0]], dtype=torch.float64)    # ⟨1|Z|1⟩ = -1
-    
+
     Op["Z"] = Tensor(
         indices=(Spc, Spc.flip()),
         itags=("_init_", "_init_"),
@@ -555,7 +555,7 @@ def _load_ferm_u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         dtype=torch.float64,
         label="Operator"
     ).to(device)
-    
+
     # Create vacuum index (trivial space with charge 0)
     vac_index = Index(
         direction=Direction.IN,
@@ -563,54 +563,54 @@ def _load_ferm_u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         sectors=(Sector(charge=0, dim=1),)
     )
     Op["vac"] = vac_index
-    
+
     return Spc, Op
 
 
 def _load_ferm_z2(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
     """Load spinless fermion space with Z2 symmetry.
-    
+
     For spinless fermions:
     - |0⟩: empty state, parity = 0 (even)
     - |1⟩: occupied state, parity = 1 (odd)
-    
+
     Returns F (annihilation) and Z (Jordan-Wigner string) operators.
     """
     device = _get_device(option)
     group = Z2Group()
-    
+
     # Create physical space: two sectors for |0⟩ and |1⟩
     sectors = [
         Sector(charge=0, dim=1),  # |0⟩: empty state, even parity
         Sector(charge=1, dim=1),  # |1⟩: occupied state, odd parity
     ]
-    
+
     Spc = Index(
         direction=Direction.IN,
         group=group,
         sectors=tuple(sectors)
     )
-    
+
     Op = {}
-    
+
     # Build F operator (annihilation operator)
     # F|1⟩ = |0⟩, F|0⟩ = 0
     # This is a 3-index tensor (IN, OUT, auxiliary)
     # Charge conservation (mod 2): -q_out + q_in + q_aux = 0 (mod 2)
     # For F: input parity 1 → output parity 0
     # -0 + 1 + q_aux = 0 (mod 2) → q_aux = -1 (mod 2) = 1
-    
+
     aux_F = Index(
         direction=Direction.OUT,
         group=group,
         sectors=(Sector(charge=1, dim=1),)
     )
-    
+
     F_data = {}
     # Matrix element: ⟨0|F|1⟩ = 1
     # Block key: (parity_out, parity_in, parity_aux) = (0, 1, 1)
     F_data[(0, 1, 1)] = torch.tensor([[[1.0]]], dtype=torch.float64)
-    
+
     Op["F"] = Tensor(
         indices=(Spc, Spc.flip(), aux_F),
         itags=("_init_", "_init_", "_aux_"),
@@ -626,7 +626,7 @@ def _load_ferm_z2(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
     Z_data = {}
     Z_data[(0, 0)] = torch.tensor([[1.0]], dtype=torch.float64)   # ⟨0|Z|0⟩ = 1
     Z_data[(1, 1)] = torch.tensor([[-1.0]], dtype=torch.float64)  # ⟨1|Z|1⟩ = -1
-    
+
     Op["Z"] = Tensor(
         indices=(Spc, Spc.flip()),
         itags=("_init_", "_init_"),
@@ -634,7 +634,7 @@ def _load_ferm_z2(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         dtype=torch.float64,
         label="Operator"
     ).to(device)
-    
+
     # Create vacuum index (trivial space with parity 0)
     vac_index = Index(
         direction=Direction.IN,
@@ -642,20 +642,20 @@ def _load_ferm_z2(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         sectors=(Sector(charge=0, dim=1),)
     )
     Op["vac"] = vac_index
-    
+
     return Spc, Op
 
 
 def _load_band_space(preserv: str, option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
     """Load spinful fermion (Band) space and operators.
-    
+
     Parameters
     ----------
     preserv : str
         Symmetry to preserve: "U1,U1", "Z2,U1", "U1,SU2", or "Z2,SU2"
     option : dict
         Options (none required for Band systems)
-    
+
     Returns
     -------
     Spc : Index
@@ -665,7 +665,7 @@ def _load_band_space(preserv: str, option: dict[str, Any]) -> tuple[Index, dict[
     """
     # Normalize: remove spaces for comparison
     preserv_normalized = preserv.replace(" ", "")
-    
+
     if preserv_normalized == "U1,U1":
         return _load_band_u1u1(option)
     elif preserv_normalized == "Z2,U1":
@@ -683,7 +683,7 @@ def _load_band_space(preserv: str, option: dict[str, Any]) -> tuple[Index, dict[
 
 def _load_band_u1u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
     """Load spinful fermion space with U(1)xU(1) symmetry (particle number, spin).
-    
+
     States (half-filling at charge 0):
     - |0⟩: empty, charge = (-1, 0)
     - |↑⟩: spin-up, charge = (0, 1)  [2*Sz = 1]
@@ -692,7 +692,7 @@ def _load_band_u1u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
     """
     device = _get_device(option)
     group = ProductGroup([U1Group(), U1Group()])
-    
+
     # Create physical space: four sectors
     # Order: |0⟩, |↓⟩, |↑⟩, |↑↓⟩ (sorted by charge for consistency)
     sectors = [
@@ -701,15 +701,15 @@ def _load_band_u1u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         Sector(charge=(0, 1), dim=1),    # |↑⟩: spin-up
         Sector(charge=(1, 0), dim=1),    # |↑↓⟩: doubly occupied
     ]
-    
+
     Spc = Index(
         direction=Direction.IN,
         group=group,
         sectors=tuple(sectors)
     )
-    
+
     Op = {}
-    
+
     # Build F_up operator (annihilates spin-up electron)
     # F_up|↑⟩ = |0⟩, F_up|↑↓⟩ = |↓⟩
     # Directions (IN, OUT, OUT): (+1)*q₀ + (-1)*q₁ + (-1)*q₂ = 0
@@ -721,13 +721,13 @@ def _load_band_u1u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         group=group,
         sectors=(Sector(charge=(-1, -1), dim=1),)
     )
-    
+
     F_up_data = {}
     # |↑⟩ → |0⟩: (0,1) → (-1,0)
     F_up_data[((-1, 0), (0, 1), (-1, -1))] = torch.tensor([[[1.0]]], dtype=torch.float64)
     # |↑↓⟩ → |↓⟩: (1,0) → (0,-1)
     F_up_data[((0, -1), (1, 0), (-1, -1))] = torch.tensor([[[1.0]]], dtype=torch.float64)
-    
+
     Op["F_up"] = Tensor(
         indices=(Spc, Spc.flip(), aux_F_up),
         itags=("_init_", "_init_", "_aux_"),
@@ -747,13 +747,13 @@ def _load_band_u1u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         group=group,
         sectors=(Sector(charge=(-1, 1), dim=1),)
     )
-    
+
     F_dn_data = {}
     # |↓⟩ → |0⟩: (0,-1) → (-1,0)
     F_dn_data[((-1, 0), (0, -1), (-1, 1))] = torch.tensor([[[1.0]]], dtype=torch.float64)
     # |↑↓⟩ → |↑⟩: (1,0) → (0,1), with a minus sign from anticommutation
     F_dn_data[((0, 1), (1, 0), (-1, 1))] = torch.tensor([[[-1.0]]], dtype=torch.float64)
-    
+
     Op["F_dn"] = Tensor(
         indices=(Spc, Spc.flip(), aux_F_dn),
         itags=("_init_", "_init_", "_aux_"),
@@ -770,7 +770,7 @@ def _load_band_u1u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
     Z_data[((0, -1), (0, -1))] = torch.tensor([[-1.0]], dtype=torch.float64)
     Z_data[((0, 1), (0, 1))] = torch.tensor([[-1.0]], dtype=torch.float64)
     Z_data[((1, 0), (1, 0))] = torch.tensor([[1.0]], dtype=torch.float64)
-    
+
     Op["Z"] = Tensor(
         indices=(Spc, Spc.flip()),
         itags=("_init_", "_init_"),
@@ -778,7 +778,7 @@ def _load_band_u1u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         dtype=torch.float64,
         label="Operator"
     ).to(device)
-    
+
     # Build Sz operator (spin z-component)
     # Sz|0⟩ = 0, Sz|↑⟩ = +1/2|↑⟩, Sz|↓⟩ = -1/2|↓⟩, Sz|↑↓⟩ = 0
     Sz_data = {}
@@ -786,7 +786,7 @@ def _load_band_u1u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
     Sz_data[((0, -1), (0, -1))] = torch.tensor([[-0.5]], dtype=torch.float64)
     Sz_data[((0, 1), (0, 1))] = torch.tensor([[0.5]], dtype=torch.float64)
     Sz_data[((1, 0), (1, 0))] = torch.tensor([[0.0]], dtype=torch.float64)
-    
+
     Op["Sz"] = Tensor(
         indices=(Spc, Spc.flip()),
         itags=("_init_", "_init_"),
@@ -795,7 +795,7 @@ def _load_band_u1u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         label="Operator"
     ).to(device)
     Op["Sz"].trim_zero_blocks()
-    
+
     # Build Sp operator (spin raising: |↓⟩ → |↑⟩)
     # (0,1) = (0,-1) + q_aux → q_aux = (0, 2)
     aux_Sp = Index(
@@ -803,12 +803,12 @@ def _load_band_u1u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         group=group,
         sectors=(Sector(charge=(0, 2), dim=1),)
     )
-    
+
     Sp_data = {}
     # |↓⟩ → |↑⟩ with spherical convention coefficient
     coeff_Sp = -1.0 / math.sqrt(2.0)
     Sp_data[((0, 1), (0, -1), (0, 2))] = torch.tensor([[[coeff_Sp]]], dtype=torch.float64)
-    
+
     Op["Sp"] = Tensor(
         indices=(Spc, Spc.flip(), aux_Sp),
         itags=("_init_", "_init_", "_aux_"),
@@ -816,7 +816,7 @@ def _load_band_u1u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         dtype=torch.float64,
         label="Operator"
     ).to(device)
-    
+
     # Build Sm operator (spin lowering: |↑⟩ → |↓⟩)
     # (0,-1) = (0,1) + q_aux → q_aux = (0, -2)
     aux_Sm = Index(
@@ -824,12 +824,12 @@ def _load_band_u1u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         group=group,
         sectors=(Sector(charge=(0, -2), dim=1),)
     )
-    
+
     Sm_data = {}
     # |↑⟩ → |↓⟩ with spherical convention coefficient
     coeff_Sm = +1.0 / math.sqrt(2.0)
     Sm_data[((0, -1), (0, 1), (0, -2))] = torch.tensor([[[coeff_Sm]]], dtype=torch.float64)
-    
+
     Op["Sm"] = Tensor(
         indices=(Spc, Spc.flip(), aux_Sm),
         itags=("_init_", "_init_", "_aux_"),
@@ -837,7 +837,7 @@ def _load_band_u1u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         dtype=torch.float64,
         label="Operator"
     ).to(device)
-    
+
     # Create vacuum index
     vac_index = Index(
         direction=Direction.IN,
@@ -845,13 +845,13 @@ def _load_band_u1u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         sectors=(Sector(charge=(0, 0), dim=1),)
     )
     Op["vac"] = vac_index
-    
+
     return Spc, Op
 
 
 def _load_band_z2u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
     """Load spinful fermion space with Z2xU(1) symmetry (parity, spin).
-    
+
     States:
     - |0⟩: empty, charge = (0, 0)
     - |↑⟩: spin-up, charge = (1, 1)  [odd parity, 2*Sz = 1]
@@ -860,7 +860,7 @@ def _load_band_z2u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
     """
     device = _get_device(option)
     group = ProductGroup([Z2Group(), U1Group()])
-    
+
     # Create physical space: three sectors
     # Note: (0,0) appears twice: for |0⟩ and |↑↓⟩, so it has dim=2
     # |0⟩ (index 0 in sector (0,0)) and |↑↓⟩ (index 1 in sector (0,0))
@@ -870,15 +870,15 @@ def _load_band_z2u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         Sector(charge=(1, -1), dim=1),   # |↓⟩
         Sector(charge=(1, 1), dim=1),    # |↑⟩
     ]
-    
+
     Spc = Index(
         direction=Direction.IN,
         group=group,
         sectors=tuple(sectors)
     )
-    
+
     Op = {}
-    
+
     # Build F_up operator
     # F_up|↑⟩ = |0⟩, F_up|↑↓⟩ = |↓⟩
     # -(0,0) + (1,1) + q_aux = 0 (mod 2, exact) → q_aux = (-1, -1) = (1, -1) mod 2
@@ -887,7 +887,7 @@ def _load_band_z2u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         group=group,
         sectors=(Sector(charge=(1, -1), dim=1),)
     )
-    
+
     F_up_data = {}
     # |↑⟩ → |0⟩: from sector (1,1) to sector (0,0) index 0
     # Block key: (charge_out, charge_in, charge_aux)
@@ -898,7 +898,7 @@ def _load_band_z2u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
     # Shape: (dim_out, dim_in, dim_aux) = (1, 2, 1)
     # Input from |↑↓⟩
     F_up_data[((1, -1), (0, 0), (1, -1))] = torch.tensor([[[0.0], [1.0]]], dtype=torch.float64)
-    
+
     Op["F_up"] = Tensor(
         indices=(Spc, Spc.flip(), aux_F_up),
         itags=("_init_", "_init_", "_aux_"),
@@ -916,13 +916,13 @@ def _load_band_z2u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         group=group,
         sectors=(Sector(charge=(1, 1), dim=1),)
     )
-    
+
     F_dn_data = {}
     # |↓⟩ → |0⟩: Shape: (2, 1, 1)
     F_dn_data[((0, 0), (1, -1), (1, 1))] = torch.tensor([[[1.0]], [[0.0]]], dtype=torch.float64)
     # |↑↓⟩ → |↑⟩ with minus sign: Shape: (1, 2, 1)
     F_dn_data[((1, 1), (0, 0), (1, 1))] = torch.tensor([[[0.0], [-1.0]]], dtype=torch.float64)
-    
+
     Op["F_dn"] = Tensor(
         indices=(Spc, Spc.flip(), aux_F_dn),
         itags=("_init_", "_init_", "_aux_"),
@@ -939,7 +939,7 @@ def _load_band_z2u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
     Z_data[((0, 0), (0, 0))] = torch.tensor([[1.0, 0.0], [0.0, 1.0]], dtype=torch.float64)
     Z_data[((1, -1), (1, -1))] = torch.tensor([[-1.0]], dtype=torch.float64)
     Z_data[((1, 1), (1, 1))] = torch.tensor([[-1.0]], dtype=torch.float64)
-    
+
     Op["Z"] = Tensor(
         indices=(Spc, Spc.flip()),
         itags=("_init_", "_init_"),
@@ -947,14 +947,14 @@ def _load_band_z2u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         dtype=torch.float64,
         label="Operator"
     ).to(device)
-    
+
     # Build Sz operator
     Sz_data = {}
     # (0,0) sector: both |0⟩ and |↑↓⟩ have Sz = 0
     Sz_data[((0, 0), (0, 0))] = torch.tensor([[0.0, 0.0], [0.0, 0.0]], dtype=torch.float64)
     Sz_data[((1, -1), (1, -1))] = torch.tensor([[-0.5]], dtype=torch.float64)
     Sz_data[((1, 1), (1, 1))] = torch.tensor([[0.5]], dtype=torch.float64)
-    
+
     Op["Sz"] = Tensor(
         indices=(Spc, Spc.flip()),
         itags=("_init_", "_init_"),
@@ -963,7 +963,7 @@ def _load_band_z2u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         label="Operator"
     ).to(device)
     Op["Sz"].trim_zero_blocks()
-    
+
     # Build Sp operator (|↓⟩ → |↑⟩)
     # Following spherical tensor convention (consistent with Spin preset)
     # For spin-1/2: coefficient = -1/sqrt(2)
@@ -973,11 +973,11 @@ def _load_band_z2u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         group=group,
         sectors=(Sector(charge=(0, 2), dim=1),)
     )
-    
+
     Sp_data = {}
     coeff_Sp = -1.0 / math.sqrt(2.0)
     Sp_data[((1, 1), (1, -1), (0, 2))] = torch.tensor([[[coeff_Sp]]], dtype=torch.float64)
-    
+
     Op["Sp"] = Tensor(
         indices=(Spc, Spc.flip(), aux_Sp),
         itags=("_init_", "_init_", "_aux_"),
@@ -985,7 +985,7 @@ def _load_band_z2u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         dtype=torch.float64,
         label="Operator"
     ).to(device)
-    
+
     # Build Sm operator (|↑⟩ → |↓⟩)
     # Following spherical tensor convention (consistent with Spin preset)
     # For spin-1/2: coefficient = +1/sqrt(2)
@@ -995,11 +995,11 @@ def _load_band_z2u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         group=group,
         sectors=(Sector(charge=(0, -2), dim=1),)
     )
-    
+
     Sm_data = {}
     coeff_Sm = +1.0 / math.sqrt(2.0)
     Sm_data[((1, -1), (1, 1), (0, -2))] = torch.tensor([[[coeff_Sm]]], dtype=torch.float64)
-    
+
     Op["Sm"] = Tensor(
         indices=(Spc, Spc.flip(), aux_Sm),
         itags=("_init_", "_init_", "_aux_"),
@@ -1007,7 +1007,7 @@ def _load_band_z2u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         dtype=torch.float64,
         label="Operator"
     ).to(device)
-    
+
     # Create vacuum index
     vac_index = Index(
         direction=Direction.IN,
@@ -1015,7 +1015,7 @@ def _load_band_z2u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         sectors=(Sector(charge=(0, 0), dim=1),)
     )
     Op["vac"] = vac_index
-    
+
     return Spc, Op
 
 

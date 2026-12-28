@@ -45,7 +45,7 @@ def identity(
     itags: tuple[str, str] | None = None
 ) -> Tensor:
     """Return a 2nd order identity tensor between `index` and its conjugate index.
-    
+
     For Abelian groups, creates diagonal blocks with identity matrices.
     For generic groups (e.g., SU(2)), creates blocks with trailing reduced
     multiplicity dimension and intertwiner (Bridge) with proper normalization.
@@ -82,7 +82,7 @@ def identity(
         itags = ("_init_", "_init_")
 
     blocks: dict[tuple[Charge, Charge], torch.Tensor] = {}
-    
+
     # Check if group is Abelian or generic (non-Abelian)
     group = left.group
     if group.is_abelian:
@@ -91,32 +91,32 @@ def identity(
             q = sector.charge
             dim = sector.dim
             blocks[(q, q)] = torch.eye(dim, dtype=dtype, device=device)
-        
+
         return Tensor(indices=(left, right), itags=itags, data=blocks, dtype=dtype)
     else:
         # Generic (non-Abelian) case: identity with intertwiner normalization
         intw: dict[tuple[Charge, Charge], dg.Bridge] = {}
-        
+
         for sector in left.sectors:
             q = sector.charge
             dim = sector.dim
-            
+
             # Reduced tensor: identity matrix with trailing reduced multiplicity dimension
             blocks[(q, q)] = torch.eye(dim, dtype=dtype, device=device).unsqueeze(-1)
-            
+
             # Create Bridge with actual index directions
             bridge = dg.Bridge.from_block(
                 group, (q, q), [left.direction, right.direction], dtype=dtype, device=device
             )
-            
+
             # Apply normalization: weights = √(irrep_dim)
             # For 2 edges, om_dimension = 1, weights shape is (1, 1)
             # This ensures norm² = Σ_sectors (sector.dim * irrep_dim)
             irrep_dimension = group.irrep_dim(q)
             bridge.weights[0, 0] = torch.sqrt(torch.tensor(irrep_dimension, dtype=dtype))
-            
+
             intw[(q, q)] = bridge
-        
+
         return Tensor(indices=(left, right), itags=itags, data=blocks, intw=intw, dtype=dtype)
 
 
@@ -130,7 +130,7 @@ def isometry(
     fused_direction: Direction | None = None
 ) -> Tensor:
     """Return a 3rd order tensor that fuses first ⊗ second into a fused index.
-    
+
     For Abelian groups, creates a single block per charge combination.
     For generic groups (e.g., SU(2)), creates multiple blocks corresponding
     to different fusion channels, with intertwiner (Bridge) handling Clebsch-Gordan
@@ -171,10 +171,10 @@ def isometry(
     if device is None:
         device = torch.get_default_device()
     device = torch.device(device)
-    
+
     # Normalize dtype for device compatibility (e.g., MPS doesn't support float64)
     dtype = normalize_dtype_for_device(dtype, device)
-    
+
     # Determine orientation of the fused index; default to the dual of `first`.
     default_dir = first.direction.reverse()
     direction = fused_direction if fused_direction is not None else default_dir
@@ -195,7 +195,7 @@ def isometry(
             for sb in second.sectors:
                 qb = sb.charge
                 db = sb.dim
-                
+
                 # Compute fused charge in a direction-aware way (matching combine_indices logic)
                 # Charges being fused (IN) contribute as-is, already fused (OUT) contribute dual
                 contrib_a = qa if first.direction == Direction.IN else group.dual(qa)
@@ -203,7 +203,7 @@ def isometry(
                 total_contrib = group.fuse_unique(contrib_a, contrib_b)
                 # Fused index: dual when direction is IN
                 qf = group.dual(total_contrib) if direction == Direction.IN else total_contrib
-                
+
                 fused_dim = dim_fused_map[qf]
                 offset = offsets[qf]
                 arr = torch.zeros((da, db, fused_dim), dtype=dtype, device=device)
@@ -221,7 +221,7 @@ def isometry(
                 raise RuntimeError("Fusion tensor construction mismatch")
 
         return Tensor(indices=(first, second, fused), itags=itags, data=blocks, dtype=dtype)
-    
+
     else:
         # Generic (non-Abelian) case: multi-channel fusion with intertwiner
         offsets: dict[Charge, int] = {sector.charge: 0 for sector in fused.sectors}
@@ -235,21 +235,21 @@ def isometry(
             for sb in second.sectors:
                 qb = sb.charge
                 db = sb.dim
-                
+
                 # Compute fused charges using direction-aware contributions
                 contrib_a = qa if first.direction == Direction.IN else group.dual(qa)
                 contrib_b = qb if second.direction == Direction.IN else group.dual(qb)
-                
+
                 # Generic (non-Abelian) case: get all fusion channels
                 total_contribs = group.fuse_channels(contrib_a, contrib_b)
-                
+
                 for total_contrib in total_contribs:
                     # Apply direction transformation to get fused charge
                     qf = group.dual(total_contrib) if direction == Direction.IN else total_contrib
-                    
+
                     fused_dim = dim_fused_map[qf]
                     offset = offsets[qf]
-                    
+
                     # Reduced tensor: identity-like structure with trailing dimension
                     arr = torch.zeros((da, db, fused_dim, 1), dtype=dtype, device=device)
                     for i in range(da):
@@ -257,17 +257,17 @@ def isometry(
                         cols = slice(base, base + db)
                         arr[i, :, cols, 0] = torch.eye(db, dtype=dtype, device=device)
                     blocks[(qa, qb, qf)] = arr
-                    
+
                     # Create Bridge for CG fusion
                     directions = [first.direction, second.direction, direction]
                     bridge = dg.Bridge.from_block(
                         group, (qa, qb, qf), directions, dtype=dtype, device=device
                     )
-                    
+
                     # Apply normalization: weights = √(irrep_dim) of fused charge
                     irrep_dimension = group.irrep_dim(qf)
                     bridge.weights[0, 0] = torch.sqrt(torch.tensor(irrep_dimension, dtype=dtype))
-                    
+
                     intw[(qa, qb, qf)] = bridge
                     offsets[qf] = offset + da * db
 

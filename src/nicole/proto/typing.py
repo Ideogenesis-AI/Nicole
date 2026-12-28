@@ -195,22 +195,22 @@ def scalar_result_dtype(dtype: torch.dtype, scalar: int | float | complex) -> to
 
 def normalize_dtype_for_device(dtype: torch.dtype, device: str | torch.device) -> torch.dtype:
     """Normalize dtype to be compatible with the target device.
-    
+
     Some devices have limited dtype support:
     - MPS (Apple Silicon) doesn't support float64/complex128
-    
+
     Parameters
     ----------
     dtype : torch.dtype
         Requested data type
     device : str or torch.device
         Target device
-        
+
     Returns
     -------
     torch.dtype
         Compatible dtype for the device (may be downgraded if needed)
-        
+
     Notes
     -----
     This helper automatically converts:
@@ -221,12 +221,12 @@ def normalize_dtype_for_device(dtype: torch.dtype, device: str | torch.device) -
     # costs more than the rest of this function put together.
     if not isinstance(device, torch.device):
         device = torch.device(device)
-    
+
     if device.type == 'mps':
         # MPS doesn't support float64 or complex128
         if dtype == torch.float64:
             return torch.float32
         elif dtype == torch.complex128:
             return torch.complex64
-    
+
     return dtype

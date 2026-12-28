@@ -59,11 +59,11 @@ from nicole import contract
 ```python
 # GOOD: Create once, reuse
 idx = Index(Direction.OUT, group, sectors=sectors)
-tensors = [Tensor.random([idx, idx.flip()], itags=[f"a{i}", f"b{i}"]) 
+tensors = [Tensor.random([idx, idx.flip()], itags=[f"a{i}", f"b{i}"])
            for i in range(10)]
 
 # BAD: Create new index each time
-tensors = [Tensor.random([Index(...), Index(...)], ...) 
+tensors = [Tensor.random([Index(...), Index(...)], ...)
            for i in range(10)]  # Wastes time and memory
 ```
 

@@ -34,20 +34,20 @@ from .unitary import SU2Group
 @dataclass(frozen=True)
 class ProductGroup(SymmetryGroup):
     """Product of multiple independent symmetry groups.
-    
+
     Represents the direct product of multiple symmetry groups, enabling tensors
     with multiple independent conserved quantities. Charges are tuples where each
     component corresponds to one component group.
-    
+
     Supports Abelian groups and at most one UnitaryGroup (non-Abelian) component.
     If a UnitaryGroup is present, it must be the last component.
-    
+
     Attributes
     ----------
     components:
         Tuple of component SymmetryGroup instances. Can contain AbelianGroup
         instances and at most one UnitaryGroup instance (placed at the end).
-    
+
     Examples
     --------
     >>> # U(1) particle number × U(1) spin (all Abelian)
@@ -56,34 +56,34 @@ class ProductGroup(SymmetryGroup):
     (0, 0)
     >>> group.fuse_unique((2, 1), (1, -1))
     (3, 0)
-    
+
     >>> # U(1) × Z(2) (all Abelian)
     >>> group = ProductGroup([U1Group(), Z2Group()])
     >>> group.neutral
     (0, 0)
     >>> group.fuse_unique((3, 1), (-1, 0))
     (2, 1)
-    
+
     >>> # U(1) × SU(2) (mixed: has UnitaryGroup)
     >>> group = ProductGroup([U1Group(), SU2Group()])
     >>> group.fuse_channels((1, 1), (0, 1))
     ((1, 0), (1, 2))  # Two fusion channels from SU(2) (spin-1/2 ⊗ spin-1/2)
     """
-    
+
     components: tuple[SymmetryGroup, ...]
     _has_unitary: bool
     _neutral: tuple[Any, ...]
-    
+
     def __init__(self, components: Sequence[SymmetryGroup]) -> None:
         """Initialize ProductGroup with component symmetry groups.
-        
+
         Parameters
         ----------
         components:
             Sequence of SymmetryGroup instances. Must contain at least one group.
             Can include AbelianGroup instances and at most one UnitaryGroup instance.
             Nested ProductGroups are not allowed.
-        
+
         Raises
         ------
         ValueError
@@ -94,14 +94,14 @@ class ProductGroup(SymmetryGroup):
         """
         if not components:
             raise ValueError("ProductGroup requires at least one component")
-        
+
         # Validate all components are SymmetryGroup instances
         for i, comp in enumerate(components):
             if not isinstance(comp, SymmetryGroup):
                 raise TypeError(
                     f"Component {i} is not a SymmetryGroup instance: {type(comp)}"
                 )
-        
+
         # Reject nested ProductGroups and find UnitaryGroup components
         unitary_indices = []
         for i, comp in enumerate(components):
@@ -117,20 +117,20 @@ class ProductGroup(SymmetryGroup):
                     f"Component {i} must be AbelianGroup or UnitaryGroup, "
                     f"got {type(comp).__name__}"
                 )
-        
+
         # Validate: at most one UnitaryGroup, must be at end
         if len(unitary_indices) > 1:
             raise ValueError(
                 f"ProductGroup allows at most one UnitaryGroup component. "
                 f"Found at indices: {unitary_indices}"
             )
-        
+
         if unitary_indices and unitary_indices[0] != len(components) - 1:
             raise ValueError(
                 f"UnitaryGroup component must be the last component. "
                 f"Found at index {unitary_indices[0]}, expected index {len(components) - 1}"
             )
-        
+
         # Use object.__setattr__ since dataclass is frozen
         object.__setattr__(self, 'components', tuple(components))
         object.__setattr__(self, '_has_unitary', bool(unitary_indices))
@@ -180,47 +180,47 @@ class ProductGroup(SymmetryGroup):
         dict. Reconstructing from `components` re-runs the tier selection.
         """
         return (ProductGroup, (self.components,))
-    
+
     @property
     def name(self) -> str:
         """Return the product group name, e.g., 'U1×Z2'."""
         return "×".join(comp.name for comp in self.components)
-    
+
     @property
     def neutral(self) -> tuple[Any, ...]:
         """Return the neutral element as a tuple of component neutrals."""
         return self._neutral
-    
+
     @property
     def is_abelian(self) -> bool:
         """Return True if all components are Abelian, False if any is non-Abelian.
-        
+
         A ProductGroup is Abelian only when all its components are Abelian groups.
         If it contains a UnitaryGroup component, it is non-Abelian.
         """
         return not self._has_unitary
-    
+
     def fuse_unique(self, *qs: tuple[Any, ...]) -> tuple[Any, ...]:
         """Fuse multiple charge tuples component-wise (Abelian-only).
-        
+
         This method is only available when all components are Abelian groups.
         For ProductGroups containing a UnitaryGroup, use `fuse_channels` instead.
-        
+
         Parameters
         ----------
         *qs:
             Variable number of charge tuples to fuse.
-        
+
         Returns
         -------
         Tuple
             The unique fused charge tuple.
-        
+
         Raises
         ------
         TypeError
             If this ProductGroup contains a UnitaryGroup component.
-        
+
         Examples
         --------
         >>> group = ProductGroup([U1Group(), Z2Group()])
@@ -232,63 +232,63 @@ class ProductGroup(SymmetryGroup):
                 f"ProductGroup {self.name} contains a non-Abelian component. "
                 f"Use fuse_channels() for multi-channel fusion instead."
             )
-        
+
         if not qs:
             return self.neutral
-        
+
         # Fuse each component independently (all are Abelian)
         fused_components = []
         for i, comp in enumerate(self.components):
             component_charges = [q[i] for q in qs]
             fused_components.append(comp.fuse_unique(*component_charges))
-        
+
         return tuple(fused_components)
-    
+
     def fuse_channels(self, *qs: tuple[Any, ...]) -> tuple[tuple[Any, ...], ...]:
         """Fuse multiple charge tuples, returning all achievable fusion channels.
-        
+
         When all components are Abelian, returns a single-element tuple.
         When a UnitaryGroup component is present (must be at the end), returns
         multiple channels corresponding to the UnitaryGroup's fusion outcomes.
-        
+
         Parameters
         ----------
         *qs:
             One or more charge tuples to fuse.
-        
+
         Returns
         -------
         tuple[tuple[Any, ...], ...]
             Tuple of all achievable fusion channel tuples, independent of
             the fusion tree structure.
-        
+
         Examples
         --------
         >>> # All Abelian: single channel
         >>> group = ProductGroup([U1Group(), Z2Group()])
         >>> group.fuse_channels((2, 1), (1, 0))
         ((3, 1),)
-        
+
         >>> # With UnitaryGroup: multiple channels (pairwise)
         >>> group = ProductGroup([U1Group(), SU2Group()])
         >>> group.fuse_channels((1, 1), (0, 1))
         ((1, 0), (1, 2))
-        
+
         >>> # With UnitaryGroup: multiple charges
         >>> group.fuse_channels((1, 1), (0, 1), (2, 1))
         ((3, 1), (3, 3))
         """
         if not qs:
             return (self.neutral,)
-        
+
         # Single charge: return itself
         if len(qs) == 1:
             return (qs[0],)
-        
+
         if not self._has_unitary:
             # All Abelian: single fusion outcome
             return (self.fuse_unique(*qs),)
-        
+
         # Mixed case: Abelian components fuse uniquely, Unitary has channels
         # Fuse all Abelian components (all except last)
         abelian_fused = []
@@ -297,48 +297,48 @@ class ProductGroup(SymmetryGroup):
             # Extract i-th component from each charge tuple and fuse
             comp_charges = tuple(q[i] for q in qs)
             abelian_fused.append(comp.fuse_unique(*comp_charges))
-        
+
         # Last component is UnitaryGroup: get all fusion channels
         unitary_comp = self.components[-1]
         if not isinstance(unitary_comp, UnitaryGroup):
             raise RuntimeError(  # noqa: TRY004
                 "Internal error: expected last component to be UnitaryGroup"
             )
-        
+
         # Extract last component from each charge tuple
         unitary_charges = tuple(q[-1] for q in qs)
         unitary_channels = unitary_comp.fuse_channels(*unitary_charges)
-        
+
         # Combine: each unitary channel creates one ProductGroup charge
         channels = []
         for uch in unitary_channels:
             channels.append(tuple(abelian_fused + [uch]))
-        
+
         return tuple(channels)
-    
+
     def equal(self, a: tuple[Any, ...], b: tuple[Any, ...]) -> bool:
         """Check if two charge tuples are equal component-wise.
-        
+
         Parameters
         ----------
         a, b:
             Charge tuples to compare.
-        
+
         Returns
         -------
         bool
             True if all components are equal.
         """
         return a == b  # all charge types support ==; tuple == is element-wise == in C
-    
+
     def validate_charge(self, q: Any) -> None:
         """Validate that a charge is a tuple of correct length with valid components.
-        
+
         Parameters
         ----------
         q:
             Charge to validate.
-        
+
         Raises
         ------
         TypeError
@@ -350,13 +350,13 @@ class ProductGroup(SymmetryGroup):
             raise TypeError(
                 f"ProductGroup charge must be a tuple, got {type(q).__name__}"
             )
-        
+
         if len(q) != len(self.components):
             raise ValueError(
                 f"Charge tuple length {len(q)} does not match "
                 f"number of components {len(self.components)}"
             )
-        
+
         # Validate each component charge
         for i, (comp, qi) in enumerate(zip(self.components, q)):
             try:
@@ -365,15 +365,15 @@ class ProductGroup(SymmetryGroup):
                 raise ValueError(
                     f"Invalid charge for component {i} ({comp.name}): {e}"
                 ) from e
-    
+
     def dual(self, q: tuple[Any, ...]) -> tuple[Any, ...]:
         """Return the dual (contragredient) of a charge tuple.
-        
+
         Parameters
         ----------
         q:
             Charge tuple.
-        
+
         Returns
         -------
         Tuple
@@ -383,15 +383,15 @@ class ProductGroup(SymmetryGroup):
 
     def irrep_dim(self, q: tuple[Any, ...]) -> int:
         """Return dimension of the irreducible representation.
-        
+
         For ProductGroup, the irrep dimension is the product of constituent
         irrep dimensions.
-        
+
         Parameters
         ----------
         q:
             Charge tuple.
-        
+
         Returns
         -------
         int
@@ -401,25 +401,25 @@ class ProductGroup(SymmetryGroup):
         for comp, qi in zip(self.components, q):
             dim *= comp.irrep_dim(qi)
         return dim
-    
+
     @property
     def num_components(self) -> int:
         """Return the number of component groups."""
         return len(self.components)
-    
+
     def get_component(self, i: int) -> SymmetryGroup:
         """Access a specific component group by index.
-        
+
         Parameters
         ----------
         i:
             Component index (0-based).
-        
+
         Returns
         -------
         SymmetryGroup
             The i-th component group.
-        
+
         Raises
         ------
         IndexError

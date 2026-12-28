@@ -138,7 +138,7 @@ class Tensor:
         In-place: Invert the direction of specified index/indices.
     retag()
         Retag indices: update specific tags by name/index, or replace all tags.
-    
+
     Notes
     -----
     Standalone functions in `nicole.maneuver` deep-clone all data blocks for full
@@ -213,7 +213,7 @@ class Tensor:
                             f"Bridge for key {key} has {bridge.num_external} edges, "
                             f"expected {len(self.indices)}"
                         )
-        
+
         # Validate block shapes (includes intw validation for generic groups)
         BlockSchema.validate_blocks(self.indices, self.data, self.intw)
         for key in self.data:
@@ -228,15 +228,15 @@ class Tensor:
 
     @classmethod
     def zeros(
-        cls, 
-        indices: Sequence[Index], 
-        dtype: torch.dtype = torch.float64, 
+        cls,
+        indices: Sequence[Index],
+        dtype: torch.dtype = torch.float64,
         itags: Sequence[str] | None = None,
         device: str | torch.device | None = None,
         requires_grad: bool = False
     ) -> Tensor:
         """Create a symmetry-aware tensor with admissible zero-filled blocks.
-        
+
         Parameters
         ----------
         indices : Sequence[Index]
@@ -249,33 +249,33 @@ class Tensor:
             Device to place tensors on (default: current default device)
         requires_grad : bool, optional
             If True, enables gradient tracking for this tensor (default: False)
-            
+
         Notes
         -----
         Gradient tracking follows PyTorch's default behavior. Set requires_grad=True
         to enable autograd for this tensor. Use torch.no_grad() context to temporarily
         disable gradient computation during operations.
-        
+
         MPS (Apple Silicon) doesn't support float64/complex128. If creating on MPS with
         these dtypes, they will be automatically downgraded to float32/complex64.
-        
+
         For generic symmetry groups (e.g., SU2), intertwiners (intw) are automatically
         populated with Bridge objects containing default Clebsch-Gordan specifications.
         """
         if device is None:
             device = torch.get_default_device()
         device = torch.device(device)
-        
+
         # Normalize dtype for device compatibility (e.g., MPS doesn't support float64)
         dtype = normalize_dtype_for_device(dtype, device)
-        
+
         # Normalise input to an immutable tuple for downstream utilities.
         indices_tuple = tuple(indices)
         if itags is None:
             itags_tuple = tuple("_init_" for _ in indices_tuple)
         else:
             itags_tuple = tuple(itags)
-        
+
         # Create intertwiner (intw) for generic groups first
         intw: dict[BlockKey, dg.Bridge] | None = None
         if indices_tuple and not indices_tuple[0].group.is_abelian:
@@ -286,7 +286,7 @@ class Tensor:
                     continue
                 intw[key] = dg.Bridge.from_block(group=indices_tuple[0].group,
                     key=key, directions=directions, dtype=dtype, device=device)
-        
+
         data: dict[BlockKey, torch.Tensor] = {}
         # Iterate over all admissible charge assignments for the provided indices.
         for key in BlockSchema.iter_admissible_keys(indices_tuple):
@@ -302,23 +302,23 @@ class Tensor:
                 shape = BlockSchema.shape_for_key(indices_tuple, key)
             block = torch.zeros(shape, dtype=dtype, device=device, requires_grad=requires_grad)
             data[key] = block
-        
+
         # normalize indices to only include sectors that actually appear in the data
         normalized_indices = cls._prune_unused_sectors(indices_tuple, data)
         return cls(indices=normalized_indices, itags=itags_tuple, data=data, intw=intw, dtype=dtype)
 
     @classmethod
     def random(
-        cls, 
-        indices: Sequence[Index], 
-        dtype: torch.dtype = torch.float64, 
-        seed: int | None = None, 
+        cls,
+        indices: Sequence[Index],
+        dtype: torch.dtype = torch.float64,
+        seed: int | None = None,
         itags: Sequence[str] | None = None,
         device: str | torch.device | None = None,
         requires_grad: bool = False
     ) -> Tensor:
         """Create a tensor filled with random values for each admissible block.
-        
+
         Parameters
         ----------
         indices : Sequence[Index]
@@ -333,39 +333,39 @@ class Tensor:
             Device to place tensors on (default: current default device)
         requires_grad : bool, optional
             If True, enables gradient tracking for this tensor (default: False)
-            
+
         Notes
         -----
         Gradient tracking follows PyTorch's default behavior. Set requires_grad=True
         to enable autograd for this tensor. Use torch.no_grad() context to temporarily
         disable gradient computation during operations.
-        
+
         MPS (Apple Silicon) doesn't support float64/complex128. If creating on MPS with
         these dtypes, they will be automatically downgraded to float32/complex64.
-        
+
         For generic symmetry groups (e.g., SU2), intertwiners (intw) are automatically
         populated with Bridge objects containing default Clebsch-Gordan specifications.
         """
         if device is None:
             device = torch.get_default_device()
         device = torch.device(device)
-        
+
         # Normalize dtype for device compatibility (e.g., MPS doesn't support float64)
         dtype = normalize_dtype_for_device(dtype, device)
-        
+
         # Initialise the random number generator.
         if seed is not None:
             gen = torch.Generator(device=device)
             gen.manual_seed(seed)
         else:
             gen = None
-            
+
         indices_tuple = tuple(indices)
         if itags is None:
             itags_tuple = tuple("_init_" for _ in indices_tuple)
         else:
             itags_tuple = tuple(itags)
-        
+
         # Create intertwiner (intw) for generic (non-Abelian) groups first
         intw: dict[BlockKey, dg.Bridge] | None = None
         if indices_tuple and not indices_tuple[0].group.is_abelian:
@@ -376,7 +376,7 @@ class Tensor:
                     continue
                 intw[key] = dg.Bridge.from_block(group=indices_tuple[0].group,
                     key=key, directions=directions, dtype=dtype, device=device)
-        
+
         data: dict[BlockKey, torch.Tensor] = {}
         # Walk through admissible blocks in the same fashion as `zeros`.
         for key in BlockSchema.iter_admissible_keys(indices_tuple):
@@ -390,7 +390,7 @@ class Tensor:
                 )
             else: # Abelian: no trailing dimension
                 shape = BlockSchema.shape_for_key(indices_tuple, key)
-            
+
             if dtype.is_complex:
                 real = torch.randn(shape, generator=gen, device=device,
                     dtype=torch.float64 if dtype == torch.complex128 else torch.float32)
@@ -403,7 +403,7 @@ class Tensor:
                 arr = torch.randn(shape, generator=gen, device=device, dtype=dtype,
                     requires_grad=requires_grad)
             data[key] = arr
-        
+
         # Prune indices to only include sectors that actually appear in the data
         normalized_indices = cls._prune_unused_sectors(indices_tuple, data)
         return cls(indices=normalized_indices, itags=itags_tuple, data=data, intw=intw, dtype=dtype)
@@ -417,13 +417,13 @@ class Tensor:
         if not data:
             # No blocks, return empty indices
             return tuple(Index(idx.direction, idx.group, sectors=()) for idx in indices)
-        
+
         # Collect which charges appear in each axis
         charges_per_axis = [set() for _ in indices]
         for block_key in data:
             for axis, charge in enumerate(block_key):
                 charges_per_axis[axis].add(charge)
-        
+
         # Build new indices with only used sectors
         normalized_indices = []
         for axis, idx in enumerate(indices):
@@ -436,7 +436,7 @@ class Tensor:
             normalized_indices.append(
                 Index(idx.direction, idx.group, sectors=used_sectors)
             )
-        
+
         return tuple(normalized_indices)
 
     # ------------------------------------------------------------
@@ -445,15 +445,15 @@ class Tensor:
 
     @classmethod
     def from_scalar(
-        cls, 
-        value: int | float | complex, 
-        dtype: torch.dtype = torch.float64, 
+        cls,
+        value: int | float | complex,
+        dtype: torch.dtype = torch.float64,
         label: str = "Scalar",
         device: str | torch.device | None = None,
         requires_grad: bool = False
     ) -> Tensor:
         """Create a scalar (0D tensor) with a single value.
-        
+
         Parameters
         ----------
         value : int, float, or complex
@@ -466,7 +466,7 @@ class Tensor:
             Device to place tensor on (default: current default device)
         requires_grad : bool, optional
             If True, enables gradient tracking for this tensor (default: False)
-            
+
         Notes
         -----
         MPS (Apple Silicon) doesn't support float64/complex128. If creating on MPS with
@@ -475,10 +475,10 @@ class Tensor:
         if device is None:
             device = torch.get_default_device()
         device = torch.device(device)
-        
+
         # Normalize dtype for device compatibility (e.g., MPS doesn't support float64)
         dtype = normalize_dtype_for_device(dtype, device)
-        
+
         block = torch.tensor(value, dtype=dtype, device=device, requires_grad=requires_grad)
         data = {(): block}
         return cls(indices=(), itags=(), data=data, dtype=dtype, label=label)
@@ -517,13 +517,13 @@ class Tensor:
     def show(self, block_ids: Sequence[int]) -> None:
         """Display selected blocks without max_line limits."""
         from .display import tensor_summary
-        
+
         # Convert single integer to list
         if isinstance(block_ids, int):
             block_ids = [block_ids]
         # Convert block ids to their corresponding keys
         selected_keys = [self.key(i) for i in block_ids]
-        
+
         indices = Tensor._prune_unused_sectors(self.indices, self.data)
         # Call tensor_summary with selected keys, original block ids, and no max_lines limit
         print(
@@ -532,7 +532,7 @@ class Tensor:
                 sorted_keys=selected_keys, max_lines=None, block_ids=list(block_ids),
             )
         )
-    
+
     # ------------------------------------------------------------
     #   Data type: resolution, casting, and real/imaginary parts
     # ------------------------------------------------------------
@@ -607,11 +607,11 @@ class Tensor:
             return torch.get_default_device()
         # All blocks must be on same device
         return next(iter(self.data.values())).device
-    
+
     def to(self, device: str | torch.device | None = None,
            dtype: torch.dtype | None = None) -> Tensor:
         """Move tensor to a specified device and optionally cast its dtype.
-        
+
         Parameters
         ----------
         device : str or torch.device, optional
@@ -621,7 +621,7 @@ class Tensor:
             Target dtype, applied to the dense blocks and the intertwiner
             weights alike. If None, the current dtype is preserved, subject to
             the device normalization below.
-            
+
         Returns
         -------
         Tensor
@@ -634,7 +634,7 @@ class Tensor:
             If `dtype` is real and the tensor is complex. Discarding an
             imaginary part is never implicit; use `real` or `imag` to say
             which part is wanted.
-        
+
         Notes
         -----
         MPS (Apple Silicon) doesn't support float64/complex128. If moving a tensor with
@@ -659,109 +659,109 @@ class Tensor:
             return self
 
         device = self.device if device is None else torch.device(device)
-        
+
         # Normalize dtype for device compatibility (e.g., MPS doesn't support float64)
         new_dtype = normalize_dtype_for_device(self.dtype if dtype is None else dtype, device)
-        
+
         if device == self.device and new_dtype is self.dtype:
             return self
-        
+
         if new_dtype != self.dtype:
             # Need to convert dtype as well as device
             new_data = {k: v.to(device, dtype=new_dtype) for k, v in self.data.items()}
         else:
             # Just move to new device
             new_data = {k: v.to(device) for k, v in self.data.items()}
-        
+
         # Move intertwiner to new device/dtype
         new_intw: dict[BlockKey, dg.Bridge] | None = None
         if self.intw is not None:
             new_intw = {k: bridge.to(device, dtype=new_dtype) for k, bridge in self.intw.items()}
-        
+
         return Tensor(
             indices=self.indices, itags=self.itags, data=new_data, intw=new_intw,
             dtype=new_dtype, label=self.label
         )
-    
+
     def cpu(self) -> Tensor:
         """Move tensor to CPU."""
         return self.to('cpu')
-    
+
     def cuda(self) -> Tensor:
         """Move tensor to CUDA device."""
         return self.to('cuda')
-    
+
     # ------------------------------------------------------------
     #   Autograd control: requires_grad
     # ------------------------------------------------------------
-    
+
     @property
     def requires_grad(self) -> bool:
         """Check if this tensor tracks gradients.
-        
+
         Returns True if all underlying blocks have requires_grad=True,
         False otherwise.
-        
+
         Returns
         -------
         bool
             Whether this tensor tracks gradients
-            
+
         Examples
         --------
         >>> t = Tensor.zeros(indices)
         >>> print(t.requires_grad)  # False
-        >>> 
+        >>>
         >>> t.requires_grad = True
         >>> print(t.requires_grad)  # True
         """
         if not self.data:
             return False
         return all(block.requires_grad for block in self.data.values())
-    
+
     @requires_grad.setter
     def requires_grad(self, value: bool) -> None:
         """Set gradient tracking for this tensor.
-        
+
         Sets requires_grad for all underlying torch.Tensor blocks.
-        
+
         Parameters
         ----------
         value : bool
             Whether to track gradients for this tensor
-            
+
         Examples
         --------
         >>> t = Tensor.random(indices)
         >>> t.requires_grad = True  # Enable gradient tracking
-        >>> 
+        >>>
         >>> # Operations will now build computational graphs
         >>> scaled = t * 2
-        >>> 
+        >>>
         >>> # Disable for inference
         >>> t.requires_grad = False
         """
         for block in self.data.values():
             block.requires_grad_(value)
-    
+
     def backward(self) -> None:
         """Compute gradients by backpropagating through the computational graph.
-        
+
         This method can only be called on scalar tensors (0D tensors). It calls
         the backward() method on the underlying PyTorch tensor to compute gradients
         for all tensors in the computational graph that have requires_grad=True.
-            
+
         Examples
         --------
         >>> # Create tensors with gradient tracking
         >>> t = Tensor.random(indices, requires_grad=True)
-        >>> 
+        >>>
         >>> # Perform operations
         >>> loss = contract(t, t, ...)  # Some operation resulting in a scalar
-        >>> 
+        >>>
         >>> # Compute gradients
         >>> loss.backward()
-        >>> 
+        >>>
         >>> # Access gradients from underlying PyTorch tensors
         >>> for block in t.data.values():
         ...     print(block.grad)
@@ -788,7 +788,7 @@ class Tensor:
         """Compute the Frobenius norm aggregated across all dense blocks."""
         if not self.data:
             return 0.0
-        
+
         # Abelian: direct Frobenius norm
         if not self.indices or self.indices[0].group.is_abelian:
             return float(
@@ -807,12 +807,12 @@ class Tensor:
     def clone(self) -> Tensor:
         """Create a deep clone of this tensor."""
         new_data = {k: v.clone() for k, v in self.data.items()}
-        
+
         # Deep clone intertwiner
         new_intw: dict[BlockKey, dg.Bridge] | None = None
         if self.intw is not None:
             new_intw = {k: bridge.clone() for k, bridge in self.intw.items()}
-        
+
         return Tensor(
             indices=self.indices, itags=self.itags, data=new_data, intw=new_intw,
             dtype=self.dtype, label=self.label
@@ -839,7 +839,7 @@ class Tensor:
     def sorted_keys(self) -> tuple[BlockKey, ...]:
         """Return block keys sorted in display order (cached)."""
         if self._sorted_keys is None:
-            object.__setattr__(self, '_sorted_keys', 
+            object.__setattr__(self, '_sorted_keys',
                                tuple(sorted(self.data.keys(), key=str)))
         return self._sorted_keys
 
@@ -876,7 +876,7 @@ class Tensor:
         for key in self.data:
             shape = self.data[key].shape
             if self.dtype.is_complex:
-                real = torch.randn(shape, generator=gen, device=device, 
+                real = torch.randn(shape, generator=gen, device=device,
                     dtype=torch.float64 if self.dtype == torch.complex128 else torch.float32)
                 imag = torch.randn(shape, generator=gen, device=device,
                     dtype=torch.float64 if self.dtype == torch.complex128 else torch.float32)
@@ -886,7 +886,7 @@ class Tensor:
 
     def insert_index(self, position: int, direction: Direction, itag: str | None = None) -> None:
         """Insert a trivial index (neutral charge, dimension 1) at a specified position.
-        
+
         Parameters
         ----------
         position:
@@ -896,16 +896,16 @@ class Tensor:
             Direction for the new index (Direction.IN or Direction.OUT).
         itag:
             Optional tag for the new index. If None, uses "_init_".
-        
+
         Notes
         -----
         This operation modifies the tensor in-place by:
         - Inserting a new index with a single sector (neutral charge, dimension 1)
         - Adding a singleton dimension to all data blocks at the corresponding axis
         - Updating block keys to include the neutral charge at the new position
-        
+
         The symmetry group for the new index is taken from the existing indices.
-        
+
         For non-Abelian groups (e.g. SU(2)), each intertwiner (Bridge) is updated
         via `Bridge.insert_edge`, which inserts the neutral-charge edge and
         applies the appropriate R-symbol so that the result is consistent with
@@ -916,47 +916,47 @@ class Tensor:
         n = len(self.indices)
         if position < 0 or position > n:
             raise ValueError(f"Position {position} out of range [0, {n}]")
-        
+
         # Get the symmetry group from existing indices
         if n == 0:
             raise ValueError("Cannot insert index into scalar tensor")
         group = self.indices[0].group
-        
+
         # Create trivial index with neutral charge and dimension 1
         neutral_charge = group.neutral
         trivial_sector = Sector(neutral_charge, 1)
         new_index = Index(direction, group, sectors=(trivial_sector,))
-        
+
         # Insert the new index
         indices_list = list(self.indices)
         indices_list.insert(position, new_index)
         self.indices = tuple(indices_list)
-        
+
         # Insert the new itag
         if itag is None:
             itag = "_init_"
         itags_list = list(self.itags)
         itags_list.insert(position, itag)
         self.itags = tuple(itags_list)
-        
+
         # Update data blocks: insert neutral charge in keys and add singleton dimension
         new_data: dict[BlockKey, torch.Tensor] = {}
         new_intw: dict[BlockKey, dg.Bridge] | None = None
         if self.intw is not None:
             new_intw = {}
-        
+
         for key, arr in self.data.items():
             # Insert neutral charge at the appropriate position in the key
             key_list = list(key)
             key_list.insert(position, neutral_charge)
             new_key = tuple(key_list)
-            
+
             # Add singleton dimension at the appropriate axis
             new_data[new_key] = torch.unsqueeze(arr, dim=position)
-            
+
             if new_intw is not None:
                 new_intw[new_key] = self.intw[key].insert_edge(position, direction)
-        
+
         self.data = new_data
         self.intw = new_intw
         self._invalidate_sorted_keys()
@@ -1086,35 +1086,35 @@ class Tensor:
             if self.intw is not None and key in self.intw:
                 weights = self.intw[key].weights
                 is_weights_zero = torch.max(torch.abs(weights)).item() <= threshold
-            
+
             if is_data_zero or is_weights_zero:
                 blocks_to_remove.append(key)
-        
+
         for key in blocks_to_remove:
             del self.data[key]
             if self.intw is not None and key in self.intw:
                 del self.intw[key]
-        
+
         # Step 2: Determine which charges are still present at each index position
         n_indices = len(self.indices)
         if n_indices == 0 or len(self.data) == 0:
             # Scalar tensor or no data left
             self._invalidate_sorted_keys()
             return
-        
+
         # Collect charges that appear in remaining blocks for each index position
         charges_present = [set() for _ in range(n_indices)]
         for key in self.data:
             for i, charge in enumerate(key):
                 charges_present[i].add(charge)
-        
+
         # Step 3: Rebuild each index to only include sectors with present charges
         new_indices = []
         for i, idx in enumerate(self.indices):
             present = charges_present[i]
             # Filter sectors to keep only those with charges still in data
             new_sectors = [s for s in idx.sectors if s.charge in present]
-            
+
             if len(new_sectors) == 0:
                 # No sectors remain for this index - this shouldn't happen with valid data
                 # but handle gracefully by keeping the original index
@@ -1127,7 +1127,7 @@ class Tensor:
                     sectors=tuple(new_sectors)
                 )
                 new_indices.append(new_index)
-        
+
         self.indices = tuple(new_indices)
         self._invalidate_sorted_keys()
 
@@ -1175,12 +1175,12 @@ class Tensor:
             for a, b in zip(self.indices, other.indices)
         ):
             raise ValueError("Indices groups and directions must match")
-        
+
         return self, other
 
     def __add__(self, other: Tensor) -> Tensor:
         """Element-wise addition while preserving symmetry metadata.
-        
+
         For generic groups (SU(2)), handles intertwiner weights:
         - If weights match: adds reduced tensors directly
         - If weights differ: concatenates along reduced multiplicity dimension
@@ -1198,20 +1198,20 @@ class Tensor:
                 indices=(), itags=(), data={(): scalar_data},
                 dtype=A.dtype, label=A.label
             )
-        
+
         A._align_for_binary(B)
-        
+
         # Union indices to include all sectors from both tensors
         new_indices = tuple(
-            union_indices(idx_a, idx_b) 
+            union_indices(idx_a, idx_b)
             for idx_a, idx_b in zip(A.indices, B.indices)
         )
-        
+
         # Perform addition on blocks
         keys = set(A.data.keys()) | set(B.data.keys())
         new_data: dict[BlockKey, torch.Tensor] = {}
         new_intw: dict[BlockKey, dg.Bridge] | None = None
-        
+
         # Abelian groups: direct block addition
         if not A.indices or A.indices[0].group.is_abelian:
             for k in keys:
@@ -1231,7 +1231,7 @@ class Tensor:
                 b = B.data.get(k)
                 bridge_a = A.intw.get(k) if a is not None else None
                 bridge_b = B.intw.get(k) if b is not None else None
-                
+
                 # block_add concatenates components when weights are non-collinear;
                 # compress any resulting linear dependence (e.g. identical tensors).
                 new_data[k], new_intw[k] = BlockSchema.block_add(
@@ -1240,7 +1240,7 @@ class Tensor:
                 new_data[k], new_intw[k] = BlockSchema.block_compress(
                     new_data[k], new_intw[k]
                 )
-        
+
         return Tensor(
             indices=new_indices, itags=A.itags, data=new_data, intw=new_intw,
             dtype=A.dtype, label=A.label
@@ -1248,7 +1248,7 @@ class Tensor:
 
     def __sub__(self, other: Tensor) -> Tensor:
         """Element-wise subtraction while preserving symmetry metadata.
-        
+
         For generic groups (SU(2)), handles intertwiner weights:
         - If weights match: subtracts reduced tensors directly
         - If weights differ: concatenates along reduced multiplicity dimension
@@ -1266,20 +1266,20 @@ class Tensor:
                 indices=(), itags=(), data={(): scalar_data},
                 dtype=A.dtype, label=A.label
             )
-        
+
         A._align_for_binary(B)
-        
+
         # Union indices to include all sectors from both tensors
         new_indices = tuple(
-            union_indices(idx_a, idx_b) 
+            union_indices(idx_a, idx_b)
             for idx_a, idx_b in zip(A.indices, B.indices)
         )
-        
+
         # Perform subtraction on blocks
         keys = set(A.data.keys()) | set(B.data.keys())
         new_data: dict[BlockKey, torch.Tensor] = {}
         new_intw: dict[BlockKey, dg.Bridge] | None = None
-        
+
         # Abelian groups: direct block subtraction
         if not A.indices or A.indices[0].group.is_abelian:
             for k in keys:
@@ -1299,7 +1299,7 @@ class Tensor:
                 b = B.data.get(k)
                 bridge_a = A.intw.get(k) if a is not None else None
                 bridge_b = B.intw.get(k) if b is not None else None
-                
+
                 # block_add concatenates components when weights are non-collinear;
                 # compress any resulting linear dependence (e.g. identical tensors).
                 new_data[k], new_intw[k] = BlockSchema.block_add(
@@ -1309,7 +1309,7 @@ class Tensor:
                 new_data[k], new_intw[k] = BlockSchema.block_compress(
                     new_data[k], new_intw[k]
                 )
-        
+
         return Tensor(
             indices=new_indices, itags=A.itags, data=new_data, intw=new_intw,
             dtype=A.dtype, label=A.label
@@ -1326,7 +1326,7 @@ class Tensor:
                 indices=(), itags=(), data={(): self.data[()] * scalar},
                 dtype=dtype, label=self.label
             )
-        
+
         new_data = {k: (v * scalar) for k, v in self.data.items()}
         new_intw: dict[BlockKey, dg.Bridge] | None = None
         if self.intw is not None:
@@ -1463,7 +1463,7 @@ class Tensor:
 
     def conj(self, in_place: bool = False) -> Tensor:
         """Complex conjugate every dense block if dtype is complex, and revert all index directions.
-        
+
         Parameters
         ----------
         in_place : bool, optional
@@ -1472,19 +1472,19 @@ class Tensor:
             (as views for complex dtype) and flipped directions. The underlying torch
             tensors are not cloned - torch.conj() returns a view for complex dtypes,
             and real dtypes share the same tensors.
-        
+
         Returns
         -------
         Tensor
             Self if in_place=True, new Tensor instance if in_place=False.
-        
+
         Examples
         --------
         >>> # Functional style (default, efficient with sharing)
         >>> t2 = t1.conj()
         >>> t2 is not t1  # Different Tensor instances
         >>> # But for complex dtype, t2.data shares storage with t1.data (as conjugate views)
-        >>> 
+        >>>
         >>> # In-place style (allows chaining)
         >>> t_conj = t1.conj(in_place=True)
         >>> t_conj is t1  # Returns self for chaining
@@ -1494,17 +1494,17 @@ class Tensor:
             new_data = {k: torch.conj(v) for k, v in self.data.items()}
         else:
             new_data = dict(self.data)  # Shallow copy: share tensors
-        
+
         # Flip all index directions
         new_indices = tuple(idx.flip() for idx in self.indices)
-        
+
         # Update intw with flipped directions
         new_intw: dict[BlockKey, dg.Bridge] | None = None
         if self.intw is not None:
             new_intw: dict[BlockKey, dg.Bridge] = {}
             for key, bridge in self.intw.items():
                 new_intw[key] = bridge.conj()
-        
+
         if in_place:
             # Modify in-place and return self for chaining
             self.data = new_data
@@ -1520,7 +1520,7 @@ class Tensor:
 
     def permute(self, order: Sequence[int], in_place: bool = False) -> Tensor:
         """Permute tensor axes according to the provided reordering.
-        
+
         Parameters
         ----------
         order : Sequence[int]
@@ -1531,36 +1531,36 @@ class Tensor:
             The data blocks share the same underlying storage (torch.permute
             creates views). If True, modifies this tensor in-place and returns
             self.
-        
+
         Returns
         -------
         Tensor
             Self if in_place=True, new Tensor instance if in_place=False.
-        
+
         Notes
         -----
         For non-Abelian (SU2) tensors, permutation involves R-symbols that transform
         the outer multiplicity (OM) indices. The weights are updated by matrix
         multiplication with the R-symbol: new_weights = old_weights @ R.
-        
+
         Examples
         --------
         >>> # Functional style (default, efficient with sharing)
         >>> t2 = t.permute([2, 0, 1])
         >>> t2 is not t  # Different Tensor instances
         >>> # But t2.data blocks share storage with t.data (as permuted views)
-        >>> 
+        >>>
         >>> # In-place style (allows chaining)
         >>> t_perm = t.permute([2, 0, 1], in_place=True)
         >>> t_perm is t  # Returns self for chaining
         """
         if sorted(order) != list(range(len(self.indices))):
             raise ValueError("Invalid permutation order")
-        
+
         # Create new indices and itags
         new_indices = tuple(self.indices[i] for i in order)
         new_itags = tuple(self.itags[i] for i in order)
-        
+
         # Permute data blocks (always use trailing OM axis if present)
         new_data: dict[BlockKey, torch.Tensor] = {}
         if self.intw is not None:
@@ -1574,7 +1574,7 @@ class Tensor:
             for key, arr in self.data.items():
                 new_key = tuple(key[i] for i in order)
                 new_data[new_key] = torch.permute(arr, order)
-        
+
         # Update intw with R-symbols for non-Abelian case
         new_intw: dict[BlockKey, dg.Bridge] | None = None
         if self.intw is not None:
@@ -1582,17 +1582,17 @@ class Tensor:
             for key, bridge in self.intw.items():
                 # Compute R-symbol for this permutation
                 r_symbol, spec_permuted = dg.compute_rsymbol(bridge, order)
-                
+
                 # Update weights: new_weights = old_weights @ R
                 # R has shape (om_original, om_permuted)
                 # weights has shape (num_components, om_original)
                 # Result: (num_components, om_permuted)
                 new_weights = bridge.weights @ r_symbol
-                
+
                 # Create new Bridge with permuted spec and updated weights
                 new_key = tuple(key[i] for i in order)
                 new_intw[new_key] = dg.Bridge(cgspec=spec_permuted, weights=new_weights)
-        
+
         if in_place:
             # Modify in-place and return self for chaining
             self.indices = new_indices
@@ -1610,13 +1610,13 @@ class Tensor:
 
     def transpose(self, in_place: bool = False) -> Tensor:
         """Transpose tensor axes by reversing the index order.
-        
+
         Parameters
         ----------
         in_place : bool, optional
             If False (default), returns a new Tensor instance with reversed axes.
             If True, modifies this tensor in-place and returns self.
-        
+
         Returns
         -------
         Tensor
@@ -1626,11 +1626,11 @@ class Tensor:
 
     def invert(self, positions: int | Sequence[int]) -> None:
         """Invert the direction of specified index/indices while maintaining charge conservation.
-        
+
         This operation inverts the direction(s) and conjugates the charge(s)
         using Index.dual(), effectively inverting the tensor's index structure
         at the specified positions.
-        
+
         Parameters
         ----------
         positions:
@@ -1642,54 +1642,54 @@ class Tensor:
         Use with extreme caution! This method is supposed to work in isolation.
         For inverting a bond between two tensors, use `capcup` instead, which
         applies the necessary Frobenius–Schur phase for SU(2).
-        
+
         Notes
         -----
         This operation uses Index.dual() to invert both the direction and conjugate
         the charges, ensuring charge conservation is maintained. Both the index
         metadata and the block keys are updated to reflect the conjugated charges.
         The tensor data arrays themselves remain unchanged.
-        
+
         This differs from Index.flip() which only reverses direction without
         conjugating charges. The tensor invert operation performs a complete
         inversion of the index structure (direction + charge conjugation).
-        
+
         For non-Abelian groups (e.g. SU(2)), the intertwiner (Bridge) at each
         affected block has its edge directions inverted at the corresponding
         positions without any additional phase factor, ensuring that two
         successive calls to invert() with the same positions restore the
         original tensor exactly.
-        
+
         Examples
         --------
         >>> # Invert a single index at position 0
         >>> tensor.invert(0)
-        >>> 
+        >>>
         >>> # Invert multiple indices at positions 0 and 2
         >>> tensor.invert([0, 2])
         """
         # Normalize to a sequence
         if isinstance(positions, int):
             positions = [positions]
-        
+
         # Validate positions
         n = len(self.indices)
         for pos in positions:
             if pos < 0 or pos >= n:
                 raise IndexError(f"Index position {pos} out of range [0, {n})")
-        
+
         # Get the symmetry group
         if n == 0:
             return  # Scalar tensor, nothing to invert
         group = self.indices[0].group
-        
+
         # Create new indices with dual (inverted direction + conjugated charges)
         # at the specified positions
         indices_list = list(self.indices)
         for pos in positions:
             indices_list[pos] = indices_list[pos].dual()
         self.indices = tuple(indices_list)
-        
+
         # Update block keys: conjugate charges at inverted positions
         new_data: dict[BlockKey, torch.Tensor] = {}
         for key, arr in self.data.items():
@@ -1699,7 +1699,7 @@ class Tensor:
             new_key = tuple(key_list)
             new_data[new_key] = arr
         self.data = new_data
-        
+
         # Update intw: invert edge directions at specified positions, update keys
         if self.intw is not None:
             new_intw: dict[BlockKey, dg.Bridge] = {}
@@ -1710,17 +1710,17 @@ class Tensor:
                 new_key = tuple(key_list)
                 new_intw[new_key] = bridge.invert_edges(positions)
             self.intw = new_intw
-        
+
         self._invalidate_sorted_keys()
 
     # ------------------------------------------------------------
     #   itag manipulations: multiple modes of retagging
     # ------------------------------------------------------------
 
-    def retag(self, mapping_or_axes: Mapping[str, str] | Sequence[str] | int | Sequence[int], 
+    def retag(self, mapping_or_axes: Mapping[str, str] | Sequence[str] | int | Sequence[int],
               new_tags: str | Sequence[str] | None = None) -> None:
         """Retag indices using one of three modes.
-        
+
         Parameters
         ----------
         mapping_or_axes:
@@ -1731,15 +1731,15 @@ class Tensor:
         new_tags:
             New tag(s) to use when mapping_or_axes is an integer or sequence of integers.
             Can be a single string or sequence of strings. Must match the length of mapping_or_axes.
-        
+
         Examples
         --------
         >>> # Mode 1: Mapping (update specific tags by name)
         >>> tensor.retag({"a": "left", "b": "right"})
-        >>> 
+        >>>
         >>> # Mode 2: Full replacement (replace all tags)
         >>> tensor.retag(["left", "middle", "right"])
-        >>> 
+        >>>
         >>> # Mode 3: Selective update by position
         >>> tensor.retag([0, 2], ["left", "right"])
         >>> tensor.retag(0, "left")  # Single index and tag
@@ -1758,20 +1758,20 @@ class Tensor:
             else: # mapping_or_axes is not a sequence of integers
                 raise TypeError("When new_tags is provided, first argument must be an integer "
                     "or sequence of integers")
-            
+
             # Convert single str to list
             if isinstance(new_tags, str):
                 tags = [new_tags]
             else:
                 tags = list(new_tags)
-            
+
             if len(axes) != len(tags):
                 raise ValueError("Number of axes must match number of new tags")
             if not all(isinstance(i, int) for i in axes):
                 raise TypeError("Index positions (axes) must be integers")
             if any(i < 0 or i >= len(self.itags) for i in axes):
                 raise IndexError("Index position (axis) out of range")
-            
+
             # Convert to list for mutation, then back to tuple
             new_itags = list(self.itags)
             for idx, tag in zip(axes, tags):
