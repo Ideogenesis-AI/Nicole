@@ -57,7 +57,7 @@ from .index import Index
 from .typing import Charge, Direction
 
 
-def _charge_components(charge: Charge) -> tuple:
+def _charge_components(charge: Charge | list[Charge]) -> tuple:
     """Normalise a charge to a tuple of components."""
     if isinstance(charge, tuple):
         return charge
@@ -185,12 +185,7 @@ def tensor_summary(
         if () in data:
             value = data[()].item()
             # Format value nicely
-            is_complex = (
-                value.is_complex()
-                if isinstance(value, torch.Tensor)
-                else isinstance(value, complex)
-            )
-            if is_complex:
+            if isinstance(value, complex):
                 real_part = f"{value.real:.6g}"
                 imag_part = f"{abs(value.imag):.6g}"
                 sign = "+" if value.imag >= 0 else "-"
