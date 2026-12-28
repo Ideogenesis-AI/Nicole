@@ -18,6 +18,8 @@
 
 """Physical space and operator construction for quantum many-body systems."""
 
+from __future__ import annotations
+
 import math
 from typing import Any
 
@@ -27,6 +29,7 @@ import torch
 from .symmetry import U1Group, Z2Group, SU2Group, ProductGroup
 # isort: on
 
+from .blocks import BlockKey
 from .index import Direction, Index, Sector
 from .symmetry import delegate as dg
 from .tensor import Tensor
@@ -272,7 +275,7 @@ def _load_spin_u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
 
     # Build S^z operator (diagonal)
     # S^z |m_z⟩ = m_z |m_z⟩
-    Sz_data = {}
+    Sz_data: dict[BlockKey, torch.Tensor] = {}
     for sector in sectors:
         charge = sector.charge
         m_z = charge / 2.0  # Convert back from 2*m_z to m_z
@@ -302,7 +305,7 @@ def _load_spin_u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         sectors=(Sector(charge=2, dim=1),)
     )
 
-    Sp_data = {}
+    Sp_data: dict[BlockKey, torch.Tensor] = {}
     for i, sector in enumerate(sectors[:-1]):  # Exclude highest m_z
         charge = sector.charge  # input charge (2*m_z)
         charge_next = sectors[i + 1].charge  # output charge (2*m_z+2)
@@ -338,7 +341,7 @@ def _load_spin_u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         sectors=(Sector(charge=-2, dim=1),)
     )
 
-    Sm_data = {}
+    Sm_data: dict[BlockKey, torch.Tensor] = {}
     for i, sector in enumerate(sectors[1:], start=1):  # Exclude lowest m_z
         charge = sector.charge  # input charge (2*m_z)
         charge_prev = sectors[i - 1].charge  # output charge (2*m_z-2)
@@ -527,7 +530,7 @@ def _load_ferm_u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         sectors=(Sector(charge=-2, dim=1),)
     )
 
-    F_data = {}
+    F_data: dict[BlockKey, torch.Tensor] = {}
     # Matrix element: ⟨0|F|1⟩ = 1
     # Block key: (q_out, q_in, q_aux) = (-1, 1, -2)
     F_data[(-1, 1, -2)] = torch.tensor([[[1.0]]], dtype=torch.float64)
@@ -544,7 +547,7 @@ def _load_ferm_u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
     # Build Z operator (Jordan-Wigner string / Z-string)
     # Z|0⟩ = |0⟩, Z|1⟩ = -|1⟩
     # This is a diagonal 2-index tensor
-    Z_data = {}
+    Z_data: dict[BlockKey, torch.Tensor] = {}
     Z_data[(-1, -1)] = torch.tensor([[1.0]], dtype=torch.float64)   # ⟨0|Z|0⟩ = 1
     Z_data[(1, 1)] = torch.tensor([[-1.0]], dtype=torch.float64)    # ⟨1|Z|1⟩ = -1
 
@@ -606,7 +609,7 @@ def _load_ferm_z2(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         sectors=(Sector(charge=1, dim=1),)
     )
 
-    F_data = {}
+    F_data: dict[BlockKey, torch.Tensor] = {}
     # Matrix element: ⟨0|F|1⟩ = 1
     # Block key: (parity_out, parity_in, parity_aux) = (0, 1, 1)
     F_data[(0, 1, 1)] = torch.tensor([[[1.0]]], dtype=torch.float64)
@@ -623,7 +626,7 @@ def _load_ferm_z2(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
     # Build Z operator (Jordan-Wigner string / Z-string)
     # Z|0⟩ = |0⟩, Z|1⟩ = -|1⟩
     # This is a diagonal 2-index tensor
-    Z_data = {}
+    Z_data: dict[BlockKey, torch.Tensor] = {}
     Z_data[(0, 0)] = torch.tensor([[1.0]], dtype=torch.float64)   # ⟨0|Z|0⟩ = 1
     Z_data[(1, 1)] = torch.tensor([[-1.0]], dtype=torch.float64)  # ⟨1|Z|1⟩ = -1
 
@@ -722,7 +725,7 @@ def _load_band_u1u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         sectors=(Sector(charge=(-1, -1), dim=1),)
     )
 
-    F_up_data = {}
+    F_up_data: dict[BlockKey, torch.Tensor] = {}
     # |↑⟩ → |0⟩: (0,1) → (-1,0)
     F_up_data[((-1, 0), (0, 1), (-1, -1))] = torch.tensor([[[1.0]]], dtype=torch.float64)
     # |↑↓⟩ → |↓⟩: (1,0) → (0,-1)
@@ -748,7 +751,7 @@ def _load_band_u1u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         sectors=(Sector(charge=(-1, 1), dim=1),)
     )
 
-    F_dn_data = {}
+    F_dn_data: dict[BlockKey, torch.Tensor] = {}
     # |↓⟩ → |0⟩: (0,-1) → (-1,0)
     F_dn_data[((-1, 0), (0, -1), (-1, 1))] = torch.tensor([[[1.0]]], dtype=torch.float64)
     # |↑↓⟩ → |↑⟩: (1,0) → (0,1), with a minus sign from anticommutation
@@ -765,7 +768,7 @@ def _load_band_u1u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
 
     # Build Z operator (Jordan-Wigner string)
     # Z|0⟩ = |0⟩, Z|↑⟩ = -|↑⟩, Z|↓⟩ = -|↓⟩, Z|↑↓⟩ = |↑↓⟩
-    Z_data = {}
+    Z_data: dict[BlockKey, torch.Tensor] = {}
     Z_data[((-1, 0), (-1, 0))] = torch.tensor([[1.0]], dtype=torch.float64)
     Z_data[((0, -1), (0, -1))] = torch.tensor([[-1.0]], dtype=torch.float64)
     Z_data[((0, 1), (0, 1))] = torch.tensor([[-1.0]], dtype=torch.float64)
@@ -781,7 +784,7 @@ def _load_band_u1u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
 
     # Build Sz operator (spin z-component)
     # Sz|0⟩ = 0, Sz|↑⟩ = +1/2|↑⟩, Sz|↓⟩ = -1/2|↓⟩, Sz|↑↓⟩ = 0
-    Sz_data = {}
+    Sz_data: dict[BlockKey, torch.Tensor] = {}
     Sz_data[((-1, 0), (-1, 0))] = torch.tensor([[0.0]], dtype=torch.float64)
     Sz_data[((0, -1), (0, -1))] = torch.tensor([[-0.5]], dtype=torch.float64)
     Sz_data[((0, 1), (0, 1))] = torch.tensor([[0.5]], dtype=torch.float64)
@@ -804,7 +807,7 @@ def _load_band_u1u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         sectors=(Sector(charge=(0, 2), dim=1),)
     )
 
-    Sp_data = {}
+    Sp_data: dict[BlockKey, torch.Tensor] = {}
     # |↓⟩ → |↑⟩ with spherical convention coefficient
     coeff_Sp = -1.0 / math.sqrt(2.0)
     Sp_data[((0, 1), (0, -1), (0, 2))] = torch.tensor([[[coeff_Sp]]], dtype=torch.float64)
@@ -825,7 +828,7 @@ def _load_band_u1u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         sectors=(Sector(charge=(0, -2), dim=1),)
     )
 
-    Sm_data = {}
+    Sm_data: dict[BlockKey, torch.Tensor] = {}
     # |↑⟩ → |↓⟩ with spherical convention coefficient
     coeff_Sm = +1.0 / math.sqrt(2.0)
     Sm_data[((0, -1), (0, 1), (0, -2))] = torch.tensor([[[coeff_Sm]]], dtype=torch.float64)
@@ -888,7 +891,7 @@ def _load_band_z2u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         sectors=(Sector(charge=(1, -1), dim=1),)
     )
 
-    F_up_data = {}
+    F_up_data: dict[BlockKey, torch.Tensor] = {}
     # |↑⟩ → |0⟩: from sector (1,1) to sector (0,0) index 0
     # Block key: (charge_out, charge_in, charge_aux)
     # Shape: (dim_out, dim_in, dim_aux) = (2, 1, 1)
@@ -917,7 +920,7 @@ def _load_band_z2u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         sectors=(Sector(charge=(1, 1), dim=1),)
     )
 
-    F_dn_data = {}
+    F_dn_data: dict[BlockKey, torch.Tensor] = {}
     # |↓⟩ → |0⟩: Shape: (2, 1, 1)
     F_dn_data[((0, 0), (1, -1), (1, 1))] = torch.tensor([[[1.0]], [[0.0]]], dtype=torch.float64)
     # |↑↓⟩ → |↑⟩ with minus sign: Shape: (1, 2, 1)
@@ -934,7 +937,7 @@ def _load_band_z2u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
 
     # Build Z operator
     # Z|0⟩ = |0⟩, Z|↑⟩ = -|↑⟩, Z|↓⟩ = -|↓⟩, Z|↑↓⟩ = |↑↓⟩
-    Z_data = {}
+    Z_data: dict[BlockKey, torch.Tensor] = {}
     # (0,0) sector: diagonal 2x2 with [1, 0; 0, 1] for |0⟩ and |↑↓⟩
     Z_data[((0, 0), (0, 0))] = torch.tensor([[1.0, 0.0], [0.0, 1.0]], dtype=torch.float64)
     Z_data[((1, -1), (1, -1))] = torch.tensor([[-1.0]], dtype=torch.float64)
@@ -949,7 +952,7 @@ def _load_band_z2u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
     ).to(device)
 
     # Build Sz operator
-    Sz_data = {}
+    Sz_data: dict[BlockKey, torch.Tensor] = {}
     # (0,0) sector: both |0⟩ and |↑↓⟩ have Sz = 0
     Sz_data[((0, 0), (0, 0))] = torch.tensor([[0.0, 0.0], [0.0, 0.0]], dtype=torch.float64)
     Sz_data[((1, -1), (1, -1))] = torch.tensor([[-0.5]], dtype=torch.float64)
@@ -974,7 +977,7 @@ def _load_band_z2u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         sectors=(Sector(charge=(0, 2), dim=1),)
     )
 
-    Sp_data = {}
+    Sp_data: dict[BlockKey, torch.Tensor] = {}
     coeff_Sp = -1.0 / math.sqrt(2.0)
     Sp_data[((1, 1), (1, -1), (0, 2))] = torch.tensor([[[coeff_Sp]]], dtype=torch.float64)
 
@@ -996,7 +999,7 @@ def _load_band_z2u1(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
         sectors=(Sector(charge=(0, -2), dim=1),)
     )
 
-    Sm_data = {}
+    Sm_data: dict[BlockKey, torch.Tensor] = {}
     coeff_Sm = +1.0 / math.sqrt(2.0)
     Sm_data[((1, -1), (1, 1), (0, -2))] = torch.tensor([[[coeff_Sm]]], dtype=torch.float64)
 
@@ -1068,8 +1071,8 @@ def _load_band_u1su2(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
     )
 
     F_directions = [Direction.IN, Direction.OUT, Direction.OUT]
-    F_data = {}
-    F_intw = {}
+    F_data: dict[BlockKey, torch.Tensor] = {}
+    F_intw: dict[BlockKey, dg.Bridge] = {}
 
     # Block: out=(-1,0), in=(0,1), aux=(-1,1)
     k_F1 = ((-1, 0), (0, 1), (-1, 1))
@@ -1105,8 +1108,8 @@ def _load_band_u1su2(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
     # For a scalar (rank-0) operator with non-Abelian SU(2), the block shape
     # gains a trailing num_components = 1 dimension: (dim_out, dim_in, 1).
     Z_directions = [Direction.IN, Direction.OUT]
-    Z_data = {}
-    Z_intw = {}
+    Z_data: dict[BlockKey, torch.Tensor] = {}
+    Z_intw: dict[BlockKey, dg.Bridge] = {}
 
     for q, val in [((-1, 0), 1.0), ((0, 1), -1.0), ((1, 0), 1.0)]:
         key = (q, q)
@@ -1143,8 +1146,8 @@ def _load_band_u1su2(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
     )
 
     S_directions = [Direction.IN, Direction.OUT, Direction.OUT]
-    S_data = {}
-    S_intw = {}
+    S_data: dict[BlockKey, torch.Tensor] = {}
+    S_intw: dict[BlockKey, dg.Bridge] = {}
 
     key_S = ((0, 1), (0, 1), (0, 2))
     S_intw[key_S] = dg.Bridge.from_block(
@@ -1222,8 +1225,8 @@ def _load_band_z2su2(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
     )
 
     F_directions = [Direction.IN, Direction.OUT, Direction.OUT]
-    F_data = {}
-    F_intw = {}
+    F_data: dict[BlockKey, torch.Tensor] = {}
+    F_intw: dict[BlockKey, dg.Bridge] = {}
 
     # Block: out=(0,0), in=(1,1), aux=(1,1)
     # Shape: (dim_out=2, dim_in=1, dim_aux=1, num_components=1)
@@ -1262,8 +1265,8 @@ def _load_band_z2su2(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
     # Z|0⟩ = +|0⟩,  Z|↑↓⟩ = +|↑↓⟩,  Z|↑⟩ = -|↑⟩,  Z|↓⟩ = -|↓⟩.
     # Block shape for scalar: (1, dim_out, dim_in) with trailing num_components.
     Z_directions = [Direction.IN, Direction.OUT]
-    Z_data = {}
-    Z_intw = {}
+    Z_data: dict[BlockKey, torch.Tensor] = {}
+    Z_intw: dict[BlockKey, dg.Bridge] = {}
 
     # (0,0) sector: shape (dim_out=2, dim_in=2, num_components=1)
     # +1 diagonal for both |0⟩ and |↑↓⟩; SU(2) singlet → irrep_dim = 1, weights = 1.
@@ -1309,8 +1312,8 @@ def _load_band_z2su2(option: dict[str, Any]) -> tuple[Index, dict[str, Tensor]]:
     )
 
     S_directions = [Direction.IN, Direction.OUT, Direction.OUT]
-    S_data = {}
-    S_intw = {}
+    S_data: dict[BlockKey, torch.Tensor] = {}
+    S_intw: dict[BlockKey, dg.Bridge] = {}
 
     key_S = ((1, 1), (1, 1), (0, 2))
     S_intw[key_S] = dg.Bridge.from_block(
