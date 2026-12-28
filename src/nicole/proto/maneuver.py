@@ -772,7 +772,7 @@ def diag(
     'Diagonal'
     
     >>> # Can now use S_diag in contractions
-    >>> result = contract(U, S_diag)  # Equivalent to U @ S
+    >>> US = contract(U, S_diag)  # Equivalent to U @ S
     
     >>> # SU(2) case
     >>> from nicole import SU2Group
@@ -935,7 +935,7 @@ def inv(tensor: Tensor) -> Tensor:
     >>> 
     >>> # Verify: S @ S_inv should give identity
     >>> from nicole import contract
-    >>> result = contract(S_diag, S_inv)
+    >>> eye = contract(S_diag, S_inv)
     
     >>> # Manual diagonal tensor (Abelian)
     >>> idx = Index(Direction.IN, U1Group(), (Sector(0, 2),))

@@ -188,8 +188,8 @@ def contract(
     >>> # Tensors with matching itags and opposite directions
     >>> A = Tensor.random([idx_a, idx_b], itags=["left", "mid"])
     >>> B = Tensor.random([idx_b_flip, idx_c], itags=["mid", "right"])
-    >>> result = contract(A, B)  # Automatically contracts "mid" indices
-    >>> result.itags
+    >>> C = contract(A, B)  # Automatically contracts "mid" indices
+    >>> C.itags
     ('left', 'right')
 
     **Manual contraction with axes parameter:**
@@ -197,40 +197,40 @@ def contract(
     >>> # Single pair: concise syntax (axis_in_A, axis_in_B)
     >>> A = Tensor.random([idx_i, idx_j], itags=["i", "j"])
     >>> B = Tensor.random([idx_j_flip, idx_k], itags=["j", "k"])
-    >>> result = contract(A, B, axes=(1, 0))
-    >>> result.itags
+    >>> C = contract(A, B, axes=(1, 0))
+    >>> C.itags
     ('i', 'k')
 
     >>> # Single pair: also works with sequence syntax
-    >>> result = contract(A, B, axes=([1], [0]))
+    >>> C = contract(A, B, axes=([1], [0]))
 
     **Multiple contractions:**
 
     >>> # Contract multiple index pairs at once
     >>> A = Tensor.random([idx_a, idx_b, idx_c], itags=["a", "b", "c"])
     >>> B = Tensor.random([idx_b_flip, idx_c_flip, idx_d], itags=["b", "c", "d"])
-    >>> result = contract(A, B, axes=([1, 2], [0, 1]))  # or use automatic mode
-    >>> result.itags
+    >>> C = contract(A, B, axes=([1, 2], [0, 1]))  # or use automatic mode
+    >>> C.itags
     ('a', 'd')
 
     **Using excl parameter for automatic contraction with exclusions:**
 
     >>> # Contract all matching itags except A's axis 0
-    >>> result = contract(A, B, excl=((0,), ()))
+    >>> C = contract(A, B, excl=((0,), ()))
     
     >>> # Contract all matching itags except B's axis 0
-    >>> result = contract(A, B, excl=((), (0,)))
+    >>> C = contract(A, B, excl=((), (0,)))
     
     >>> # Exclude axes from both tensors
-    >>> result = contract(A, B, excl=((0, 1), (2,)))
+    >>> C = contract(A, B, excl=((0, 1), (2,)))
 
     **Using permutation** to reorder output:
 
-    >>> # Contract and then permute the result
+    >>> # Contract and then permute the output
     >>> A = Tensor.random([idx_i, idx_j], itags=["i", "j"])
     >>> B = Tensor.random([idx_j_flip, idx_k], itags=["j", "k"])
-    >>> result = contract(A, B, axes=(1, 0), perm=[1, 0])
-    >>> result.itags  # Swapped from default order
+    >>> C = contract(A, B, axes=(1, 0), perm=[1, 0])
+    >>> C.itags  # Swapped from default order
     ('k', 'i')
 
     **Resolving ambiguity** with manual axes:
@@ -239,7 +239,7 @@ def contract(
     >>> A = Tensor.random([idx_a, idx_a], itags=["x", "x"])  # Duplicate tags
     >>> B = Tensor.random([idx_a_flip, idx_a_flip], itags=["x", "x"])
     >>> # contract(A, B) would raise ValueError due to ambiguity
-    >>> result = contract(A, B, axes=([0, 1], [0, 1]))  # Explicitly pair them
+    >>> C = contract(A, B, axes=([0, 1], [0, 1]))  # Explicitly pair them
 
     Notes
     -----
@@ -632,29 +632,29 @@ def trace(
 
     >>> # Tensors with matching itags and opposite directions
     >>> T = Tensor.random([idx_a, idx_a_flip, idx_b], itags=["left", "left", "mid"])
-    >>> result = trace(T)  # Automatically traces "left" pair
+    >>> traced = trace(T)  # Automatically traces "left" pair
 
     **Manual tracing with axes parameter:**
 
     >>> # Single pair: concise syntax
-    >>> result = trace(T, axes=(0, 1))
+    >>> traced = trace(T, axes=(0, 1))
 
     >>> # Single pair: also works with sequence syntax
-    >>> result = trace(T, axes=[(0, 1)])
+    >>> traced = trace(T, axes=[(0, 1)])
 
     >>> # Multiple pairs
-    >>> result = trace(T, axes=[(0, 1), (2, 3)])
+    >>> traced = trace(T, axes=[(0, 1), (2, 3)])
 
     **Using excl parameter for automatic tracing with exclusions:**
 
     >>> # Trace all matching pairs except axis 0
-    >>> result = trace(T, excl=0)
+    >>> traced = trace(T, excl=0)
 
     >>> # Trace all matching pairs except "left" indices
-    >>> result = trace(T, excl="left")
+    >>> traced = trace(T, excl="left")
 
     >>> # Exclude multiple axes
-    >>> result = trace(T, excl=[0, 2])
+    >>> traced = trace(T, excl=[0, 2])
     """
     # Validate mutually exclusive parameters
     if axes is not None and excl is not None:

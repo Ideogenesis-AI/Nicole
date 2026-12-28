@@ -736,7 +736,7 @@ class Tensor:
         >>> t.requires_grad = True  # Enable gradient tracking
         >>> 
         >>> # Operations will now build computational graphs
-        >>> result = t * 2
+        >>> scaled = t * 2
         >>> 
         >>> # Disable for inference
         >>> t.requires_grad = False
@@ -1486,8 +1486,8 @@ class Tensor:
         >>> # But for complex dtype, t2.data shares storage with t1.data (as conjugate views)
         >>> 
         >>> # In-place style (allows chaining)
-        >>> result = t1.conj(in_place=True)
-        >>> result is t1  # Returns self for chaining
+        >>> t_conj = t1.conj(in_place=True)
+        >>> t_conj is t1  # Returns self for chaining
         """
         # Prepare conjugated data
         if self.dtype.is_complex:
@@ -1551,8 +1551,8 @@ class Tensor:
         >>> # But t2.data blocks share storage with t.data (as permuted views)
         >>> 
         >>> # In-place style (allows chaining)
-        >>> result = t.permute([2, 0, 1], in_place=True)
-        >>> result is t  # Returns self for chaining
+        >>> t_perm = t.permute([2, 0, 1], in_place=True)
+        >>> t_perm is t  # Returns self for chaining
         """
         if sorted(order) != list(range(len(self.indices))):
             raise ValueError("Invalid permutation order")
