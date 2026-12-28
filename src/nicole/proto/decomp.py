@@ -59,7 +59,7 @@ import contextlib
 import logging
 import math
 from collections.abc import Iterator, MutableMapping, Sequence
-from typing import Any, Literal, NamedTuple, overload
+from typing import Any, Literal, NamedTuple, cast, overload
 
 import torch
 
@@ -630,10 +630,9 @@ def svd(
         raise ValueError(f"Invalid engine '{engine}'. Must be 'exact' or 'random'")
 
     _trunc = trunc or {}
-    rsvd_oversample = int(_trunc.get("oversample", RSVD_OVERSAMPLE))
-    rsvd_niter = int(_trunc.get("niter", RSVD_NITER))
-    raw_seed = _trunc.get("seed")
-    rsvd_seed = None if raw_seed is None else int(raw_seed)
+    rsvd_oversample = cast(int, _trunc.get("oversample", RSVD_OVERSAMPLE))
+    rsvd_niter = cast(int, _trunc.get("niter", RSVD_NITER))
+    rsvd_seed = cast(int | None, _trunc.get("seed"))
 
     # "nkeep" is the only way to state a target rank, and the randomized engine
     # needs one before it runs.
@@ -671,7 +670,7 @@ def svd(
     if engine == "random":
         assert trunc is not None
         rsvd_budget = _rsvd_budget(
-            {key: min(mat.shape) for key, mat in normalized.items()}, int(trunc["nkeep"])
+            {key: min(mat.shape) for key, mat in normalized.items()}, cast(int, trunc["nkeep"])
         )
 
     triplets: dict[BlockKey, tuple[torch.Tensor, torch.Tensor, torch.Tensor]] = {}
@@ -711,7 +710,7 @@ def svd(
 
     # Apply global truncation for nkeep mode
     if trunc is not None and "nkeep" in trunc:
-        nkeep = int(trunc["nkeep"])
+        nkeep = cast(int, trunc["nkeep"])
         ranked = sorted(
             (
                 (val, key, i)
@@ -1056,7 +1055,7 @@ def eig(
         # For "descend": keep largest (most positive) eigenvalues
         # For "ascend": keep smallest (most negative) eigenvalues
         all_eigenvalues.sort(key=lambda x: x[0], reverse=(order == "descend"))
-        keep_set = {(q, idx) for _, q, idx in all_eigenvalues[:int(trunc["nkeep"])]}
+        keep_set = {(q, idx) for _, q, idx in all_eigenvalues[:cast(int, trunc["nkeep"])]}
 
         # Apply truncation to each block
         new_eig_pairs = {}
