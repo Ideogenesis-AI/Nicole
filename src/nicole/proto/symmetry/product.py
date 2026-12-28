@@ -291,12 +291,12 @@ class ProductGroup(SymmetryGroup):
         
         # Mixed case: Abelian components fuse uniquely, Unitary has channels
         # Fuse all Abelian components (all except last)
-        abelian_results = []
+        abelian_fused = []
         for i in range(len(self.components) - 1):
             comp = self.components[i]
             # Extract i-th component from each charge tuple and fuse
             comp_charges = tuple(q[i] for q in qs)
-            abelian_results.append(comp.fuse_unique(*comp_charges))
+            abelian_fused.append(comp.fuse_unique(*comp_charges))
         
         # Last component is UnitaryGroup: get all fusion channels
         unitary_comp = self.components[-1]
@@ -310,11 +310,11 @@ class ProductGroup(SymmetryGroup):
         unitary_channels = unitary_comp.fuse_channels(*unitary_charges)
         
         # Combine: each unitary channel creates one ProductGroup charge
-        results = []
+        channels = []
         for uch in unitary_channels:
-            results.append(tuple(abelian_results + [uch]))
+            channels.append(tuple(abelian_fused + [uch]))
         
-        return tuple(results)
+        return tuple(channels)
     
     def equal(self, a: tuple[Any, ...], b: tuple[Any, ...]) -> bool:
         """Check if two charge tuples are equal component-wise.

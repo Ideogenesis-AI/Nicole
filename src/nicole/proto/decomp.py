@@ -960,7 +960,7 @@ def eig(
     
     # Perform eigendecomposition block by block
     # Only diagonal blocks (same charge) can exist for square matrix
-    eig_results: dict[tuple, tuple[torch.Tensor, torch.Tensor]] = {}
+    eig_pairs: dict[tuple, tuple[torch.Tensor, torch.Tensor]] = {}
     bond_charge_dims: dict[tuple, int] = {}
     
     for key, arr in T.data.items():
@@ -1003,15 +1003,15 @@ def eig(
         if len(eigenvalues) == 0:
             continue
         
-        # Store results
-        eig_results[q_row] = (eigenvectors, eigenvalues)
+        # Store eigenpairs
+        eig_pairs[q_row] = (eigenvectors, eigenvalues)
         bond_charge_dims[q_row] = len(eigenvalues)
     
     # Apply global truncation for nkeep mode
     if trunc is not None and "nkeep" in trunc:
         # Collect all eigenvalues with their charges
         all_eigenvalues = []
-        for q, (eigvecs, eigvals) in eig_results.items():
+        for q, (eigvecs, eigvals) in eig_pairs.items():
             for i, val in enumerate(eigvals):
                 all_eigenvalues.append((val.real.item(), q, i))
         
@@ -1022,9 +1022,9 @@ def eig(
         keep_set = {(q, idx) for _, q, idx in all_eigenvalues[:trunc["nkeep"]]}
         
         # Apply truncation to each block
-        new_eig_results = {}
+        new_eig_pairs = {}
         new_bond_charge_dims = {}
-        for q, (eigvecs, eigvals) in eig_results.items():
+        for q, (eigvecs, eigvals) in eig_pairs.items():
             # Find which indices to keep for this charge
             keep_indices = [i for i in range(len(eigvals)) if (q, i) in keep_set]
             
@@ -1033,11 +1033,11 @@ def eig(
                 eigvecs_truncated = eigvecs[:, keep_indices]
                 eigvals_truncated = eigvals[keep_indices]
                 
-                new_eig_results[q] = (eigvecs_truncated, eigvals_truncated)
+                new_eig_pairs[q] = (eigvecs_truncated, eigvals_truncated)
                 new_bond_charge_dims[q] = len(eigvals_truncated)
             # If no eigenvalues kept for this charge, omit the block entirely
         
-        eig_results = new_eig_results
+        eig_pairs = new_eig_pairs
         bond_charge_dims = new_bond_charge_dims
     
     # Build bond index with sectors from charges
@@ -1062,7 +1062,7 @@ def eig(
     else:
         D_dtype = U_dtype = torch.promote_types(T.dtype, torch.complex128)
     
-    for q, (eigvecs, eigvals) in eig_results.items():
+    for q, (eigvecs, eigvals) in eig_pairs.items():
         # For U tensor: indices (row_index, bond_index)
         # Block key: (q, q) since bond charge equals row charge
         U_key = (q, q)
