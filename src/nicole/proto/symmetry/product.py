@@ -32,7 +32,7 @@ from .unitary import SU2Group
 
 
 @dataclass(frozen=True)
-class ProductGroup(SymmetryGroup):
+class ProductGroup(SymmetryGroup[tuple[Any, ...]]):
     """Product of multiple independent symmetry groups.
 
     Represents the direct product of multiple symmetry groups, enabling tensors
