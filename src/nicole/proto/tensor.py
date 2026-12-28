@@ -795,7 +795,7 @@ class Tensor:
             return 0.0
 
         # Abelian: direct Frobenius norm
-        if self.intw is None:
+        if not self.indices or self.indices[0].group.is_abelian:
             blocks_iter = iter(self.data.values())
             total = torch.sum(torch.abs(next(blocks_iter)) ** 2)
             for block in blocks_iter:
@@ -803,6 +803,7 @@ class Tensor:
             return float(torch.sqrt(total))
         else:
             # Generic: ||T||² = Σ_blocks Tr(W† R† R W)
+            assert self.intw is not None
             total_sq: torch.Tensor | None = None
             for key, block in self.data.items():
                 r_flat = block.flatten(0, -2)  # (d₁...dₙ, r)
@@ -1226,7 +1227,7 @@ class Tensor:
         new_intw: dict[BlockKey, dg.Bridge] | None = None
 
         # Abelian groups: direct block addition
-        if A.intw is None or B.intw is None:
+        if not A.indices or A.indices[0].group.is_abelian:
             for k in keys:
                 a = A.data.get(k)
                 b = B.data.get(k)
@@ -1238,6 +1239,7 @@ class Tensor:
                     new_data[k] = a + b
         else:
             # Non-Abelian groups: handle intertwiners
+            assert A.intw is not None and B.intw is not None
             new_intw = {}
             for k in keys:
                 a = A.data.get(k)
@@ -1294,7 +1296,7 @@ class Tensor:
         new_intw: dict[BlockKey, dg.Bridge] | None = None
 
         # Abelian groups: direct block subtraction
-        if A.intw is None or B.intw is None:
+        if not A.indices or A.indices[0].group.is_abelian:
             for k in keys:
                 a = A.data.get(k)
                 b = B.data.get(k)
@@ -1306,6 +1308,7 @@ class Tensor:
                     new_data[k] = a - b
         else:
             # Generic (non-Abelian) groups: handle intertwiners
+            assert A.intw is not None and B.intw is not None
             new_intw = {}
             for k in keys:
                 a = A.data.get(k)
