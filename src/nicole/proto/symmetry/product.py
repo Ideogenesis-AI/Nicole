@@ -240,7 +240,7 @@ class ProductGroup(SymmetryGroup[tuple[Any, ...]]):
         fused_components = []
         for i, comp in enumerate(self.components):
             component_charges = [q[i] for q in qs]
-            fused_components.append(comp.fuse_unique(*component_charges))
+            fused_components.append(comp.fuse_unique(*component_charges))  # type: ignore[attr-defined]
 
         return tuple(fused_components)
 
@@ -296,7 +296,7 @@ class ProductGroup(SymmetryGroup[tuple[Any, ...]]):
             comp = self.components[i]
             # Extract i-th component from each charge tuple and fuse
             comp_charges = tuple(q[i] for q in qs)
-            abelian_fused.append(comp.fuse_unique(*comp_charges))
+            abelian_fused.append(comp.fuse_unique(*comp_charges))  # type: ignore[attr-defined]
 
         # Last component is UnitaryGroup: get all fusion channels
         unitary_comp = self.components[-1]
