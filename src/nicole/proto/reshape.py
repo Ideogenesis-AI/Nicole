@@ -198,8 +198,8 @@ class ReshapeMap:
 
         def channels(a: Charge, b: Charge) -> tuple[Charge, ...]:
             if group.is_abelian:
-                return (group.fuse_unique(a, b),)
-            return tuple(group.fuse_channels(a, b))
+                return (group.fuse_unique(a, b),)  # type: ignore[attr-defined]
+            return tuple(group.fuse_channels(a, b))  # type: ignore[attr-defined]
 
         # Enumerate slots in a fixed order: sector combinations in the order of
         # the sectors on each index (first index slowest), then paths in the
