@@ -42,14 +42,34 @@ Skip conditions
   `torch.linalg.eig` is not implemented for that backend.
 """
 
-from typing import Dict, List
+
 import pytest
 import torch
 
-from nicole import Direction, Index, Sector, Tensor, U1Group, SU2Group
-from nicole import identity, isometry, isometry_n, oplus, diag, merge_axes, split_axis
-from nicole import contract, decomp, trace, load_space
+# isort: off
+from nicole import U1Group, SU2Group
+# isort: on
+
 from nicole.decomp import eig
+
+from nicole import (
+    Direction,
+    Index,
+    Sector,
+    Tensor,
+    contract,
+    decomp,
+    diag,
+    identity,
+    isometry,
+    isometry_n,
+    load_space,
+    merge_axes,
+    oplus,
+    split_axis,
+    trace,
+)
+
 from ..utils import populate_random_weights
 
 
@@ -203,7 +223,7 @@ class TestDiagDevice:
 
     def test_abelian(self, accel_device: torch.device) -> None:
         bond = _u1_bond_index()
-        S_blocks: Dict = {
+        S_blocks: dict = {
             (0, 0):   torch.tensor([3.0, 2.0, 1.0], device=accel_device),
             (1, 1):   torch.tensor([0.5, 0.3],       device=accel_device),
             (-1, -1): torch.tensor([1.2, 0.8],       device=accel_device),
@@ -213,7 +233,7 @@ class TestDiagDevice:
 
     def test_su2(self, accel_device: torch.device) -> None:
         bond = _su2_bond_index()
-        S_blocks: Dict = {
+        S_blocks: dict = {
             (0, 0): torch.tensor([1.0],      dtype=torch.float32, device=accel_device),
             (2, 2): torch.tensor([0.8, 0.3], dtype=torch.float32, device=accel_device),
         }
@@ -458,8 +478,8 @@ class TestLoadSpaceDevice:
         accel_device: torch.device,
         preset: str,
         preserv: str,
-        option: Dict,
-        op_keys: List[str],
+        option: dict,
+        op_keys: list[str],
     ) -> None:
         opt = dict(option)
         opt["device"] = accel_device

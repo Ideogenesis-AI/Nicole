@@ -9,10 +9,9 @@ To enable debug logging for bullet list conversions, set the environment variabl
 Logs are written to: .logging/hooks.log
 """
 
-import re
 import os
+import re
 from datetime import datetime
-
 
 # Global counter for tracking hook invocations
 _bullet_fix_counter = 0
@@ -37,8 +36,6 @@ def on_post_page(output, page, config):
     This runs after the page HTML is generated and converts any markdown-style
     bullet lists (- item) that appear in parameter tables to proper <ul>/<li> tags.
     """
-    global _bullet_fix_counter
-    
     # Initialize log for this build session
     if _debug_logging and _bullet_fix_counter == 0:
         print(f"[NICOLE_HOOKS_DEBUG] Logging enabled - writing to {_log_file_path}")
@@ -60,7 +57,7 @@ def on_post_page(output, page, config):
             _log(f"\n{'-'*80}")
             _log(f"Match #{_bullet_fix_counter} - Page: {page.file.src_path}")
             _log(f"{'-'*80}")
-            _log(f"Original content (first 300 chars):")
+            _log("Original content (first 300 chars):")
             _log(content[:300].replace('\n', '\\n'))
             if len(content) > 300:
                 _log(f"... (total length: {len(content)} chars)")
@@ -141,11 +138,12 @@ def on_post_page(output, page, config):
         
         # Log the result (only if debug logging is enabled)
         if _debug_logging:
-            _log(f"\nConverted to HTML (first 300 chars):")
+            _log("\nConverted to HTML (first 300 chars):")
             _log(result[:300].replace('\n', '\\n'))
             if len(result) > 300:
                 _log(f"... (total length: {len(result)} chars)")
-            _log(f"Number of list items extracted: {len(new_lines) - len([l for l in new_lines if not l.startswith('<')])}")
+            num_extracted = sum(line.startswith('<') for line in new_lines)
+            _log(f"Number of list items extracted: {num_extracted}")
         
         return f'<p>{result}</p>'
     

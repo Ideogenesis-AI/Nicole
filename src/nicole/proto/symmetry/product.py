@@ -20,12 +20,15 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, Sequence, Tuple
+from typing import Any
 
+# isort: off
 from .base import SymmetryGroup, AbelianGroup, UnitaryGroup
 from .abelian import U1Group, Z2Group
 from .unitary import SU2Group
+# isort: on
 
 
 @dataclass(frozen=True)
@@ -67,9 +70,9 @@ class ProductGroup(SymmetryGroup):
     ((1, 0), (1, 2))  # Two fusion channels from SU(2) (spin-1/2 ⊗ spin-1/2)
     """
     
-    components: Tuple[SymmetryGroup, ...]
+    components: tuple[SymmetryGroup, ...]
     _has_unitary: bool
-    _neutral: Tuple[Any, ...]
+    _neutral: tuple[Any, ...]
     
     def __init__(self, components: Sequence[SymmetryGroup]) -> None:
         """Initialize ProductGroup with component symmetry groups.
@@ -184,7 +187,7 @@ class ProductGroup(SymmetryGroup):
         return "×".join(comp.name for comp in self.components)
     
     @property
-    def neutral(self) -> Tuple[Any, ...]:
+    def neutral(self) -> tuple[Any, ...]:
         """Return the neutral element as a tuple of component neutrals."""
         return self._neutral
     
@@ -197,7 +200,7 @@ class ProductGroup(SymmetryGroup):
         """
         return not self._has_unitary
     
-    def fuse_unique(self, *qs: Tuple[Any, ...]) -> Tuple[Any, ...]:
+    def fuse_unique(self, *qs: tuple[Any, ...]) -> tuple[Any, ...]:
         """Fuse multiple charge tuples component-wise (Abelian-only).
         
         This method is only available when all components are Abelian groups.
@@ -241,7 +244,7 @@ class ProductGroup(SymmetryGroup):
         
         return tuple(fused_components)
     
-    def fuse_channels(self, *qs: Tuple[Any, ...]) -> Tuple[Tuple[Any, ...], ...]:
+    def fuse_channels(self, *qs: tuple[Any, ...]) -> tuple[tuple[Any, ...], ...]:
         """Fuse multiple charge tuples, returning all achievable fusion channels.
         
         When all components are Abelian, returns a single-element tuple.
@@ -255,7 +258,7 @@ class ProductGroup(SymmetryGroup):
         
         Returns
         -------
-        Tuple[Tuple[Any, ...], ...]
+        tuple[tuple[Any, ...], ...]
             Tuple of all achievable fusion channel tuples, independent of
             the fusion tree structure.
         
@@ -298,7 +301,9 @@ class ProductGroup(SymmetryGroup):
         # Last component is UnitaryGroup: get all fusion channels
         unitary_comp = self.components[-1]
         if not isinstance(unitary_comp, UnitaryGroup):
-            raise RuntimeError("Internal error: expected last component to be UnitaryGroup")
+            raise RuntimeError(  # noqa: TRY004
+                "Internal error: expected last component to be UnitaryGroup"
+            )
         
         # Extract last component from each charge tuple
         unitary_charges = tuple(q[-1] for q in qs)
@@ -311,7 +316,7 @@ class ProductGroup(SymmetryGroup):
         
         return tuple(results)
     
-    def equal(self, a: Tuple[Any, ...], b: Tuple[Any, ...]) -> bool:
+    def equal(self, a: tuple[Any, ...], b: tuple[Any, ...]) -> bool:
         """Check if two charge tuples are equal component-wise.
         
         Parameters
@@ -361,7 +366,7 @@ class ProductGroup(SymmetryGroup):
                     f"Invalid charge for component {i} ({comp.name}): {e}"
                 ) from e
     
-    def dual(self, q: Tuple[Any, ...]) -> Tuple[Any, ...]:
+    def dual(self, q: tuple[Any, ...]) -> tuple[Any, ...]:
         """Return the dual (contragredient) of a charge tuple.
         
         Parameters
@@ -376,7 +381,7 @@ class ProductGroup(SymmetryGroup):
         """
         return tuple(comp.dual(qi) for comp, qi in zip(self.components, q))
 
-    def irrep_dim(self, q: Tuple[Any, ...]) -> int:
+    def irrep_dim(self, q: tuple[Any, ...]) -> int:
         """Return dimension of the irreducible representation.
         
         For ProductGroup, the irrep dimension is the product of constituent
@@ -564,7 +569,7 @@ def _fuse_channels_u1_su2(*qs):
         j_sum += j
         # An inline comparison avoiding max(), which would cost a call per
         # charge on a path that runs once per block key.
-        if j > j_largest:
+        if j > j_largest:  # noqa: PLR1730
             j_largest = j
     # Maximal cancellation has the largest spin opposing all the others.
     lo = max(0, 2 * j_largest - j_sum)
@@ -592,7 +597,8 @@ def _fuse_channels_z2_su2(*qs):
         parity ^= q[0] & 1
         j = q[1]
         j_sum += j
-        if j > j_largest:
+        # Same inline comparison as `_fuse_channels_u1_su2` to avoid `max()` overhead.
+        if j > j_largest:  # noqa: PLR1730
             j_largest = j
     lo = max(0, 2 * j_largest - j_sum)
     start = j_sum - 2 * ((j_sum - lo) // 2)

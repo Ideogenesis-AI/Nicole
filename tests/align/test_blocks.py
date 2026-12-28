@@ -25,12 +25,12 @@ bit for bit, their bridges through `test_delegate.describe`.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from types import ModuleType
-from typing import Any, Callable, List, Tuple
+from typing import Any
 
 import torch
-from hypothesis import given, settings
-from hypothesis import strategies as st
+from hypothesis import given, settings, strategies as st
 
 from .harness import assert_bitwise_equal, assert_same_outcome, on_both
 from .strategies import (
@@ -64,7 +64,7 @@ def is_abelian(group: Spec) -> bool:
 
 
 @st.composite
-def index_families(draw: Callable, min_size: int = 1, max_size: int = 3) -> List[IndexSpec]:
+def index_families(draw: Callable, min_size: int = 1, max_size: int = 3) -> list[IndexSpec]:
     """Indices of one group, each of a few sectors, at least one."""
     group = draw(specs)
     return draw(
@@ -76,7 +76,7 @@ def index_families(draw: Callable, min_size: int = 1, max_size: int = 3) -> List
     )
 
 
-def admissible_keys(nicole: ModuleType, family: List[IndexSpec]) -> Tuple[list, list]:
+def admissible_keys(nicole: ModuleType, family: list[IndexSpec]) -> tuple[list, list]:
     """The indices of a family, and every key they admit."""
     indices = [build_index(nicole, spec) for spec in family]
     return indices, list(schema(nicole).iter_admissible_keys(indices))

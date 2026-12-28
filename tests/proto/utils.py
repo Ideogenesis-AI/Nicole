@@ -168,7 +168,13 @@ def assert_blocks_equal(a: Tensor, b: Tensor, rtol: float = 1e-5, atol: float = 
         assert torch.allclose(a.data[key], b.data[key], rtol=rtol, atol=atol)
 
 
-def assert_data_weights_equal(tensor1: Tensor, tensor2: Tensor, rtol: float = 1e-10, atol: float = 1e-12, msg: str = "") -> None:
+def assert_data_weights_equal(
+    tensor1: Tensor,
+    tensor2: Tensor,
+    rtol: float = 1e-10,
+    atol: float = 1e-12,
+    msg: str = "",
+) -> None:
     """Assert that two SU(2) tensors have identical data and weights block-by-block.
     
     Parameters
@@ -185,7 +191,7 @@ def assert_data_weights_equal(tensor1: Tensor, tensor2: Tensor, rtol: float = 1e
     assert set(tensor1.data.keys()) == set(tensor2.data.keys()), \
         f"{prefix}Block keys should match"
     
-    for key in tensor1.data.keys():
+    for key in tensor1.data:
         assert torch.allclose(tensor1.intw[key].weights, tensor2.intw[key].weights,
                             rtol=rtol, atol=atol), \
             f"{prefix}Block {key} weights should match"
@@ -195,7 +201,13 @@ def assert_data_weights_equal(tensor1: Tensor, tensor2: Tensor, rtol: float = 1e
             f"{prefix}Block {key} data should match"
 
 
-def assert_physical_tensors_equal(tensor1: Tensor, tensor2: Tensor, rtol: float = 1e-10, atol: float = 1e-12, msg: str = "") -> None:
+def assert_physical_tensors_equal(
+    tensor1: Tensor,
+    tensor2: Tensor,
+    rtol: float = 1e-10,
+    atol: float = 1e-12,
+    msg: str = "",
+) -> None:
     """Assert that two SU(2) tensors have identical physical tensors R@W block-by-block.
     
     This comparison is appropriate when weights may differ due to gauge freedom,
@@ -215,7 +227,7 @@ def assert_physical_tensors_equal(tensor1: Tensor, tensor2: Tensor, rtol: float 
     assert set(tensor1.data.keys()) == set(tensor2.data.keys()), \
         f"{prefix}Block keys should match"
     
-    for key in tensor1.data.keys():
+    for key in tensor1.data:
         block1 = tensor1.data[key]
         block2 = tensor2.data[key]
         weights1 = tensor1.intw[key].weights
@@ -233,7 +245,12 @@ def assert_physical_tensors_equal(tensor1: Tensor, tensor2: Tensor, rtol: float 
             f"{prefix}Block {key} physical tensors R@W should match"
 
 
-def populate_random_weights(tensor: Tensor, seed: int, min_components: int = 3, max_components: int = 6) -> None:
+def populate_random_weights(
+    tensor: Tensor,
+    seed: int,
+    min_components: int = 3,
+    max_components: int = 6,
+) -> None:
     """Populate SU(2) tensor with random component counts and weights.
     
     Expands each block to have multiple components (between min_components and max_components)
@@ -256,7 +273,7 @@ def populate_random_weights(tensor: Tensor, seed: int, min_components: int = 3, 
     gen = torch.Generator()
     gen.manual_seed(seed)
     
-    for key in tensor.data.keys():
+    for key in tensor.data:
         # Random component count for this block
         num_comp = torch.randint(min_components, max_components, (1,), generator=gen).item()
         

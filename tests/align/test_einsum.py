@@ -26,8 +26,7 @@ the output a drawn order of the letters that remain.
 from __future__ import annotations
 
 import pytest
-from hypothesis import given
-from hypothesis import strategies as st
+from hypothesis import given, strategies as st
 
 from .harness import ENGINE, PROTOTYPE, assert_same_outcome
 from .strategies import seeds

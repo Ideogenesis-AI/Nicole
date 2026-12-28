@@ -44,10 +44,9 @@ pub(super) fn module<'py>(
 ) -> PyResult<Bound<'py, PyModule>> {
     let py = engine.py();
     let module = submodule(engine, "blocks")?;
-    // `Tuple[Charge, ...]`, the very alias the prototype defines.
+    // `tuple[Charge, ...]`, the very alias the prototype defines.
     let block_key = py
-        .import("typing")?
-        .getattr("Tuple")?
+        .get_type::<PyTuple>()
         .get_item((typing.getattr("Charge")?, py.Ellipsis()))?;
     module.add("BlockKey", block_key)?;
     module.add_class::<PyBlockSchema>()?;

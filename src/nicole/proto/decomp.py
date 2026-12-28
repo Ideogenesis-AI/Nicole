@@ -55,20 +55,23 @@ decomp(T, axes, mode="SVD", flow="><", itag=None, trunc=None)
 
 from __future__ import annotations
 
-from typing import Dict, List, Literal, NamedTuple, Sequence, Tuple, MutableMapping
-from typing import Any, Iterator, Optional, Union
 import contextlib
 import logging
 import math
+from collections.abc import Iterator, MutableMapping, Sequence
+from typing import (
+    Any,
+    Literal,
+    NamedTuple,
+)
 
 import torch
 
 from .blocks import BlockKey
 from .index import Index
-from .tensor import Tensor
-from .typing import Direction, Sector
-from .typing import real_dtype_for
 from .symmetry import delegate as dg
+from .tensor import Tensor
+from .typing import Direction, Sector, real_dtype_for
 
 # Library logger: deliberately left without a handler or a level, so its records
 # stay inert until the application configures logging.getLogger("nicole").
@@ -92,7 +95,7 @@ _WEIGHT_CUTOFF = 1e-14
 _TRUNC_KEYS = frozenset({"nkeep", "thresh", "oversample", "niter", "seed"})
 
 
-def _check_trunc(trunc: Optional[Dict[str, Any]]) -> None:
+def _check_trunc(trunc: dict[str, Any] | None) -> None:
     """Refuse a `trunc` of `svd` or `decomp` that is not a dict of known keys.
 
     The randomized engine's tuning shares this dict, so its keys are accepted
@@ -101,7 +104,7 @@ def _check_trunc(trunc: Optional[Dict[str, Any]]) -> None:
     if trunc is None:
         return
     if not isinstance(trunc, dict):
-        raise ValueError("trunc must be a dict with keys 'nkeep' and/or 'thresh'")
+        raise TypeError("trunc must be a dict with keys 'nkeep' and/or 'thresh'")
     unsupported = set(trunc.keys()) - _TRUNC_KEYS
     if unsupported:
         raise ValueError(
@@ -110,7 +113,7 @@ def _check_trunc(trunc: Optional[Dict[str, Any]]) -> None:
         )
 
 
-def _describe_matrix(mat: torch.Tensor, sector: Optional[Any]) -> str:
+def _describe_matrix(mat: torch.Tensor, sector: Any | None) -> str:
     """Format a matrix's identity for a diagnostic log record."""
     where = "weight matrix" if sector is None else f"sector {sector}"
     return f"{where}, shape {tuple(mat.shape)}, dtype {mat.dtype}, device {mat.device}"
@@ -122,7 +125,7 @@ def _rsvd_matrix(
     *, # keyword-only arguments
     oversample: int = RSVD_OVERSAMPLE,
     niter: int = RSVD_NITER,
-) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     """Randomized SVD of a single matrix, in the layout `torch.linalg.svd` returns.
 
     Thin adapter over `torch.svd_lowrank`, which implements Algorithm 5.1 of Halko,
@@ -164,8 +167,8 @@ def _rsvd_matrix(
 def _svd_robust(
     mat: torch.Tensor,
     *, # keyword-only arguments
-    sector: Optional[Any] = None,
-) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, List[str]]:
+    sector: Any | None = None,
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, list[str]]:
     """SVD of a single matrix, retrying through a fallback ladder on non-convergence.
 
     `torch.linalg.svd` can fail to converge on badly scaled or near-degenerate
@@ -212,7 +215,7 @@ def _svd_robust(
             _describe_matrix(mat, sector), primary,
         )
 
-    fallbacks: List[str] = []
+    fallbacks: list[str] = []
 
     if mat.is_cuda:
         fallbacks.append("gesvd")
@@ -221,7 +224,9 @@ def _svd_robust(
             logger.debug("Recovered with the gesvd driver (%s).", _describe_matrix(mat, sector))
             return U, s, Vh, fallbacks
         except torch.linalg.LinAlgError as exc:
-            logger.debug("The gesvd driver also failed (%s): %s.", _describe_matrix(mat, sector), exc)
+            logger.debug(
+                "The gesvd driver also failed (%s): %s.", _describe_matrix(mat, sector), exc
+            )
 
     fallbacks.append("full_rank_rsvd")
     try:
@@ -243,7 +248,7 @@ def _svd_robust(
     ) from primary
 
 
-def _rsvd_budget(ranks: Dict[tuple, int], nkeep: int) -> Dict[tuple, int]:
+def _rsvd_budget(ranks: dict[tuple, int], nkeep: int) -> dict[tuple, int]:
     """Split a global `nkeep` budget into a per-sector target rank.
 
     A randomized SVD must be told its target rank before it runs, but `nkeep` is a
@@ -286,7 +291,7 @@ def _rsvd_budget(ranks: Dict[tuple, int], nkeep: int) -> Dict[tuple, int]:
 
 
 @contextlib.contextmanager
-def _rsvd_rng(device: torch.device, seed: Optional[int]) -> Iterator[None]:
+def _rsvd_rng(device: torch.device, seed: int | None) -> Iterator[None]:
     """Seed the global RNG for a randomized decomposition, then restore it.
 
     `torch.svd_lowrank` draws its test matrix from the global generator and takes no
@@ -305,7 +310,7 @@ def _rsvd_rng(device: torch.device, seed: Optional[int]) -> Iterator[None]:
         yield
 
 
-def _axis_position(T: Tensor, axis: Union[int, str]) -> int:
+def _axis_position(T: Tensor, axis: int | str) -> int:
     """Resolve an axis of a tensor, an integer position or an itag, to its position."""
     if isinstance(axis, str):
         # Check for ambiguity: ensure the itag appears exactly once
@@ -341,14 +346,14 @@ class _Piece(NamedTuple):
     """
 
     key: BlockKey
-    shape: Tuple[int, ...]
-    weights: Optional[torch.Tensor]
+    shape: tuple[int, ...]
+    weights: torch.Tensor | None
 
 
 def _row_sectors(
     T: Tensor,
     canonical: bool = True,
-) -> Dict[Any, Tuple[torch.Tensor, List[_Piece]]]:
+) -> dict[Any, tuple[torch.Tensor, list[_Piece]]]:
     """Return the matrix of each row sector of a tensor, with the blocks it stacks.
 
     The first axis of `T` forms the rows and all others the columns. The blocks
@@ -364,7 +369,7 @@ def _row_sectors(
     scale, so that the components are orthogonal columns. The maps are linear in
     the data, so gradients flow through them.
     """
-    sectors: Dict[Any, Tuple[List[torch.Tensor], List[_Piece]]] = {}
+    sectors: dict[Any, tuple[list[torch.Tensor], list[_Piece]]] = {}
     for key, arr in T.data.items():
         if T.intw is None or not canonical:
             weights = None if T.intw is None else T.intw[key].weights
@@ -394,7 +399,7 @@ def _right_factor(
     T: Tensor,
     bond: Index,
     itag: str,
-    sectors: Dict[Any, Tuple[torch.Tensor, List[_Piece]]],
+    sectors: dict[Any, tuple[torch.Tensor, list[_Piece]]],
 ) -> Tensor:
     """Assemble the right factor of a decomposition, inverting `_row_sectors`.
 
@@ -403,8 +408,8 @@ def _right_factor(
     place of the row index of `T`, and keeps its blocks and, for a generic group,
     the specifications of their intertwiners, with the weights of the pieces.
     """
-    data: Dict[BlockKey, torch.Tensor] = {}
-    intw: Optional[Dict[BlockKey, dg.Bridge]] = None if T.intw is None else {}
+    data: dict[BlockKey, torch.Tensor] = {}
+    intw: dict[BlockKey, dg.Bridge] | None = None if T.intw is None else {}
     for rows, pieces in sectors.values():
         start = 0
         for piece in pieces:
@@ -420,9 +425,9 @@ def _right_factor(
 
 
 def _build_matrix(
-    indices: Tuple[Index, Index],
-    itags: Tuple[str, str],
-    blocks: Dict[BlockKey, torch.Tensor],
+    indices: tuple[Index, Index],
+    itags: tuple[str, str],
+    blocks: dict[BlockKey, torch.Tensor],
     dtype: torch.dtype,
     device: torch.device,
 ) -> Tensor:
@@ -436,8 +441,8 @@ def _build_matrix(
     if group.is_abelian:
         return Tensor(indices=indices, itags=itags, data=dict(blocks), dtype=dtype)
     directions = [index.direction for index in indices]
-    data: Dict[BlockKey, torch.Tensor] = {}
-    intw: Dict[BlockKey, dg.Bridge] = {}
+    data: dict[BlockKey, torch.Tensor] = {}
+    intw: dict[BlockKey, dg.Bridge] = {}
     for key, mat in blocks.items():
         weights = torch.full(
             (1, 1), math.sqrt(group.irrep_dim(key[0])), dtype=dtype, device=device
@@ -449,13 +454,13 @@ def _build_matrix(
 
 def svd(
     T: Tensor,
-    axis: Union[int, str],
-    trunc: Optional[Dict[str, Union[int, float]]] = None,
+    axis: int | str,
+    trunc: dict[str, int | float] | None = None,
     *, # keyword-only arguments
     requires_info: bool = False,
     engine: Literal["exact", "random"] = "exact",
-) -> Tuple[Tensor, MutableMapping[BlockKey, torch.Tensor], Tensor] \
-   | Tuple[Tensor, MutableMapping[BlockKey, torch.Tensor], Tensor, Dict[str, Any]]:
+) -> tuple[Tensor, MutableMapping[BlockKey, torch.Tensor], Tensor] \
+   | tuple[Tensor, MutableMapping[BlockKey, torch.Tensor], Tensor, dict[str, Any]]:
     """Perform a symmetry-preserving SVD separating one axis from all others.
 
     Parameters
@@ -512,11 +517,11 @@ def svd(
     Raises
     ------
     ValueError
-        If trunc format is invalid or contains unsupported modes, if engine is not
-        "exact" or "random", if engine="random" is used without `trunc["nkeep"]`, or
-        if the axis is invalid or ambiguous.
+        If trunc contains unsupported modes, if engine is not "exact" or "random",
+        if engine="random" is used without `trunc["nkeep"]`, or if the axis is
+        invalid or ambiguous.
     TypeError
-        If the axis is neither an `int` nor a `str`.
+        If the axis is neither an `int` nor a `str`, or if `trunc` is not a dict.
     torch.linalg.LinAlgError
         If a sector fails to converge and no step of the fallback ladder succeeds.
     
@@ -622,17 +627,17 @@ def svd(
     _discarded_sq = 0.0  # Σ_q d_q Σ_dropped s²
     _total_sq = 0.0      # Σ_q d_q Σ_all s²
     # Sectors that needed the fallback ladder, mapped to the steps they took.
-    fallbacks: Dict[tuple, List[str]] = {}
+    fallbacks: dict[tuple, list[str]] = {}
     
     # The randomized engine needs a per-sector target rank before it runs, so the
     # global "nkeep" budget is split up front, off the block shapes alone.
-    rsvd_budget: Dict[tuple, int] = {}
+    rsvd_budget: dict[tuple, int] = {}
     if engine == "random":
         rsvd_budget = _rsvd_budget(
             {key: min(mat.shape) for key, mat in normalized.items()}, int(trunc["nkeep"])
         )
     
-    triplets: Dict[BlockKey, Tuple[torch.Tensor, torch.Tensor, torch.Tensor]] = {}
+    triplets: dict[BlockKey, tuple[torch.Tensor, torch.Tensor, torch.Tensor]] = {}
     # Seeding is a property of the whole decomposition, not of one sector, so the
     # fork wraps the entire loop. It is a no-op unless a seed was supplied.
     with _rsvd_rng(M.device, rsvd_seed if engine == "random" else None):
@@ -683,7 +688,7 @@ def svd(
             for val, key, _ in ranked[nkeep:]:
                 _discarded_sq += multiplicity(key) * val ** 2
         
-        kept: Dict[BlockKey, List[int]] = {}
+        kept: dict[BlockKey, list[int]] = {}
         for _, key, i in ranked[:nkeep]:
             kept.setdefault(key, []).append(i)
         triplets = {
@@ -707,7 +712,7 @@ def svd(
     real_dtype = real_dtype_for(M.dtype)
     target_dtype = torch.promote_types(real_dtype, torch.float32) \
         if real_dtype is torch.float32 else torch.promote_types(real_dtype, torch.float64)
-    S_blocks: Dict[BlockKey, torch.Tensor] = {
+    S_blocks: dict[BlockKey, torch.Tensor] = {
         (key[0], key[0]): s.to(dtype=target_dtype) for key, (_, s, _) in triplets.items()
     }
     # The bond points against the row index, its sector of charge q holding the
@@ -737,7 +742,7 @@ def svd(
         # An identically-zero tensor has no spectrum to lose, so report 0
         # to avoid dividing by zero.
         dw = _discarded_sq / _total_sq if _total_sq > 0.0 else 0.0
-        info: Dict[str, Any] = {
+        info: dict[str, Any] = {
             "discarded_weight": dw,
             "engine": engine,
             "fallbacks": fallbacks,
@@ -748,7 +753,7 @@ def svd(
     return U_tensor, S_blocks, Vh_tensor
 
 
-def qr(T: Tensor, axis: Union[int, str]) -> Tuple[Tensor, Tensor]:
+def qr(T: Tensor, axis: int | str) -> tuple[Tensor, Tensor]:
     """Perform a symmetry-preserving QR decomposition separating one axis from all others.
 
     Parameters
@@ -821,11 +826,11 @@ def qr(T: Tensor, axis: Union[int, str]) -> Tuple[Tensor, Tensor]:
 
 def eig(
     T: Tensor,
-    itag: Optional[str] = None,
+    itag: str | None = None,
     order: Literal["ascend", "descend"] = "ascend",
-    trunc: Optional[Dict[str, Union[int, float]]] = None,
+    trunc: dict[str, int | float] | None = None,
     is_hermitian: bool = False,
-) -> Tuple[Tensor, MutableMapping[BlockKey, torch.Tensor]]:
+) -> tuple[Tensor, MutableMapping[BlockKey, torch.Tensor]]:
     """Perform eigenvalue decomposition of a square matrix tensor.
 
     Parameters
@@ -868,8 +873,10 @@ def eig(
     Raises
     ------
     ValueError
-        If T is not a square matrix, or if indices are not compatible,
-        or if trunc format is invalid or contains unsupported modes.
+        If T is not a square matrix, if indices are not compatible,
+        or if trunc contains unsupported modes.
+    TypeError
+        If `trunc` is not a dict.
     
     Notes
     -----
@@ -937,19 +944,21 @@ def eig(
     # Validate trunc parameter
     if trunc is not None:
         if not isinstance(trunc, dict):
-            raise ValueError("trunc must be a dict with keys 'nkeep' and/or 'thresh'")
+            raise TypeError("trunc must be a dict with keys 'nkeep' and/or 'thresh'")
         
         unsupported = set(trunc.keys()) - {"nkeep", "thresh"}
         if unsupported:
-            raise ValueError(f"Invalid truncation mode(s): {unsupported}. Must be 'nkeep' or 'thresh'")
+            raise ValueError(
+                f"Invalid truncation mode(s): {unsupported}. Must be 'nkeep' or 'thresh'"
+            )
     
     # Set bond tag
     bond_tag = itag if itag is not None else "_bond_eig"
     
     # Perform eigendecomposition block by block
     # Only diagonal blocks (same charge) can exist for square matrix
-    eig_results: Dict[tuple, Tuple[torch.Tensor, torch.Tensor]] = {}
-    bond_charge_dims: Dict[tuple, int] = {}
+    eig_results: dict[tuple, tuple[torch.Tensor, torch.Tensor]] = {}
+    bond_charge_dims: dict[tuple, int] = {}
     
     for key, arr in T.data.items():
         q_row = key[0]
@@ -1007,7 +1016,7 @@ def eig(
         # For "descend": keep largest (most positive) eigenvalues
         # For "ascend": keep smallest (most negative) eigenvalues
         all_eigenvalues.sort(key=lambda x: x[0], reverse=(order == "descend"))
-        keep_set = set((q, idx) for _, q, idx in all_eigenvalues[:trunc["nkeep"]])
+        keep_set = {(q, idx) for _, q, idx in all_eigenvalues[:trunc["nkeep"]]}
         
         # Apply truncation to each block
         new_eig_results = {}
@@ -1029,13 +1038,15 @@ def eig(
         bond_charge_dims = new_bond_charge_dims
     
     # Build bond index with sectors from charges
-    bond_sectors = tuple(Sector(q, d) for q, d in sorted(bond_charge_dims.items(), key=lambda x: str(x[0])))
+    bond_sectors = tuple(
+        Sector(q, d) for q, d in sorted(bond_charge_dims.items(), key=lambda x: str(x[0]))
+    )
     bond_direction = row_index.direction.reverse()
     bond_index = Index(direction=bond_direction, group=row_index.group, sectors=bond_sectors)
     
     # Construct output blocks
-    U_blocks: Dict[BlockKey, torch.Tensor] = {}
-    D_blocks: Dict[BlockKey, torch.Tensor] = {}
+    U_blocks: dict[BlockKey, torch.Tensor] = {}
+    D_blocks: dict[BlockKey, torch.Tensor] = {}
     
     # Choose dtype based on the solver used.
     # eigh (is_hermitian=True) always returns real eigenvalues, but eigenvectors
@@ -1063,7 +1074,7 @@ def eig(
     # Build identity-like intertwiner for non-Abelian (SU(2)) tensors.
     # Iterates over bond_charge_dims (post-truncation), so nkeep truncation is
     # automatically handled without a separate guard.
-    U_intw: Optional[Dict[BlockKey, dg.Bridge]] = None
+    U_intw: dict[BlockKey, dg.Bridge] | None = None
     if not T.group.is_abelian:
         U_intw = {}
         for q in bond_charge_dims:
@@ -1083,7 +1094,7 @@ def eig(
     return U_tensor, D_blocks
 
 
-def _row_positions(T: Tensor, axes: Union[int, str, Sequence[Union[int, str]]]) -> List[int]:
+def _row_positions(T: Tensor, axes: int | str | Sequence[int | str]) -> list[int]:
     """Resolve the axes that `decomp` puts on the rows to sorted positions."""
     from .reshape import _resolve_axes
 
@@ -1106,10 +1117,10 @@ def _decomp_axis(
     axis: int,
     mode: str,
     flow: str,
-    bond_tags: Tuple[str, str],
-    trunc: Optional[Dict[str, Union[int, float]]],
-) -> Union[Tuple[Tensor, Tensor], Tuple[Tensor, Tensor, Tensor]]:
-    """Run `decomp` with the single axis `axis` on the rows, a validated upper-case mode and flow."""
+    bond_tags: tuple[str, str],
+    trunc: dict[str, int | float] | None,
+) -> tuple[Tensor, Tensor] | tuple[Tensor, Tensor, Tensor]:
+    """Run `decomp` on the rows of one axis, with a validated upper-case mode and flow."""
     # Import here to avoid circular dependency
     from .maneuver import capcup
 
@@ -1188,7 +1199,7 @@ def _decomp_axis(
     
     elif mode == "UR":
         # Multiply singular values into Vh to get R = S*Vh
-        R_blocks: Dict[BlockKey, torch.Tensor] = {}
+        R_blocks: dict[BlockKey, torch.Tensor] = {}
         
         for key, vh_block in Vh.data.items():
             # key = (q_bond, q_col)
@@ -1218,7 +1229,7 @@ def _decomp_axis(
         return U, R_tensor
     
     # mode == "LV": multiply singular values into U to get L = U*S
-    L_blocks: Dict[BlockKey, torch.Tensor] = {}
+    L_blocks: dict[BlockKey, torch.Tensor] = {}
     
     for key, u_block in U.data.items():
         # key = (q_row, q_bond)
@@ -1250,12 +1261,12 @@ def _decomp_axis(
 
 def decomp(
     T: Tensor,
-    axes: Union[int, str, Sequence[Union[int, str]]],
+    axes: int | str | Sequence[int | str],
     mode: str = "SVD",
     flow: str = "><",
-    itag: Optional[Union[str, Tuple[str, str]]] = None,
-    trunc: Optional[Dict[str, Union[int, float]]] = None
-) -> Union[Tuple[Tensor, Tensor], Tuple[Tensor, Tensor, Tensor]]:
+    itag: str | tuple[str, str] | None = None,
+    trunc: dict[str, int | float] | None = None
+) -> tuple[Tensor, Tensor] | tuple[Tensor, Tensor, Tensor]:
     """Perform tensor decomposition with flexible output modes.
     
     Parameters
@@ -1315,7 +1326,7 @@ def decomp(
         if the axes are invalid or cover every axis of `T`,
         or if mode="RSVD" is used without `trunc["nkeep"]`
     TypeError
-        If an axis is neither an `int` nor a `str`.
+        If an axis is neither an `int` nor a `str`, or if `trunc` is not a dict.
     
     Examples
     --------
@@ -1372,6 +1383,8 @@ def decomp(
         return _decomp_axis(T, rows[0], mode.upper(), flow, bond_tags, trunc)
     # Rows of several axes are merged compactly, so no row is zero by symmetry
     # alone. The merged index comes first.
-    M, row_map = merge_axes(T, rows, merged_tag="_decomp_rows_", direction=Direction.OUT, compact=True)
+    M, row_map = merge_axes(
+        T, rows, merged_tag="_decomp_rows_", direction=Direction.OUT, compact=True
+    )
     first, *rest = _decomp_axis(M, 0, mode.upper(), flow, bond_tags, trunc)
     return (split_axis(first, 0, row_map), *rest)

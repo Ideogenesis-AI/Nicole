@@ -36,14 +36,12 @@ Key responsibilities
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from itertools import product
-from typing import Dict, Sequence, Tuple
 
-from .typing import Charge, Direction, Sector
 from .symmetry.base import SymmetryGroup
-from .symmetry.product import ProductGroup
-
+from .typing import Charge, Direction, Sector
 
 
 @dataclass(frozen=True)
@@ -74,11 +72,11 @@ class Index:
 
     direction: Direction
     group: SymmetryGroup
-    sectors: Tuple[Sector, ...] = field(default_factory=tuple)
+    sectors: tuple[Sector, ...] = field(default_factory=tuple)
 
     def __post_init__(self) -> None:
         """Validate sector charges and dimensions at construction time."""
-        seen: Dict[Charge, int] = {}
+        seen: dict[Charge, int] = {}
         for s in self.sectors:
             self.group.validate_charge(s.charge)
             if s.dim <= 0:
@@ -118,11 +116,11 @@ class Index:
         )
         return Index(new_direction, self.group, new_sectors)
 
-    def sector_dim_map(self) -> Dict[Charge, int]:
+    def sector_dim_map(self) -> dict[Charge, int]:
         """Map each sector's charge to its dimension for quick lookups."""
         return {s.charge: s.dim for s in self.sectors}
 
-    def charges(self) -> Tuple[Charge, ...]:
+    def charges(self) -> tuple[Charge, ...]:
         """Return the immutable sequence of charges carried by this index."""
         return tuple(s.charge for s in self.sectors)
 
@@ -168,7 +166,7 @@ def combine_indices(direction: Direction, *inds: Index) -> Index:
     # Fuse the charges from each component index using the group's fusion rule,
     # keeping track of the cumulative dimension contributed by the block tuple.
     # Apply direction-aware charge contributions: OUT uses charge as-is, IN uses dual.
-    charge_to_dim: Dict[Charge, int] = {}
+    charge_to_dim: dict[Charge, int] = {}
 
     # Branch based on group type
     if group.is_abelian:
@@ -178,7 +176,11 @@ def combine_indices(direction: Direction, *inds: Index) -> Index:
             total_contrib = group.neutral
             dim = 1
             for ind, sector in zip(inds, sectors_tuple):
-                contrib = sector.charge if ind.direction == Direction.IN else group.dual(sector.charge)
+                contrib = (
+                    sector.charge
+                    if ind.direction == Direction.IN
+                    else group.dual(sector.charge)
+                )
                 total_contrib = group.fuse_unique(total_contrib, contrib)
                 dim *= sector.dim
             
@@ -190,8 +192,16 @@ def combine_indices(direction: Direction, *inds: Index) -> Index:
         ind1, ind2 = inds
         for sector1, sector2 in product(ind1.sectors, ind2.sectors):
             # Compute direction-aware contributions
-            contrib1 = sector1.charge if ind1.direction == Direction.IN else group.dual(sector1.charge)
-            contrib2 = sector2.charge if ind2.direction == Direction.IN else group.dual(sector2.charge)
+            contrib1 = (
+                sector1.charge
+                if ind1.direction == Direction.IN
+                else group.dual(sector1.charge)
+            )
+            contrib2 = (
+                sector2.charge
+                if ind2.direction == Direction.IN
+                else group.dual(sector2.charge)
+            )
             
             # Get all possible fusion channels
             channels = group.fuse_channels(contrib1, contrib2)
@@ -209,7 +219,7 @@ def combine_indices(direction: Direction, *inds: Index) -> Index:
     return Index(direction=direction, group=group, sectors=sectors)
 
 
-def split_index(parent: Index, parts: Sequence[Index]) -> Tuple[Index, ...]:
+def split_index(parent: Index, parts: Sequence[Index]) -> tuple[Index, ...]:
     """Validate that `parts` can be combined back into `parent`.
 
     This helper mirrors `combine_indices` by fusing the proposed child indices

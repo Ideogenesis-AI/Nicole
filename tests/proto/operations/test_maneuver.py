@@ -39,13 +39,15 @@ import pytest
 import torch
 import yuzuha
 
+# isort: off
+from nicole import U1Group, ProductGroup
+# isort: on
+
 from nicole import (
     Direction,
     Index,
-    ProductGroup,
     Sector,
     Tensor,
-    U1Group,
     allclose,
     conj,
     permute,

@@ -27,9 +27,13 @@ multiplicity and a sign suffix.
 import pytest
 import torch
 
-from nicole import Direction, Index, Tensor, U1Group, Z2Group, Sector
+# isort: off
+from nicole import U1Group, Z2Group
 from nicole.symmetry.unitary import SU2Group
 from nicole.symmetry.product import ProductGroup
+# isort: on
+
+from nicole import Direction, Index, Sector, Tensor
 from nicole.proto.display import (
     _charge_components,
     _format_bytes,
@@ -39,7 +43,6 @@ from nicole.proto.display import (
     index_summary,
     tensor_summary,
 )
-
 
 # =======================================================
 #                    formatting helpers

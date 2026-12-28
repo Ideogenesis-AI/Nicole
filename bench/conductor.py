@@ -42,14 +42,11 @@ converges to
 """
 
 import time
-from typing import Tuple
 
 import numpy as np
-
-from nicole import Tensor, load_space
-from nicole import einsum, identity, isometry, diag
 from nicole.decomp import eig
 
+from nicole import Tensor, diag, einsum, identity, isometry, load_space
 
 _ABELIAN_SYMMETRIES    = ("U1,U1", "Z2,U1")
 _NONABELIAN_SYMMETRIES = ("U1,SU2", "Z2,SU2")
@@ -155,7 +152,7 @@ def iter_diag_band(
     t: float = 1.0,
     symmetry: str = "U1,U1",
     verbose: bool = True,
-) -> Tuple[np.ndarray, np.ndarray, list]:
+) -> tuple[np.ndarray, np.ndarray, list]:
     """Run iterative diagonalization for the free spinful tight-binding (band) chain.
 
     Parameters
@@ -253,6 +250,7 @@ def iter_diag_band(
 
     Eg         = np.zeros(N)
     bond_index = None
+    Hprev      = None
     mps        = []
     ZFprev     = None   # accumulated (Z × F) at the left-block edge
 

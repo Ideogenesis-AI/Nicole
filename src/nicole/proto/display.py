@@ -43,18 +43,21 @@ from traditional workflows.
 
 from __future__ import annotations
 
-from typing import Iterable, List, Mapping, Optional, Sequence, Tuple
+from collections.abc import Mapping, Sequence
 
 import torch
 
-from .index import Index
+# isort: off
 from .symmetry.base import AbelianGroup
 from .symmetry.abelian import U1Group
 from .symmetry.product import ProductGroup
+# isort: on
+
+from .index import Index
 from .typing import Charge, Direction
 
 
-def _charge_components(charge: Charge) -> Tuple:
+def _charge_components(charge: Charge) -> tuple:
     """Normalise a charge to a tuple of components."""
     if isinstance(charge, tuple):
         return charge
@@ -127,14 +130,14 @@ def _format_count_list(counts: Sequence[int]) -> str:
 def tensor_summary(
     indices: Sequence[Index],
     itags: Sequence[str],
-    data: Mapping[Tuple[Charge, ...], torch.Tensor],
+    data: Mapping[tuple[Charge, ...], torch.Tensor],
     intw = None,
     dtype: torch.dtype = torch.float64,
     label: str = "Tensor",
     norm: float = 0.0,
-    sorted_keys: Sequence[Tuple[Charge, ...]] = None,
-    max_lines: Optional[int] = 9,
-    block_ids: Optional[Sequence[int]] = None,
+    sorted_keys: Sequence[tuple[Charge, ...]] | None = None,
+    max_lines: int | None = 9,
+    block_ids: Sequence[int] | None = None,
 ) -> str:
     """Create a multi-line summary for a tensor.
 
@@ -182,7 +185,11 @@ def tensor_summary(
         if () in data:
             value = data[()].item()
             # Format value nicely
-            is_complex = value.is_complex() if isinstance(value, torch.Tensor) else isinstance(value, complex)
+            is_complex = (
+                value.is_complex()
+                if isinstance(value, torch.Tensor)
+                else isinstance(value, complex)
+            )
             if is_complex:
                 real_part = f"{value.real:.6g}"
                 imag_part = f"{abs(value.imag):.6g}"
@@ -192,7 +199,9 @@ def tensor_summary(
                 value_str = f"{value:.6g}"
             dtype_name = str(dtype).replace('torch.', '')
             info_line = f"\n  info:  0x {{ 1 x 0 }},   {label}"
-            data_line = f"  data:  0-D {dtype_name} ({_format_bytes(total_bytes)})    [ {value_str} ]"
+            data_line = (
+                f"  data:  0-D {dtype_name} ({_format_bytes(total_bytes)})    [ {value_str} ]"
+            )
             return info_line + "\n" + data_line
         else:
             # Empty scalar
@@ -241,7 +250,7 @@ def tensor_summary(
     block_lines = []
     if data:
         # Determine padding for charges across all keys and positions.
-        components_per_position: List[List[str]] = []
+        components_per_position: list[list[str]] = []
         for key in data:
             # `key` = tuple of charges, one per index. Collect each component string.
             for pos, comps in enumerate(_charge_components(charge) for charge in key):

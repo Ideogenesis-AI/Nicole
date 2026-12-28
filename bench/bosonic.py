@@ -39,15 +39,11 @@ E_exact = 1/4 - ln(2) ≈ -0.443147, which can be used to verify convergence.
 """
 
 import time
-from typing import Tuple
 
 import numpy as np
-
-from nicole import Direction
-from nicole import identity, isometry, diag
-from nicole import einsum, load_space
 from nicole.decomp import eig
 
+from nicole import Direction, diag, einsum, identity, isometry, load_space
 
 
 def disptime(msg):
@@ -62,7 +58,7 @@ def iter_diag_spin(
     spin: float = 0.5,
     symmetry: str = "U1",
     verbose: bool = True
-) -> Tuple[np.ndarray, np.ndarray, list]:
+) -> tuple[np.ndarray, np.ndarray, list]:
     """Run iterative diagonalization for spin chain (Heisenberg model).
     
     Parameters
@@ -124,8 +120,6 @@ def iter_diag_spin(
     if symmetry not in ("U1", "SU2"):
         raise ValueError(f"Unsupported symmetry '{symmetry}'. Use 'U1' or 'SU2'.")
 
-    tol = Nkeep * 100 * np.finfo(float).eps  # numerical tolerance for degeneracy
-    
     # Get local spin space and operators
     Spc, Op = load_space("Spin", symmetry, {"J": spin})
     if symmetry == "U1":
@@ -150,10 +144,9 @@ def iter_diag_spin(
     # Lowest energies at each iteration
     Eg = np.zeros(N)
     
-    # Track the bond index for subsequent iterations
+    # Track the bond index, Hamiltonian, and spin operator for subsequent iterations
     bond_index = None
-    
-    # Initialize Sprev (will be set in first iteration)
+    Hprev = None
     Sprev = None
     
     # Store all AK (isometry) tensors

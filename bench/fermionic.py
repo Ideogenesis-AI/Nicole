@@ -40,13 +40,11 @@ which can be used to verify convergence.
 """
 
 import time
-from typing import Tuple
 
 import numpy as np
-
-from nicole import identity, isometry, diag
-from nicole import einsum, load_space
 from nicole.decomp import eig
+
+from nicole import diag, einsum, identity, isometry, load_space
 
 
 def disptime(msg):
@@ -87,7 +85,7 @@ def iter_diag_ferm(
     t: float = 1.0,
     symmetry: str = "U1",
     verbose: bool = True,
-) -> Tuple[np.ndarray, np.ndarray, list]:
+) -> tuple[np.ndarray, np.ndarray, list]:
     """Run iterative diagonalization for the free fermion tight-binding chain.
 
     Parameters
@@ -147,8 +145,6 @@ def iter_diag_ferm(
     if symmetry not in ("U1", "Z2"):
         raise ValueError(f"Unsupported symmetry '{symmetry}'. Use 'U1' or 'Z2'.")
 
-    tol = Nkeep * 100 * np.finfo(float).eps
-
     # Get local fermionic space and operators
     Spc, Op = load_space("Ferm", symmetry)
     F = Op["F"]       # Annihilation operator: (bra, ket, aux)
@@ -167,6 +163,7 @@ def iter_diag_ferm(
 
     Eg = np.zeros(N)
     bond_index = None
+    Hprev = None
     Fprev = None   # Accumulated annihilation operator on the left-block edge
     mps = []
 

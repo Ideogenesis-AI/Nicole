@@ -35,18 +35,20 @@ a symbol on its first use.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Callable, Optional, Sequence, Tuple, Union
 
 import torch
 import yuzuha
 
-from ..typing import Charge, Direction
-from ..typing import normalize_dtype_for_device
+# isort: off
 from .base import SymmetryGroup
-from .product import ProductGroup
 from .unitary import SU2Group
+from .product import ProductGroup
+# isort: on
+
+from ..typing import Charge, Direction, normalize_dtype_for_device
 
 
 @dataclass(frozen=True)
@@ -162,7 +164,7 @@ class Bridge:
     # therefore not consistent with value-based __eq__, but Bridge is only ever a
     # mapping value (in intw), never a key, so this causes no practical issues.
 
-    def __reduce__(self) -> Tuple[Callable[..., Bridge], Tuple[dict, torch.device]]:
+    def __reduce__(self) -> tuple[Callable[..., Bridge], tuple[dict, torch.device]]:
         """Pickle the Bridge as the dict of `serialize`, rebuilt by `deserialize`."""
         # A `yuzuha.CGSpec` does not pickle, and its edges do.
         return deserialize, (serialize(self), self.device)
@@ -189,8 +191,8 @@ class Bridge:
     
     def to(
         self, 
-        device: Optional[Union[str, torch.device]] = None, 
-        dtype: Optional[torch.dtype] = None
+        device: str | torch.device | None = None, 
+        dtype: torch.dtype | None = None
     ) -> Bridge:
         """Move Bridge to a new device and optionally convert dtype.
         
@@ -456,7 +458,7 @@ class Bridge:
         #   perm = [1, 2, ..., position, 0, position+1, ..., N-1]
         # Its inverse maps position → 0 while shifting everything else:
         #   perm_inv = [position, 0, 1, ..., position-1, position+1, ..., N-1]
-        perm_inv = [position] + list(range(0, position)) + list(range(position + 1, N))
+        perm_inv = [position] + list(range(position)) + list(range(position + 1, N))
         r_array, cgspec_at_0 = yuzuha.fetch_rsymbol(self.cgspec, perm_inv)
         r_symbol = torch.from_numpy(r_array)
         r_symbol = r_symbol.to(device=self.weights.device, dtype=self.weights.dtype)
@@ -469,11 +471,11 @@ class Bridge:
     @staticmethod
     def from_block(
         group: SymmetryGroup,
-        key: Tuple[Charge, ...],
+        key: tuple[Charge, ...],
         directions: Sequence[Direction],
-        weights: Optional[torch.Tensor] = None,
+        weights: torch.Tensor | None = None,
         dtype: torch.dtype = torch.float64,
-        device: Optional[torch.device] = None,
+        device: torch.device | None = None,
     ) -> Bridge:
         """Construct a Bridge from a BlockKey and corresponding directions.
         
@@ -486,7 +488,7 @@ class Bridge:
         group : SymmetryGroup
             The symmetry group. Must be either SU2Group or ProductGroup with
             SU2Group as the last component.
-        key : Tuple[Charge, ...]
+        key : tuple[Charge, ...]
             BlockKey containing one charge per edge. For SU2Group, charges are
             integers (2j values). For ProductGroup with SU(2), charges are tuples
             where the last element is the 2j value.
@@ -670,8 +672,8 @@ def serialize(bridge: Bridge) -> dict:
 
 def deserialize(
     d: dict,
-    device: Union[str, torch.device] = "cpu",
-    dtype: Optional[torch.dtype] = None,
+    device: str | torch.device = "cpu",
+    dtype: torch.dtype | None = None,
 ) -> Bridge:
     """Reconstruct a Bridge from a dict produced by `serialize`.
 
@@ -742,7 +744,7 @@ def compute_xsymbol(
     bridge_b: Bridge,
     axes_a: Sequence[int],
     axes_b: Sequence[int],
-) -> Tuple[torch.Tensor, yuzuha.CGSpec]:
+) -> tuple[torch.Tensor, yuzuha.CGSpec]:
     """Compute X-symbol for contracting two CG tensors.
     
     The X-symbol encodes recoupling coefficients for contracting two CG tensors.
@@ -813,7 +815,7 @@ def compute_xsymbol(
 def compute_rsymbol(
     bridge: Bridge,
     permutation: Sequence[int],
-) -> Tuple[torch.Tensor, yuzuha.CGSpec]:
+) -> tuple[torch.Tensor, yuzuha.CGSpec]:
     """Compute R-symbol for permuting external edges of a CG tensor.
     
     The R-symbol describes how OM indices transform when external edges are

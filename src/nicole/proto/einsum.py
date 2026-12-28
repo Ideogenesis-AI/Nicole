@@ -41,7 +41,6 @@ einsum(equation, *tensors)
 from __future__ import annotations
 
 from collections import Counter
-from typing import List, Tuple
 
 from .contract import contract, trace
 from .tensor import Tensor
@@ -50,8 +49,8 @@ from .typing import promote_tensors
 
 def _parse_equation(
     equation: str,
-    tensors: Tuple[Tensor, ...],
-) -> Tuple[List[str], str]:
+    tensors: tuple[Tensor, ...],
+) -> tuple[list[str], str]:
     """Parse and validate a subscript equation string.
 
     Parameters
@@ -65,7 +64,7 @@ def _parse_equation(
 
     Returns
     -------
-    Tuple[List[str], str]
+    tuple[list[str], str]
         A pair `(input_subs, output_sub)` where `input_subs[i]` is the
         subscript string for `tensors[i]` and `output_sub` is the output
         subscript.
@@ -105,8 +104,8 @@ def _parse_equation(
 
 def _apply_within_trace(
     tensor: Tensor,
-    sub: List[str],
-) -> Tuple[Tensor, List[str]]:
+    sub: list[str],
+) -> tuple[Tensor, list[str]]:
     """Trace any repeated subscript letters within a single tensor.
 
     Scans `sub` for letters that appear exactly twice and collects them as
@@ -125,7 +124,7 @@ def _apply_within_trace(
 
     Returns
     -------
-    Tuple[Tensor, List[str]]
+    tuple[Tensor, list[str]]
         The traced tensor and the updated subscript list with the traced
         axes removed.
 
@@ -136,7 +135,7 @@ def _apply_within_trace(
     """
     counts = Counter(sub)
 
-    pairs: List[Tuple[int, int]] = []
+    pairs: list[tuple[int, int]] = []
     traced_positions: set = set()
 
     for letter, count in counts.items():
@@ -163,7 +162,7 @@ def _apply_within_trace(
 
 def _apply_output_permutation(
     tensor: Tensor,
-    current_sub: List[str],
+    current_sub: list[str],
     output_sub: str,
 ) -> Tensor:
     """Permute axes of `tensor` so that they match `output_sub`.
@@ -307,7 +306,7 @@ def einsum(equation: str, *tensors: Tensor) -> Tensor:
     input_subs_raw, output_sub = _parse_equation(equation, tensors)
 
     # Pre-process: trace any repeated letters within each individual tensor.
-    processed: List[Tuple[Tensor, List[str]]] = []
+    processed: list[tuple[Tensor, list[str]]] = []
     for tensor, sub in zip(tensors, input_subs_raw):
         t, s = _apply_within_trace(tensor, list(sub))
         processed.append((t, s))
@@ -327,7 +326,7 @@ def einsum(equation: str, *tensors: Tensor) -> Tensor:
         # Letters shared between current and next that are absent from the
         # output subscript are contracted at this step.
         seen: set = set()
-        contract_letters: List[str] = []
+        contract_letters: list[str] = []
         for letter in current_sub:
             if letter in next_sub_set and letter not in output_set and letter not in seen:
                 contract_letters.append(letter)

@@ -30,8 +30,20 @@ import sys
 import pytest
 import torch
 
-from nicole import Direction, Index, Sector, SU2Group, Tensor, U1Group
-from nicole import diag, identity, isometry, oplus
+# isort: off
+from nicole import U1Group, SU2Group
+# isort: on
+
+from nicole import (
+    Direction,
+    Index,
+    Sector,
+    Tensor,
+    diag,
+    identity,
+    isometry,
+    oplus,
+)
 from nicole.proto.blocks import BlockSchema
 from nicole.proto.symmetry import delegate as dg
 

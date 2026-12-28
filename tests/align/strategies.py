@@ -63,15 +63,16 @@ drawn by torch from the seed, so both implementations receive the same values.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from types import ModuleType
-from typing import Any, Callable, Optional, Tuple, Union
+from typing import Any
 
 import torch
 from hypothesis import strategies as st
 
-Spec = Union[str, tuple]
-IndexSpec = Tuple[Spec, int, Tuple[Tuple[Any, int], ...]]
-BridgeSpec = Tuple[Tuple[int, ...], Tuple[int, ...], int]
+Spec = str | tuple
+IndexSpec = tuple[Spec, int, tuple[tuple[Any, int], ...]]
+BridgeSpec = tuple[tuple[int, ...], tuple[int, ...], int]
 
 ABELIAN = ("U1Group", "Z2Group")
 ELEMENTARY = ABELIAN + ("SU2Group",)
@@ -172,7 +173,7 @@ def build_index(nicole: ModuleType, spec: IndexSpec) -> Any:
 
 
 @st.composite
-def index_specs(draw: Callable, group: Optional[Spec] = None, max_size: int = 4) -> IndexSpec:
+def index_specs(draw: Callable, group: Spec | None = None, max_size: int = 4) -> IndexSpec:
     """An index of distinct valid charges, of a drawn group unless `group` is given."""
     group = draw(specs) if group is None else group
     sectors = draw(
@@ -190,7 +191,7 @@ seeds = st.integers(0, 2**16)
 num_components = st.integers(1, 3)
 
 
-def coupled_totals(spins: Tuple[int, ...]) -> list[int]:
+def coupled_totals(spins: tuple[int, ...]) -> list[int]:
     """The doubled spins that edges of the given doubled spins couple to, ascending."""
     reachable = {spins[0]}
     for two_j in spins[1:]:
@@ -202,7 +203,7 @@ def coupled_totals(spins: Tuple[int, ...]) -> list[int]:
 
 @st.composite
 def bridge_specs(
-    draw: Callable, min_size: int = 2, max_size: int = 4, first: Optional[int] = None
+    draw: Callable, min_size: int = 2, max_size: int = 4, first: int | None = None
 ) -> BridgeSpec:
     """A bridge of edges that couple to a singlet, the first of spin `first` if given."""
     size = draw(st.integers(min_size, max_size))

@@ -48,17 +48,15 @@ capcup(A, axis_a, B, axis_b)
 from __future__ import annotations
 
 import math
-from typing import Dict, Sequence, Tuple, Union, Optional
+from collections.abc import Sequence
 
 import torch
 
 from .blocks import BlockKey, BlockSchema
 from .index import Index
-from .tensor import Tensor
-from .typing import Charge, Sector
-from .typing import normalize_dtype_for_device
-from .typing import promote_tensors
 from .symmetry import delegate as dg
+from .tensor import Tensor
+from .typing import Charge, Sector, normalize_dtype_for_device, promote_tensors
 
 
 def allclose(A: Tensor, B: Tensor, rtol: float = 1e-5, atol: float = 1e-8) -> bool:
@@ -158,9 +156,9 @@ def conj(tensor: Tensor) -> Tensor:
     new_indices = tuple(idx.flip() for idx in tensor.indices)
     
     # Update intw with flipped directions
-    new_intw: Optional[Dict[BlockKey, dg.Bridge]] = None
+    new_intw: dict[BlockKey, dg.Bridge] | None = None
     if tensor.intw is not None:
-        new_intw: Dict[BlockKey, dg.Bridge] = {}
+        new_intw: dict[BlockKey, dg.Bridge] = {}
         for key, bridge in tensor.intw.items():
             new_intw[key] = bridge.conj()
     
@@ -212,7 +210,7 @@ def permute(tensor: Tensor, order: Sequence[int]) -> Tensor:
     
     new_indices = tuple(tensor.indices[i] for i in order)
     new_itags = tuple(tensor.itags[i] for i in order)
-    new_data: Dict[BlockKey, torch.Tensor] = {}
+    new_data: dict[BlockKey, torch.Tensor] = {}
     
     # Permute data blocks (clone for independence)
     if tensor.intw is not None:
@@ -228,9 +226,9 @@ def permute(tensor: Tensor, order: Sequence[int]) -> Tensor:
             new_data[new_key] = torch.permute(arr, order).clone()
     
     # Update intw with R-symbols for non-Abelian case
-    new_intw: Optional[Dict[BlockKey, dg.Bridge]] = None
+    new_intw: dict[BlockKey, dg.Bridge] | None = None
     if tensor.intw is not None:
-        new_intw: Dict[BlockKey, dg.Bridge] = {}
+        new_intw: dict[BlockKey, dg.Bridge] = {}
         for key, bridge in tensor.intw.items():
             # Compute R-symbol for this permutation
             r_symbol, spec_permuted = dg.compute_rsymbol(bridge, order)
@@ -274,7 +272,7 @@ def transpose(tensor: Tensor) -> Tensor:
     return permute(tensor, order)
 
 
-def filter_blocks(tensor: Tensor, block_indices: Union[int, Sequence[int]]) -> Tensor:
+def filter_blocks(tensor: Tensor, block_indices: int | Sequence[int]) -> Tensor:
     """Return a new tensor containing only the specified blocks with pruned sectors.
     
     Parameters
@@ -317,7 +315,7 @@ def filter_blocks(tensor: Tensor, block_indices: Union[int, Sequence[int]]) -> T
     new_data = {tensor.key(i): tensor.block(i).clone() for i in block_indices}
     
     # Extract intw for SU(2) tensors (clone weights for independence)
-    new_intw: Optional[Dict[BlockKey, dg.Bridge]] = None
+    new_intw: dict[BlockKey, dg.Bridge] | None = None
     if tensor.intw is not None:
         new_intw = {tensor.key(i): tensor.intw[tensor.key(i)].clone() for i in block_indices}
 
@@ -333,7 +331,7 @@ def filter_blocks(tensor: Tensor, block_indices: Union[int, Sequence[int]]) -> T
 def oplus(
     A: Tensor,
     B: Tensor,
-    axes: Optional[Union[int, str, Sequence[int], Sequence[str]]] = None
+    axes: int | str | Sequence[int] | Sequence[str] | None = None
 ) -> Tensor:
     """Direct sum of two tensors with selective axis merging.
     
@@ -353,7 +351,7 @@ def oplus(
         First tensor
     B : Tensor
         Second tensor
-    axes : Optional[Union[int, str, Sequence[int], Sequence[str]]], default=None
+    axes : int | str | Sequence[int] | Sequence[str] | None, default=None
         Axes to merge. Can be:
         - None: merge all axes (default)
         - Single integer: axis position (e.g., 0)
@@ -416,7 +414,8 @@ def oplus(
     # Step 1: Validate basic compatibility
     if len(A.indices) != len(B.indices):
         raise ValueError(
-            f"Tensors must have the same number of indices, got {len(A.indices)} and {len(B.indices)}"
+            "Tensors must have the same number of indices, "
+            f"got {len(A.indices)} and {len(B.indices)}"
         )
     
     if len(A.indices) == 0:
@@ -503,7 +502,7 @@ def oplus(
     out_indices = []
     # Track sector information for each axis
     # merged_sector_info[axis][charge] = (dim_A, dim_B, dim_total)
-    merged_sector_info: Dict[int, Dict[Charge, Tuple[int, int, int]]] = {}
+    merged_sector_info: dict[int, dict[Charge, tuple[int, int, int]]] = {}
     
     for i in range(n_axes):
         if i in merged_axes:
@@ -558,8 +557,8 @@ def oplus(
     # First, collect all possible charge keys from A and B
     all_charge_keys = set(A.data.keys()) | set(B.data.keys())
     
-    out_data: Dict[BlockKey, torch.Tensor] = {}
-    out_intw: Optional[Dict[BlockKey, dg.Bridge]] = None
+    out_data: dict[BlockKey, torch.Tensor] = {}
+    out_intw: dict[BlockKey, dg.Bridge] | None = None
     
     # Check if we need to handle SU(2) symmetry
     is_abelian = len(A.indices) == 0 or A.indices[0].group.is_abelian
@@ -584,7 +583,9 @@ def oplus(
                     # dim_map is a valid source for the output dimension.
                     dim_map_A = A.indices[i].sector_dim_map()
                     dim_map_B = B.indices[i].sector_dim_map()
-                    out_shape.append(dim_map_A[charge] if charge in dim_map_A else dim_map_B[charge])
+                    out_shape.append(
+                        dim_map_A[charge] if charge in dim_map_A else dim_map_B[charge]
+                    )
             
             # Initialize output block with zeros
             out_block = torch.zeros(out_shape, dtype=A.dtype, device=device)
@@ -626,7 +627,7 @@ def oplus(
                 out_data[charge_key] = out_block
     else:
         # Generic (non-Abelian) case: pad blocks and use block_add
-        out_intw: Dict[BlockKey, dg.Bridge] = {}
+        out_intw: dict[BlockKey, dg.Bridge] = {}
         
         for charge_key in all_charge_keys:
             # Determine output shape for this charge combination
@@ -640,7 +641,9 @@ def oplus(
                     # Use whichever tensor has this charge in its non-merged index.
                     dim_map_A = A.indices[i].sector_dim_map()
                     dim_map_B = B.indices[i].sector_dim_map()
-                    out_shape.append(dim_map_A[charge] if charge in dim_map_A else dim_map_B[charge])
+                    out_shape.append(
+                        dim_map_A[charge] if charge in dim_map_A else dim_map_B[charge]
+                    )
             
             # Pad A's block if it exists
             padded_A = None
@@ -709,11 +712,11 @@ def oplus(
 
 
 def diag(
-    S_blocks: Dict[BlockKey, torch.Tensor],
+    S_blocks: dict[BlockKey, torch.Tensor],
     bond_index: Index,
-    itags: Optional[Tuple[str, str]] = None,
-    dtype: Optional[torch.dtype] = None,
-    device: Optional[torch.device] = None,
+    itags: tuple[str, str] | None = None,
+    dtype: torch.dtype | None = None,
+    device: torch.device | None = None,
 ) -> Tensor:
     """Convert diagonal blocks (from SVD or eig) into a diagonal matrix tensor.
     
@@ -840,7 +843,7 @@ def diag(
     
     if group.is_abelian:
         # Abelian case: standard diagonal matrices
-        diag_blocks: Dict[BlockKey, torch.Tensor] = {}
+        diag_blocks: dict[BlockKey, torch.Tensor] = {}
         for key, vec_array in S_blocks.items():
             # Create diagonal matrix from 1D array
             if dtype_or_device_differs:
@@ -855,8 +858,8 @@ def diag(
         )
     else:
         # Generic (non-Abelian) case: diagonal with intertwiner normalization
-        diag_blocks: Dict[BlockKey, torch.Tensor] = {}
-        intw: Dict[BlockKey, dg.Bridge] = {}
+        diag_blocks: dict[BlockKey, torch.Tensor] = {}
+        intw: dict[BlockKey, dg.Bridge] = {}
         
         left = bond_index.flip()
         right = bond_index
@@ -1002,8 +1005,8 @@ def inv(tensor: Tensor) -> Tensor:
                 )
     
     # Invert each diagonal block and transpose by swapping block keys
-    inv_blocks: Dict[BlockKey, torch.Tensor] = {}
-    inv_intw: Optional[Dict[BlockKey, dg.Bridge]] = {} if tensor.intw is not None else None
+    inv_blocks: dict[BlockKey, torch.Tensor] = {}
+    inv_intw: dict[BlockKey, dg.Bridge] | None = {} if tensor.intw is not None else None
     
     for key, block in tensor.data.items():
         # Non-Abelian blocks carry a trailing OM axis: extract the 2D matrix slice
