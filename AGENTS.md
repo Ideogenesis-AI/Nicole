@@ -66,6 +66,8 @@ In einsum equations, choose single-letter names by role:
 
 ## Code style
 
+Write idiomatic Python and Rust, and match the conventions of surrounding files where the rules below do not specify otherwise.
+
 ### Both languages
 
 - Inline a small helper that has a single caller.
@@ -109,7 +111,7 @@ def foo(x: int, y: str) -> bool:
 
 ### Rust
 
-- Place public items first, followed by the private helpers, both at module level and within an `impl` block.
+- Place module-level `const`, `static`, and shared type aliases at the top of a file (or beside their sole user when narrowly scoped). Otherwise place public items first, followed by private helpers, both at module level and within an `impl` block.
 - Give types, functions, and modules the names they have in the prototype.
 - Document every public item, with `# Errors` and `# Panics` sections where they apply.
 - Never call `unwrap`, `expect`, or `panic!` in library code. Return failures as `nicole::Error`, and use the `f_` form of any tch call that can fail.
