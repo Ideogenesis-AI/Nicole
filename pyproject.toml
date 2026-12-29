@@ -67,17 +67,18 @@ Changelog = "https://ideogenesis-ai.github.io/Nicole/getting-started/changelog/"
 Repository = "https://github.com/Ideogenesis-AI/Nicole"
 Issues = "https://github.com/Ideogenesis-AI/Nicole/issues"
 
-[project.optional-dependencies]
+[dependency-groups]
 test = [
   "pytest>=7.0",
   "hypothesis>=6.0",
-  "pytest-cov>=7.1.0",
+  "pytest-cov>=7.1",
   "pytest-benchmark>=4.0",
 ]
 
+# Pin linter and type-checker versions so lint rules and checks stay reproducible.
 lint = [
-  "ruff>=0.6",
-  "mypy>=1.8",
+  "ruff==0.17.8",
+  "mypy==2.5.0",
 ]
 
 docs = [
