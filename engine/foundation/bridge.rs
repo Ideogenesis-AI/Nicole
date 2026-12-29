@@ -846,9 +846,7 @@ mod tests {
     fn invert_edges_rejects_a_position_out_of_range() {
         assert_eq!(
             four_halves().invert_edges(&[4]).unwrap_err(),
-            Error::Runtime(
-                "Yuzuha error: Edge index 4 out of bounds (number of edges: 4)".to_owned()
-            )
+            Error::Index("Edge index 4 out of bounds (number of edges: 4)".to_owned())
         );
     }
 

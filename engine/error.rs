@@ -123,6 +123,7 @@ impl From<yuzuha::YuzuhaError> for Error {
                 Self::Value(format!("Invalid contraction: {message}"))
             }
             Y::CacheError(message) => Self::Runtime(format!("Cache error: {message}")),
+            Y::IndexOutOfBounds(..) => Self::Index(error.to_string()),
             other => Self::Runtime(format!("Yuzuha error: {other}")),
         }
     }
@@ -253,9 +254,7 @@ mod tests {
             ),
             (
                 Y::IndexOutOfBounds(5, 3),
-                Error::Runtime(
-                    "Yuzuha error: Edge index 5 out of bounds (number of edges: 3)".to_owned(),
-                ),
+                Error::Index("Edge index 5 out of bounds (number of edges: 3)".to_owned()),
             ),
             (
                 Y::IncompatibleEdges(1, 2),
