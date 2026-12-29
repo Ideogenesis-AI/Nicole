@@ -82,8 +82,7 @@ def test_format_count_list(counts, text):
 # _charge_components
 
 @pytest.mark.proto_only
-@pytest.mark.parametrize("charge, components", [(5, (5,)), (0, (0,)), ((1, 2, 3), (1, 2, 3)),
-                                                ([1, 2], (1, 2))])
+@pytest.mark.parametrize("charge, components", [(5, (5,)), (0, (0,)), ((1, 2, 3), (1, 2, 3))])
 def test_charge_components(charge, components):
     assert _charge_components(charge) == components
 

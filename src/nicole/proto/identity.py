@@ -31,6 +31,7 @@ from collections.abc import Sequence
 
 import torch
 
+from .blocks import BlockKey
 from .index import Index, combine_indices
 from .symmetry import delegate as dg
 from .tensor import Tensor
@@ -81,7 +82,7 @@ def identity(
     if itags is None:
         itags = ("_init_", "_init_")
 
-    blocks: dict[tuple[Charge, Charge], torch.Tensor] = {}
+    blocks: dict[BlockKey, torch.Tensor] = {}
 
     # Check if group is Abelian or generic (non-Abelian)
     group = left.group
@@ -95,7 +96,7 @@ def identity(
         return Tensor(indices=(left, right), itags=itags, data=blocks, dtype=dtype)
     else:
         # Generic (non-Abelian) case: identity with intertwiner normalization
-        intw: dict[tuple[Charge, Charge], dg.Bridge] = {}
+        intw: dict[BlockKey, dg.Bridge] = {}
 
         for sector in left.sectors:
             q = sector.charge
@@ -182,12 +183,13 @@ def isometry(
     if itags is None:
         itags = ("_init_", "_init_", "_init_")
 
+    offsets: dict[Charge, int] = {sector.charge: 0 for sector in fused.sectors}
+    blocks: dict[BlockKey, torch.Tensor] = {}
+    dim_fused_map = fused.sector_dim_map()
+
     # Branch between Abelian and non-Abelian groups
     if group.is_abelian:
         # Abelian case: original implementation
-        offsets: dict[Charge, int] = {sector.charge: 0 for sector in fused.sectors}
-        blocks: dict[tuple[Charge, Charge, Charge], torch.Tensor] = {}
-        dim_fused_map = fused.sector_dim_map()
 
         for sa in first.sectors:
             qa = sa.charge
@@ -200,7 +202,7 @@ def isometry(
                 # Charges being fused (IN) contribute as-is, already fused (OUT) contribute dual
                 contrib_a = qa if first.direction == Direction.IN else group.dual(qa)
                 contrib_b = qb if second.direction == Direction.IN else group.dual(qb)
-                total_contrib = group.fuse_unique(contrib_a, contrib_b)
+                total_contrib = group.fuse_unique(contrib_a, contrib_b)  # type: ignore[attr-defined]
                 # Fused index: dual when direction is IN
                 qf = group.dual(total_contrib) if direction == Direction.IN else total_contrib
 
@@ -224,10 +226,7 @@ def isometry(
 
     else:
         # Generic (non-Abelian) case: multi-channel fusion with intertwiner
-        offsets: dict[Charge, int] = {sector.charge: 0 for sector in fused.sectors}
-        blocks: dict[tuple[Charge, Charge, Charge], torch.Tensor] = {}
-        intw: dict[tuple[Charge, Charge, Charge], dg.Bridge] = {}
-        dim_fused_map = fused.sector_dim_map()
+        intw: dict[BlockKey, dg.Bridge] = {}
 
         for sa in first.sectors:
             qa = sa.charge
@@ -241,7 +240,7 @@ def isometry(
                 contrib_b = qb if second.direction == Direction.IN else group.dual(qb)
 
                 # Generic (non-Abelian) case: get all fusion channels
-                total_contribs = group.fuse_channels(contrib_a, contrib_b)
+                total_contribs = group.fuse_channels(contrib_a, contrib_b)  # type: ignore[attr-defined]
 
                 for total_contrib in total_contribs:
                     # Apply direction transformation to get fused charge

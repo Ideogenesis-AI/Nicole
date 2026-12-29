@@ -59,11 +59,7 @@ import contextlib
 import logging
 import math
 from collections.abc import Iterator, MutableMapping, Sequence
-from typing import (
-    Any,
-    Literal,
-    NamedTuple,
-)
+from typing import Any, Literal, NamedTuple, cast, overload
 
 import torch
 
@@ -71,7 +67,7 @@ from .blocks import BlockKey
 from .index import Index
 from .symmetry import delegate as dg
 from .tensor import Tensor
-from .typing import Direction, Sector, real_dtype_for
+from .typing import Charge, Direction, Sector, real_dtype_for
 
 # Library logger: deliberately left without a handler or a level, so its records
 # stay inert until the application configures logging.getLogger("nicole").
@@ -416,7 +412,8 @@ def _right_factor(
             width = math.prod(piece.shape)
             data[piece.key] = rows[:, start:start + width].reshape((rows.shape[0],) + piece.shape)
             start += width
-            if intw is not None:
+            if intw is not None and T.intw is not None:
+                assert piece.weights is not None
                 intw[piece.key] = dg.Bridge(cgspec=T.intw[piece.key].cgspec, weights=piece.weights)
     return Tensor(
         indices=(bond.flip(),) + tuple(T.indices[1:]), itags=(itag,) + tuple(T.itags[1:]),
@@ -450,6 +447,42 @@ def _build_matrix(
         data[key] = mat.unsqueeze(-1)
         intw[key] = dg.Bridge.from_block(group, key, directions, weights=weights)
     return Tensor(indices=indices, itags=itags, data=data, intw=intw, dtype=dtype)
+
+
+@overload
+def svd(
+    T: Tensor,
+    axis: int | str,
+    trunc: dict[str, int | float] | None = None,
+    *, # keyword-only arguments
+    requires_info: Literal[False] = False,
+    engine: Literal["exact", "random"] = "exact",
+) -> tuple[Tensor, MutableMapping[BlockKey, torch.Tensor], Tensor]: ...
+
+
+@overload
+def svd(
+    T: Tensor,
+    axis: int | str,
+    trunc: dict[str, int | float] | None = None,
+    *, # keyword-only arguments
+    requires_info: Literal[True],
+    engine: Literal["exact", "random"] = "exact",
+) -> tuple[Tensor, MutableMapping[BlockKey, torch.Tensor], Tensor, dict[str, Any]]: ...
+
+
+@overload
+def svd(
+    T: Tensor,
+    axis: int | str,
+    trunc: dict[str, int | float] | None = None,
+    *, # keyword-only arguments
+    requires_info: bool,
+    engine: Literal["exact", "random"] = "exact",
+) -> (
+    tuple[Tensor, MutableMapping[BlockKey, torch.Tensor], Tensor]
+    | tuple[Tensor, MutableMapping[BlockKey, torch.Tensor], Tensor, dict[str, Any]]
+): ...
 
 
 def svd(
@@ -597,9 +630,9 @@ def svd(
         raise ValueError(f"Invalid engine '{engine}'. Must be 'exact' or 'random'")
 
     _trunc = trunc or {}
-    rsvd_oversample = _trunc.get("oversample", RSVD_OVERSAMPLE)
-    rsvd_niter = _trunc.get("niter", RSVD_NITER)
-    rsvd_seed = _trunc.get("seed")
+    rsvd_oversample = cast(int, _trunc.get("oversample", RSVD_OVERSAMPLE))
+    rsvd_niter = cast(int, _trunc.get("niter", RSVD_NITER))
+    rsvd_seed = cast(int | None, _trunc.get("seed"))
 
     # "nkeep" is the only way to state a target rank, and the randomized engine
     # needs one before it runs.
@@ -614,7 +647,9 @@ def svd(
     group = M.group
     # The matrix of each row sector, keyed here by the diagonal key of its charge.
     sectors = _row_sectors(M)
-    normalized = {(charge, charge): mat for charge, (mat, _) in sectors.items()}
+    normalized: dict[BlockKey, torch.Tensor] = {
+        (charge, charge): mat for charge, (mat, _) in sectors.items()
+    }
 
     # Multiplicity of a sector in the full state space: each reduced singular
     # value stands for d_q degenerate full-space Schmidt values.
@@ -627,14 +662,15 @@ def svd(
     _discarded_sq = 0.0  # Σ_q d_q Σ_dropped s²
     _total_sq = 0.0      # Σ_q d_q Σ_all s²
     # Sectors that needed the fallback ladder, mapped to the steps they took.
-    fallbacks: dict[tuple, list[str]] = {}
+    fallbacks: dict[Charge, list[str]] = {}
 
     # The randomized engine needs a per-sector target rank before it runs, so the
     # global "nkeep" budget is split up front, off the block shapes alone.
     rsvd_budget: dict[tuple, int] = {}
     if engine == "random":
+        assert trunc is not None
         rsvd_budget = _rsvd_budget(
-            {key: min(mat.shape) for key, mat in normalized.items()}, int(trunc["nkeep"])
+            {key: min(mat.shape) for key, mat in normalized.items()}, cast(int, trunc["nkeep"])
         )
 
     triplets: dict[BlockKey, tuple[torch.Tensor, torch.Tensor, torch.Tensor]] = {}
@@ -674,7 +710,7 @@ def svd(
 
     # Apply global truncation for nkeep mode
     if trunc is not None and "nkeep" in trunc:
-        nkeep = trunc["nkeep"]
+        nkeep = cast(int, trunc["nkeep"])
         ranked = sorted(
             (
                 (val, key, i)
@@ -960,8 +996,8 @@ def eig(
 
     # Perform eigendecomposition block by block
     # Only diagonal blocks (same charge) can exist for square matrix
-    eig_pairs: dict[tuple, tuple[torch.Tensor, torch.Tensor]] = {}
-    bond_charge_dims: dict[tuple, int] = {}
+    eig_pairs: dict[Charge, tuple[torch.Tensor, torch.Tensor]] = {}
+    bond_charge_dims: dict[Charge, int] = {}
 
     for key, arr in T.data.items():
         q_row = key[0]
@@ -1019,7 +1055,7 @@ def eig(
         # For "descend": keep largest (most positive) eigenvalues
         # For "ascend": keep smallest (most negative) eigenvalues
         all_eigenvalues.sort(key=lambda x: x[0], reverse=(order == "descend"))
-        keep_set = {(q, idx) for _, q, idx in all_eigenvalues[:trunc["nkeep"]]}
+        keep_set = {(q, idx) for _, q, idx in all_eigenvalues[:cast(int, trunc["nkeep"])]}
 
         # Apply truncation to each block
         new_eig_pairs = {}
@@ -1106,7 +1142,7 @@ def _row_positions(T: Tensor, axes: int | str | Sequence[int | str]) -> list[int
             raise ValueError("When providing a sequence of axes, must specify at least 2 axes")
         rows = _resolve_axes(T, axes)
     else:
-        rows = [_axis_position(T, axes)]
+        rows = [_axis_position(T, cast(int | str, axes))]
     if len(rows) == len(T.indices):
         raise ValueError(
             "Cannot decompose over every axis of a tensor: at least one axis must "
@@ -1150,7 +1186,7 @@ def _decomp_axis(
         return Q, R
 
     # "RSVD" differs from "SVD" only in which solver runs underneath.
-    engine = "random" if mode == "RSVD" else "exact"
+    engine: Literal["exact", "random"] = "random" if mode == "RSVD" else "exact"
     U, S_blocks, Vh = svd(M, axis, trunc=trunc, engine=engine)
 
     # Update U and Vh bond tags to use custom tags
@@ -1389,5 +1425,8 @@ def decomp(
     M, row_map = merge_axes(
         T, rows, merged_tag="_decomp_rows_", direction=Direction.OUT, compact=True
     )
-    first, *rest = _decomp_axis(M, 0, mode.upper(), flow, bond_tags, trunc)
-    return (split_axis(first, 0, row_map), *rest)
+    factors = _decomp_axis(M, 0, mode.upper(), flow, bond_tags, trunc)
+    first = split_axis(factors[0], 0, row_map)
+    if len(factors) == 2:
+        return first, factors[1]
+    return first, factors[1], factors[2]

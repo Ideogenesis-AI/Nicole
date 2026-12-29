@@ -102,18 +102,18 @@ def allclose(A: Tensor, B: Tensor, rtol: float = 1e-5, atol: float = 1e-8) -> bo
     if set(A.data.keys()) != set(B.data.keys()):
         return False
 
-    # One tensor has intertwiners and the other does not — structurally incompatible
-    if (A.intw is None) != (B.intw is None):
-        return False
-
     # Generic (non-Abelian): compare physical tensors R @ W to be gauge-invariant
-    if A.intw is not None:
+    if A.intw is not None and B.intw is not None:
         for k in A.data:
             phys_a = A.data[k].flatten(0, -2) @ A.intw[k].weights
             phys_b = B.data[k].flatten(0, -2) @ B.intw[k].weights
             if not torch.allclose(phys_a, phys_b, rtol=rtol, atol=atol):
                 return False
         return True
+
+    # One tensor has intertwiners and the other does not — structurally incompatible
+    if A.intw is not None or B.intw is not None:
+        return False
 
     # Abelian (and 0D scalar tensors): compare blocks directly
     return all(
@@ -158,9 +158,7 @@ def conj(tensor: Tensor) -> Tensor:
     # Update intw with flipped directions
     new_intw: dict[BlockKey, dg.Bridge] | None = None
     if tensor.intw is not None:
-        new_intw: dict[BlockKey, dg.Bridge] = {}
-        for key, bridge in tensor.intw.items():
-            new_intw[key] = bridge.conj()
+        new_intw = {key: bridge.conj() for key, bridge in tensor.intw.items()}
 
     return Tensor(
         indices=new_indices, itags=tensor.itags, data=new_data, intw=new_intw,
@@ -221,14 +219,15 @@ def permute(tensor: Tensor, order: Sequence[int]) -> Tensor:
             new_data[new_key] = torch.permute(arr, order_with_om).clone()
     else:
         # Abelian: standard permutation
+        order_tuple = tuple(order)
         for key, arr in tensor.data.items():
             new_key = tuple(key[i] for i in order)
-            new_data[new_key] = torch.permute(arr, order).clone()
+            new_data[new_key] = torch.permute(arr, order_tuple).clone()
 
     # Update intw with R-symbols for non-Abelian case
     new_intw: dict[BlockKey, dg.Bridge] | None = None
     if tensor.intw is not None:
-        new_intw: dict[BlockKey, dg.Bridge] = {}
+        new_intw = {}
         for key, bridge in tensor.intw.items():
             # Compute R-symbol for this permutation
             r_symbol, spec_permuted = dg.compute_rsymbol(bridge, order)
@@ -429,6 +428,8 @@ def oplus(
         axes_int = list(range(n_axes))
     elif isinstance(axes, int):
         # Single integer axis
+        if axes < 0 or axes >= n_axes:
+            raise ValueError(f"Invalid axis {axes}, must be in range [0, {n_axes})")
         axes_int = [axes]
     elif isinstance(axes, str):
         # Single string itag - convert to integer position
@@ -447,16 +448,15 @@ def oplus(
                 raise ValueError(f"Itag '{tag}' not found in tensor A")
     else:
         # Sequence of integers
-        axes_int = list(axes)
+        axes_int = []
+        for ax in axes:
+            if not isinstance(ax, int) or ax < 0 or ax >= n_axes:
+                raise ValueError(f"Invalid axis {ax}, must be in range [0, {n_axes})")
+            axes_int.append(ax)
 
     # Without a merged axis, the blocks of A and B would overlap
     if not axes_int:
         raise ValueError("Direct sum requires at least one axis to merge, got none")
-
-    # Validate axes range
-    for ax in axes_int:
-        if not isinstance(ax, int) or ax < 0 or ax >= n_axes:
-            raise ValueError(f"Invalid axis {ax}, must be in range [0, {n_axes})")
 
     # Remove duplicates and sort
     axes_int = sorted(set(axes_int))
@@ -519,7 +519,7 @@ def oplus(
             sector_info = {}
             new_sectors = []
 
-            for charge in sorted(all_charges):
+            for charge in sorted(all_charges):  # type: ignore[type-var]
                 dim_A = dim_map_A.get(charge, 0)
                 dim_B = dim_map_B.get(charge, 0)
                 dim_total = dim_A + dim_B
@@ -546,7 +546,7 @@ def oplus(
             all_charges_i = set(idx_A_i.charges()) | set(idx_B_i.charges())
             union_sectors = tuple(
                 Sector(c, dim_map_A_i[c] if c in dim_map_A_i else dim_map_B_i[c])
-                for c in sorted(all_charges_i)
+                for c in sorted(all_charges_i)  # type: ignore[type-var]
             )
             out_indices.append(Index(direction=idx_A_i.direction, group=idx_A_i.group,
                                      sectors=union_sectors))
@@ -627,7 +627,8 @@ def oplus(
                 out_data[charge_key] = out_block
     else:
         # Generic (non-Abelian) case: pad blocks and use block_add
-        out_intw: dict[BlockKey, dg.Bridge] = {}
+        assert A.intw is not None and B.intw is not None
+        out_intw = {}
 
         for charge_key in all_charge_keys:
             # Determine output shape for this charge combination
@@ -809,7 +810,7 @@ def diag(
         diag_itags = ("_bond_L", "_bond_R")
     else:
         if not isinstance(itags, tuple) or len(itags) != 2:
-            length = len(itags) if isinstance(itags, (tuple, list)) else "N/A"
+            length = len(itags) if isinstance(itags, (tuple, list)) else "N/A"  # type: ignore[unreachable]
             raise ValueError(
                 f"itags must be a tuple of two strings, got {type(itags)} with length {length}"
             )
@@ -840,10 +841,10 @@ def diag(
 
     # Check if group is Abelian or generic (non-Abelian)
     group = bond_index.group
+    diag_blocks: dict[BlockKey, torch.Tensor] = {}
 
     if group.is_abelian:
         # Abelian case: standard diagonal matrices
-        diag_blocks: dict[BlockKey, torch.Tensor] = {}
         for key, vec_array in S_blocks.items():
             # Create diagonal matrix from 1D array
             if dtype_or_device_differs:
@@ -858,7 +859,6 @@ def diag(
         )
     else:
         # Generic (non-Abelian) case: diagonal with intertwiner normalization
-        diag_blocks: dict[BlockKey, torch.Tensor] = {}
         intw: dict[BlockKey, dg.Bridge] = {}
 
         left = bond_index.flip()
@@ -1025,7 +1025,7 @@ def inv(tensor: Tensor) -> Tensor:
         swapped_key = (key[1], key[0])
         inv_blocks[swapped_key] = torch.diag(inv_diag)
 
-        if tensor.intw is not None:
+        if tensor.intw is not None and inv_intw is not None:
             inv_blocks[swapped_key] = inv_blocks[swapped_key].unsqueeze(-1)
             inv_intw[swapped_key] = dg.Bridge.from_block(
                 tensor.group, swapped_key, [inv_indices[0].direction, inv_indices[1].direction],
@@ -1097,6 +1097,7 @@ def capcup(A: Tensor, axis_a: int, B: Tensor, axis_b: int) -> None:
     # (both leading or both terminal) in their respective CG fusion trees.
     group = B.indices[axis_b].group
     if not group.is_abelian:
+        assert B.intw is not None
         is_terminal_a = (axis_a == len(A.indices) - 1)
         is_terminal_b = (axis_b == len(B.indices) - 1)
         if is_terminal_a == is_terminal_b:

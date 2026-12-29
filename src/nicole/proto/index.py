@@ -181,7 +181,7 @@ def combine_indices(direction: Direction, *inds: Index) -> Index:
                     if ind.direction == Direction.IN
                     else group.dual(sector.charge)
                 )
-                total_contrib = group.fuse_unique(total_contrib, contrib)
+                total_contrib = group.fuse_unique(total_contrib, contrib)  # type: ignore[attr-defined]
                 dim *= sector.dim
 
             # Apply output direction
@@ -204,7 +204,7 @@ def combine_indices(direction: Direction, *inds: Index) -> Index:
             )
 
             # Get all possible fusion channels
-            channels = group.fuse_channels(contrib1, contrib2)
+            channels = group.fuse_channels(contrib1, contrib2)  # type: ignore[attr-defined]
 
             # Each channel contributes to the result
             dim = sector1.dim * sector2.dim

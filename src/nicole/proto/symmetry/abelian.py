@@ -27,7 +27,7 @@ from .base import AbelianGroup
 
 
 @dataclass(frozen=True)
-class U1Group(AbelianGroup):
+class U1Group(AbelianGroup[int]):
     """U(1) with integer-valued charges (e.g., particle number)."""
 
     @property
@@ -54,7 +54,7 @@ class U1Group(AbelianGroup):
 
 
 @dataclass(frozen=True)
-class Z2Group(AbelianGroup):
+class Z2Group(AbelianGroup[int]):
     """Z2 with charges 0/1 (parity)."""
 
     @property

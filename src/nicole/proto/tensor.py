@@ -36,6 +36,7 @@ from .blocks import BlockKey, BlockSchema
 from .index import Index, union_indices
 from .symmetry import SymmetryGroup, delegate as dg
 from .typing import (
+    Charge,
     Direction,
     Sector,
     normalize_dtype_for_device,
@@ -149,9 +150,11 @@ class Tensor:
     itags: tuple[str, ...]
     data: MutableMapping[BlockKey, torch.Tensor]
     intw: MutableMapping[BlockKey, dg.Bridge] | None = field(default=None)
-    dtype: torch.dtype | None = None
+    dtype: torch.dtype = None  # type: ignore[assignment]
     label: str = "Tensor"
-    _sorted_keys: tuple[BlockKey, ...] | None = field(default=None, repr=False, compare=False)
+    _sorted_keys: tuple[BlockKey, ...] | None = field(
+        default=None, init=False, repr=False, compare=False
+    )
 
     # ------------------------------------------------------------
     #   Post-initialization validation
@@ -164,7 +167,9 @@ class Tensor:
         # Sampling beats scanning: operations keep a tensor's dtype uniform,
         # so blocks can only disagree if one deliberately builds in that way.
         if self.dtype is None:
-            sampled = next(iter(self.data.values())).dtype if self.data else torch.float64
+            sampled = (  # type: ignore[unreachable]
+                next(iter(self.data.values())).dtype if self.data else torch.float64
+            )
             object.__setattr__(self, "dtype", sampled)
 
         # Allow 0 indices (scalars) or >= 2 indices
@@ -279,7 +284,7 @@ class Tensor:
         # Create intertwiner (intw) for generic groups first
         intw: dict[BlockKey, dg.Bridge] | None = None
         if indices_tuple and not indices_tuple[0].group.is_abelian:
-            intw: dict[BlockKey, dg.Bridge] = {}
+            intw = {}
             directions = [idx.direction for idx in indices_tuple]
             for key in BlockSchema.iter_admissible_keys(indices_tuple):
                 if not BlockSchema.charges_conserved(indices_tuple, key):
@@ -369,7 +374,7 @@ class Tensor:
         # Create intertwiner (intw) for generic (non-Abelian) groups first
         intw: dict[BlockKey, dg.Bridge] | None = None
         if indices_tuple and not indices_tuple[0].group.is_abelian:
-            intw: dict[BlockKey, dg.Bridge] = {}
+            intw = {}
             directions = [idx.direction for idx in indices_tuple]
             for key in BlockSchema.iter_admissible_keys(indices_tuple):
                 if not BlockSchema.charges_conserved(indices_tuple, key):
@@ -419,7 +424,7 @@ class Tensor:
             return tuple(Index(idx.direction, idx.group, sectors=()) for idx in indices)
 
         # Collect which charges appear in each axis
-        charges_per_axis = [set() for _ in indices]
+        charges_per_axis: list[set[Charge]] = [set() for _ in indices]
         for block_key in data:
             for axis, charge in enumerate(block_key):
                 charges_per_axis[axis].add(charge)
@@ -480,7 +485,7 @@ class Tensor:
         dtype = normalize_dtype_for_device(dtype, device)
 
         block = torch.tensor(value, dtype=dtype, device=device, requires_grad=requires_grad)
-        data = {(): block}
+        data: dict[BlockKey, torch.Tensor] = {(): block}
         return cls(indices=(), itags=(), data=data, dtype=dtype, label=label)
 
     def is_scalar(self) -> bool:
@@ -791,18 +796,23 @@ class Tensor:
 
         # Abelian: direct Frobenius norm
         if not self.indices or self.indices[0].group.is_abelian:
-            return float(
-                torch.sqrt(sum(torch.sum(torch.abs(block) ** 2) for block in self.data.values()))
-            )
+            blocks_iter = iter(self.data.values())
+            total = torch.sum(torch.abs(next(blocks_iter)) ** 2)
+            for block in blocks_iter:
+                total = total + torch.sum(torch.abs(block) ** 2)
+            return float(torch.sqrt(total))
         else:
             # Generic: ||T||² = Σ_blocks Tr(W† R† R W)
-            total = 0.0
+            assert self.intw is not None
+            total_sq: torch.Tensor | None = None
             for key, block in self.data.items():
                 r_flat = block.flatten(0, -2)  # (d₁...dₙ, r)
                 weights = self.intw[key].weights  # (r, μ)
                 gram = r_flat.T.conj() @ r_flat  # (r, r)
-                total += torch.sum(weights.conj() * (gram @ weights)).real
-            return float(torch.sqrt(total))
+                contrib = torch.sum(weights.conj() * (gram @ weights)).real
+                total_sq = contrib if total_sq is None else total_sq + contrib
+            assert total_sq is not None
+            return float(torch.sqrt(total_sq))
 
     def clone(self) -> Tensor:
         """Create a deep clone of this tensor."""
@@ -839,8 +849,9 @@ class Tensor:
     def sorted_keys(self) -> tuple[BlockKey, ...]:
         """Return block keys sorted in display order (cached)."""
         if self._sorted_keys is None:
-            object.__setattr__(self, "_sorted_keys",
-                               tuple(sorted(self.data.keys(), key=str)))
+            keys = tuple(sorted(self.data.keys(), key=str))
+            object.__setattr__(self, "_sorted_keys", keys)
+            return keys
         return self._sorted_keys
 
     def key(self, i: int) -> BlockKey:
@@ -954,7 +965,7 @@ class Tensor:
             # Add singleton dimension at the appropriate axis
             new_data[new_key] = torch.unsqueeze(arr, dim=position)
 
-            if new_intw is not None:
+            if new_intw is not None and self.intw is not None:
                 new_intw[new_key] = self.intw[key].insert_edge(position, direction)
 
         self.data = new_data
@@ -1032,7 +1043,7 @@ class Tensor:
             new_key = key[:position] + key[position + 1:]
             new_data[new_key] = arr.squeeze(dim=position)
 
-            if new_intw is not None:
+            if new_intw is not None and self.intw is not None:
                 new_intw[new_key] = self.intw[key].remove_edge(position)
 
         self.data = new_data
@@ -1103,7 +1114,7 @@ class Tensor:
             return
 
         # Collect charges that appear in remaining blocks for each index position
-        charges_present = [set() for _ in range(n_indices)]
+        charges_present: list[set[Charge]] = [set() for _ in range(n_indices)]
         for key in self.data:
             for i, charge in enumerate(key):
                 charges_present[i].add(charge)
@@ -1151,15 +1162,18 @@ class Tensor:
             return False
         if set(self.data.keys()) != set(other.data.keys()):
             return False
-        # Check intertwiners for generic tensors
-        if (self.intw is None) != (other.intw is None):
-            return False
         if self.dtype is not other.dtype:
             return False
-        # Expensive element-wise comparisons last
+        # Check intertwiners for generic tensors and compare blocks last
+        if self.intw is None:
+            if other.intw is not None:
+                return False
+            return all(torch.equal(self.data[k], other.data[k]) for k in self.data)
+        if other.intw is None:
+            return False
         return (
             all(torch.equal(self.data[k], other.data[k]) for k in self.data)
-            and (self.intw is None or all(self.intw[k] == other.intw[k] for k in self.intw))
+            and all(self.intw[k] == other.intw[k] for k in self.intw)
         )
 
     # ------------------------------------------------------------
@@ -1218,14 +1232,15 @@ class Tensor:
                 a = A.data.get(k)
                 b = B.data.get(k)
                 if a is None:
-                    new_data[k] = (+b)
+                    new_data[k] = +B.data[k]
                 elif b is None:
-                    new_data[k] = (+a)
+                    new_data[k] = +a
                 else:
                     new_data[k] = a + b
         else:
             # Non-Abelian groups: handle intertwiners
-            new_intw: dict[BlockKey, dg.Bridge] = {}
+            assert A.intw is not None and B.intw is not None
+            new_intw = {}
             for k in keys:
                 a = A.data.get(k)
                 b = B.data.get(k)
@@ -1286,14 +1301,15 @@ class Tensor:
                 a = A.data.get(k)
                 b = B.data.get(k)
                 if a is None:
-                    new_data[k] = -b
+                    new_data[k] = -B.data[k]
                 elif b is None:
                     new_data[k] = +a
                 else:
                     new_data[k] = a - b
         else:
             # Generic (non-Abelian) groups: handle intertwiners
-            new_intw: dict[BlockKey, dg.Bridge] = {}
+            assert A.intw is not None and B.intw is not None
+            new_intw = {}
             for k in keys:
                 a = A.data.get(k)
                 b = B.data.get(k)
@@ -1501,9 +1517,7 @@ class Tensor:
         # Update intw with flipped directions
         new_intw: dict[BlockKey, dg.Bridge] | None = None
         if self.intw is not None:
-            new_intw: dict[BlockKey, dg.Bridge] = {}
-            for key, bridge in self.intw.items():
-                new_intw[key] = bridge.conj()
+            new_intw = {key: bridge.conj() for key, bridge in self.intw.items()}
 
         if in_place:
             # Modify in-place and return self for chaining
@@ -1571,14 +1585,15 @@ class Tensor:
                 new_data[new_key] = torch.permute(arr, order_with_om)
         else:
             # Abelian: standard permutation
+            order_tuple = tuple(order)
             for key, arr in self.data.items():
                 new_key = tuple(key[i] for i in order)
-                new_data[new_key] = torch.permute(arr, order)
+                new_data[new_key] = torch.permute(arr, order_tuple)
 
         # Update intw with R-symbols for non-Abelian case
         new_intw: dict[BlockKey, dg.Bridge] | None = None
         if self.intw is not None:
-            new_intw: dict[BlockKey, dg.Bridge] = {}
+            new_intw = {}
             for key, bridge in self.intw.items():
                 # Compute R-symbol for this permutation
                 r_symbol, spec_permuted = dg.compute_rsymbol(bridge, order)
@@ -1751,10 +1766,11 @@ class Tensor:
         elif new_tags is not None:
             # Mode 3: Update specific indices
             # Convert single int to list
+            raw_axes: list[int | str]
             if isinstance(mapping_or_axes, int):
-                axes = [mapping_or_axes]
+                raw_axes = [mapping_or_axes]
             elif isinstance(mapping_or_axes, Sequence):
-                axes = list(mapping_or_axes)
+                raw_axes = list(mapping_or_axes)
             else: # mapping_or_axes is not a sequence of integers
                 raise TypeError("When new_tags is provided, first argument must be an integer "
                     "or sequence of integers")
@@ -1765,10 +1781,13 @@ class Tensor:
             else:
                 tags = list(new_tags)
 
-            if len(axes) != len(tags):
+            if len(raw_axes) != len(tags):
                 raise ValueError("Number of axes must match number of new tags")
-            if not all(isinstance(i, int) for i in axes):
-                raise TypeError("Index positions (axes) must be integers")
+            axes: list[int] = []
+            for item in raw_axes:
+                if not isinstance(item, int):
+                    raise TypeError("Index positions (axes) must be integers")
+                axes.append(item)
             if any(i < 0 or i >= len(self.itags) for i in axes):
                 raise IndexError("Index position (axis) out of range")
 
@@ -1786,4 +1805,4 @@ class Tensor:
                     f"Number of new tags ({len(mapping_or_axes)}) must match "
                     f"number of indices ({len(self.itags)})"
                 )
-            self.itags = tuple(mapping_or_axes)
+            self.itags = tuple(mapping_or_axes)  # type: ignore[arg-type]
