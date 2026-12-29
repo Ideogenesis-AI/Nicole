@@ -28,8 +28,8 @@ Nicole is a mixed Python and Rust project. Besides Python you need a [Rust toolc
 git clone https://github.com/Ideogenesis-AI/Nicole.git
 cd Nicole
 
-# Install in editable mode with all development dependencies
-pip install -e ".[test,docs,lint]"
+# Install in editable mode with all development dependencies (or: uv sync --all-groups)
+pip install -e . --group test --group docs --group lint
 
 # Run tests
 pytest
