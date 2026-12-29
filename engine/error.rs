@@ -254,7 +254,7 @@ mod tests {
             ),
             (
                 Y::IndexOutOfBounds(5, 3),
-                Error::Index("Edge index 5 out of bounds (number of edges: 3)".to_owned()),
+                Error::Index("Edge axis 5 out of bounds (number of edges: 3)".to_owned()),
             ),
             (
                 Y::IncompatibleEdges(1, 2),
