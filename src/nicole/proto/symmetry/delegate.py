@@ -842,7 +842,9 @@ def compute_rsymbol(
     Raises
     ------
     ValueError
-        If permutation is invalid (wrong length, duplicate indices, out of range).
+        If permutation has the wrong length or duplicate indices.
+    IndexError
+        If a permutation entry is out of range.
     RuntimeError
         On yuzuha internal errors.
 

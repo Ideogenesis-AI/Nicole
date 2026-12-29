@@ -468,10 +468,12 @@ def test_compute_xsymbol_shape(config_a, config_b, axes_a, axes_b):
 # =======================================================
 
 @pytest.mark.parametrize(
-    "permutation", [[0, 1], [0, 0, 2], [0, 1, 3]], ids=["short", "duplicate", "out-of-range"]
+    ("permutation", "error"),
+    [([0, 1], ValueError), ([0, 0, 2], ValueError), ([0, 1, 3], IndexError)],
+    ids=["short", "duplicate", "out-of-range"],
 )
-def test_compute_rsymbol_rejects_an_invalid_permutation(permutation):
-    with pytest.raises(ValueError):
+def test_compute_rsymbol_rejects_an_invalid_permutation(permutation, error):
+    with pytest.raises(error):
         compute_rsymbol(_bridge(_CONFIGS[1]), permutation)
 
 
