@@ -2,7 +2,7 @@
 # The Rust engine links the libtorch inside the `torch` package, and the `tch`
 # crate accepts exactly one release of it, so that release must be present at
 # build time.
-requires = ["maturin>=1.0,<2.0", "torch==2.15.0"]
+requires = ["maturin>=1.9.2,<2.0", "torch==2.15.0"]
 build-backend = "maturin"
 
 [tool.maturin]
@@ -34,7 +34,8 @@ version = "0.6.3"
 description = "Nicole: a symmetry-aware tensor library"
 readme = { file = "README.md", content-type = "text/markdown" }
 requires-python = ">=3.11"
-license = { file = "LICENSE" }
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
 authors = [{ name = "Changkai Zhang", email = "c.zhang@ideogenesis.ai" }]
 maintainers = [{ name = "Ideogenesis AI", email = "developer@ideogenesis.ai" }]
 keywords = ["tensor", "symmetry", "quantum", "pytorch", "block-sparse",
@@ -42,7 +43,6 @@ keywords = ["tensor", "symmetry", "quantum", "pytorch", "block-sparse",
 classifiers = [
   "Development Status :: 4 - Beta",
   "Intended Audience :: Science/Research",
-  "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
@@ -51,8 +51,10 @@ classifiers = [
   "Programming Language :: Python :: 3.15",
   "Programming Language :: Rust",
   "Topic :: Scientific/Engineering :: Physics",
+  "Typing :: Typed",
 ]
 dependencies = [
+  # Needed by `torch.from_numpy` when converting Clebsch-Gordan arrays from `yuzuha`.
   "numpy>=2.0",
   "torch>=2.5",
   "yuzuha>=0.3",
@@ -61,6 +63,7 @@ dependencies = [
 [project.urls]
 Homepage = "https://github.com/Ideogenesis-AI/Nicole"
 Documentation = "https://ideogenesis-ai.github.io/Nicole"
+Changelog = "https://ideogenesis-ai.github.io/Nicole/getting-started/changelog/"
 Repository = "https://github.com/Ideogenesis-AI/Nicole"
 Issues = "https://github.com/Ideogenesis-AI/Nicole/issues"
 
