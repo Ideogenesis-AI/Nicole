@@ -449,7 +449,7 @@ def test_compute_xsymbol_rejects_axis_lists_of_different_lengths():
     [
         (((1, 1, 2), (IN, IN, OUT)), ((2, 1, 1), (IN, IN, OUT)), [2], [0]),
         (((2, 2, 2, 2), (IN, IN, IN, OUT)), ((2, 2, 2, 2), (IN, IN, OUT, OUT)), [0, 1], [2, 3]),
-        (((1, 2, 3, 2), (IN, OUT, IN, OUT)), ((1, 3, 2, 2), (IN, IN, IN, OUT)), [1, 2], [3, 1]),
+        (((1, 2, 3, 2), (IN, OUT, IN, OUT)), ((1, 3, 2, 2), (IN, OUT, IN, IN)), [1, 2], [3, 1]),
     ],
     ids=["one-edge", "two-edges", "mixed"],
 )
