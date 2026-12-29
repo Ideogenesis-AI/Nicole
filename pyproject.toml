@@ -92,7 +92,8 @@ docs = [
 ]
 
 [tool.pytest.ini_options]
-addopts = "-q"
+addopts = "-q --strict-markers --strict-config"
+xfail_strict = true
 testpaths = ["tests"]
 markers = [
   "proto_only: needs prototype internals or prototype-only capabilities; skipped on the Rust engine",
@@ -102,11 +103,16 @@ markers = [
 source = ["src/nicole"]
 branch = true
 
+[tool.coverage.report]
+exclude_also = ["if TYPE_CHECKING:", "@overload"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py311"
 
 [tool.ruff.lint]
+# Enforce the 100-character line limit (E501), and catch trailing whitespace
+# (W291/W293) and quote style (Q) since `ruff format` is optional.
 extend-select = ["E501", "W291", "W293", "Q"]
 # Keep `int | float | complex` explicit in scalar parameter annotations so
 # mkdocstrings renders real inputs clearly alongside `Tensor.item()`'s return.
@@ -126,9 +132,10 @@ combine-as-imports = true
 
 [tool.mypy]
 python_version = "3.11"
+files = ["src"]
 check_untyped_defs = true
-disallow_untyped_defs = false
 warn_unused_ignores = true
 warn_redundant_casts = true
 warn_unreachable = true
-show_error_codes = true
+strict_equality = true
+enable_error_code = ["ignore-without-code"]
