@@ -41,13 +41,13 @@ print(f"Spin-1/2 space dimension: {Spc_half.dim}")
 print(f"Available operators: {list(Op_half.keys())}\n")
 
 # Display Sz operator
-print(f"Sz operator:\n{Op_half["Sz"]}\n")
+print(f"Sz operator:\n{Op_half['Sz']}\n")
 
 # Display Sp operator
-print(f"Sp operator:\n{Op_half["Sp"]}\n")
+print(f"Sp operator:\n{Op_half['Sp']}\n")
 
 # Display Sm operator
-print(f"Sm operator:\n{Op_half["Sm"]}")
+print(f"Sm operator:\n{Op_half['Sm']}")
 ```
 
 ```python exec="1" session="load-space" result="console" idprefix="" source="material-block"
@@ -55,7 +55,7 @@ print(f"Sm operator:\n{Op_half["Sm"]}")
 Spc_one, Op_one = load_space("Spin", "U1", {"J": 1.0})
 
 print(f"Spin-1 space dimension: {Spc_one.dim}")
-print(f"Sz operator:\n{Op_one["Sz"]}")
+print(f"Sz operator:\n{Op_one['Sz']}")
 ```
 
 ## Spinless Fermions
@@ -70,10 +70,10 @@ print(f"Spinless fermion space (U1) dimension: {Spc_ferm_u1.dim}")
 print(f"Available operators: {list(Op_ferm_u1.keys())}\n")
 
 # Display F operator (annihilation)
-print(f"F operator:\n{Op_ferm_u1["F"]}\n")
+print(f"F operator:\n{Op_ferm_u1['F']}\n")
 
 # Display Z operator (Jordan-Wigner string)
-print(f"Z operator:\n{Op_ferm_u1["Z"]}")
+print(f"Z operator:\n{Op_ferm_u1['Z']}")
 ```
 
 ```python exec="1" session="load-space" result="console" idprefix="" source="material-block"
@@ -81,7 +81,7 @@ print(f"Z operator:\n{Op_ferm_u1["Z"]}")
 Spc_ferm_z2, Op_ferm_z2 = load_space("Ferm", "Z2")
 
 print(f"Spinless fermion space (Z2) dimension: {Spc_ferm_z2.dim}")
-print(f"F operator:\n{Op_ferm_z2["F"]}")
+print(f"F operator:\n{Op_ferm_z2['F']}")
 ```
 
 ## Spinful Fermions (Band)
@@ -108,16 +108,16 @@ print(f"Spinful fermion space (U1xU1) dimension: {Spc_band_u1u1.dim}")
 print(f"Available operators: {list(Op_band_u1u1.keys())}\n")
 
 # Display F_up operator
-print(f"F_up operator:\n{Op_band_u1u1["F_up"]}\n")
+print(f"F_up operator:\n{Op_band_u1u1['F_up']}\n")
 
 # Display F_dn operator
-print(f"F_dn operator:\n{Op_band_u1u1["F_dn"]}\n")
+print(f"F_dn operator:\n{Op_band_u1u1['F_dn']}\n")
 
 # Display Sz operator
-print(f"Sz operator:\n{Op_band_u1u1["Sz"]}\n")
+print(f"Sz operator:\n{Op_band_u1u1['Sz']}\n")
 
 # Display Sp operator
-print(f"Sp operator:\n{Op_band_u1u1["Sp"]}")
+print(f"Sp operator:\n{Op_band_u1u1['Sp']}")
 ```
 
 ```python exec="1" session="load-space" result="console" idprefix="" source="material-block"
@@ -125,7 +125,7 @@ print(f"Sp operator:\n{Op_band_u1u1["Sp"]}")
 Spc_band_z2u1, Op_band_z2u1 = load_space("Band", "Z2,U1")
 
 print(f"Spinful fermion space (Z2xU1) dimension: {Spc_band_z2u1.dim}")
-print(f"F_up operator:\n{Op_band_z2u1["F_up"]}")
+print(f"F_up operator:\n{Op_band_z2u1['F_up']}")
 ```
 
 ## Spin SU(2)
@@ -142,7 +142,7 @@ print(f"  num_states (physical): {Spc_spin_su2.num_states}")
 print(f"  Available operators: {list(Op_spin_su2.keys())}\n")
 
 # S is the rank-1 spherical tensor (stores reduced tensor element)
-print(f"S operator:\n{Op_spin_su2["S"]}")
+print(f"S operator:\n{Op_spin_su2['S']}")
 ```
 
 ```python exec="1" session="load-space" result="console" idprefix="" source="material-block"
@@ -152,7 +152,7 @@ Spc_spin1_su2, Op_spin1_su2 = load_space("Spin", "SU2", {"J": 1.0})
 print(f"Spin-1 SU(2) space:")
 print(f"  dim (multiplets): {Spc_spin1_su2.dim}")
 print(f"  num_states (physical): {Spc_spin1_su2.num_states}")
-print(f"S operator:\n{Op_spin1_su2["S"]}")
+print(f"S operator:\n{Op_spin1_su2['S']}")
 ```
 
 ## Band U(1) × SU(2)
@@ -180,10 +180,10 @@ print(f"  num_states (physical): {Spc_band_u1su2.num_states}")
 print(f"  Available operators: {list(Op_band_u1su2.keys())}\n")
 
 # F is the rank-1/2 fermionic annihilation tensor
-print(f"F operator:\n{Op_band_u1su2["F"]}\n")
+print(f"F operator:\n{Op_band_u1su2['F']}\n")
 
 # S is the rank-1 spin tensor
-print(f"S operator:\n{Op_band_u1su2["S"]}")
+print(f"S operator:\n{Op_band_u1su2['S']}")
 ```
 
 ```python exec="1" session="load-space" result="console" idprefix="" source="material-block"
@@ -193,7 +193,7 @@ Spc_band_z2su2, Op_band_z2su2 = load_space("Band", "Z2,SU2")
 print(f"Band Z2×SU(2) space:")
 print(f"  dim (multiplets): {Spc_band_z2su2.dim}")
 print(f"  num_states (physical): {Spc_band_z2su2.num_states}")
-print(f"F operator:\n{Op_band_z2su2["F"]}")
+print(f"F operator:\n{Op_band_z2su2['F']}")
 ```
 
 ## See Also

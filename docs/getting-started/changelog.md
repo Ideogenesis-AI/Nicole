@@ -2,6 +2,125 @@
 
 All notable changes to Nicole will be documented in this file.
 
+## [0.6.4] - 2026-12-31
+
+**Static Typing, Packaging, and Fixes**
+
+The prototype now type-checks under mypy, and the Python sources follow
+the default rule set of current Ruff. Annotations use PEP 585 built-in
+generics and PEP 604 unions. Development tools move from optional extras
+to PEP 735 dependency groups, and the package metadata uses an SPDX
+license expression. `oplus` of an Abelian tensor with an empty first
+operand now keeps the device of the blocks. A `trunc` that is not a dict,
+and a spin `J` that is not a number, raise `TypeError`. Out-of-range
+permutation and edge axes raise `IndexError`, matching Yuzuha 0.3.1,
+which is now the minimum.
+
+### Fixes
+
+- The Abelian branch of `oplus` allocated every output block on the
+  device of the first operand. A tensor without blocks reports the
+  default device, so an empty first operand silently moved the data of
+  the second. The device now comes from an operand that has blocks. The
+  generic branch and the engine already followed the blocks
+- Randomized SVD accumulated the kept weight with built-in `sum`. From
+  Python 3.12 that sum uses compensated addition, so `discarded_weight`
+  could differ by one ulp from Python 3.11 and from the engine. The
+  kept weight now uses the same `+=` accumulation as the total weight
+- A `trunc` that is not a dict raises `TypeError` in `decomp`, `svd`,
+  and `eig`, on both implementations. A spin `J` that is not a number
+  raises `TypeError` in `load_space`, on both implementations
+- `compute_rsymbol` raises `IndexError` when a permutation entry is out
+  of range. The engine maps Yuzuha's out-of-range edge axes to
+  `IndexError` as well, matching the prototype
+
+### Typing and lint
+
+- `SymmetryGroup`, `AbelianGroup`, and `UnitaryGroup` are generic in the
+  charge type. U(1) and Z₂ specialize `AbelianGroup[int]`, SU(2)
+  specializes `UnitaryGroup[int]`, and a product group specializes
+  `SymmetryGroup[tuple[Any, ...]]`
+- `Tensor.dtype` is annotated as present on every constructed tensor.
+  Block dicts use `BlockKey`, and optional intertwiner mappings are
+  narrowed inside the generic branches. Dispatch still follows the
+  group flag and the original intertwiner tests
+- Annotations across the package, stubs, tests, benchmarks, and scripts
+  use built-in generics, `collections.abc`, and `|` unions. `Charge` is
+  `collections.abc.Hashable` and `BlockKey` is `tuple[Charge, ...]` on
+  both implementations
+- Imports are sorted. Multi-group imports sit on dedicated lines before
+  the other internal imports, ordered parent before child, Abelian
+  before generic, with `ProductGroup` last
+- Ruff enforces the 100-character line limit, trailing whitespace, and
+  quote style. `ruff format` remains optional
+
+### Packaging
+
+- Development tools are PEP 735 dependency groups. Install them with
+  `pip install --group test` or `uv sync --all-groups`. The extras
+  `nicole[test]`, `nicole[docs]`, and `nicole[lint]` are gone
+- The license is the SPDX expression `GPL-3.0-or-later`, with
+  `LICENSE` listed in `license-files`. The classifiers include
+  `Typing :: Typed`, and the project URLs include the changelog
+- The build requires `maturin>=1.9.2`. Ruff and mypy are pinned.
+  pytest runs with strict markers, strict config, and strict xfail
+- The crate drops the redundant homepage field. `Bridge::weights` is
+  marked `#[must_use]`
+
+### Documentation
+
+- The installation guide requires Yuzuha 0.3.1 and describes dependency
+  groups in place of extras. The contributing guide uses the same
+  install commands and notes that `ruff format` is optional
+- API pages and examples use built-in typing labels. `AGENTS.md`
+  records the typing syntax and the symmetry-group import order
+
+### Test Suite (7979 Python tests, 427 Rust tests)
+
+- Python, on the Python engine: **7972 passed**, 7 skipped (5 CUDA
+  unavailable, 2 where MPS has no `torch.linalg.eig`)
+- Python, on the Rust engine: **7475 passed**, 504 skipped (419 of
+  prototype internals, 78 namespace checks against the prototype, 5 CUDA
+  unavailable, 2 where MPS has no `torch.linalg.eig`)
+- Rust: **427 passed** (246 unit, 174 integration, 7 doc), 0 skipped
+- Device tests cover `oplus` with an empty operand over every group.
+  Prototype, binding, and alignment tests expect `TypeError` for a
+  non-dict `trunc` and a non-numeric spin `J`, and `IndexError` for an
+  out-of-range R-symbol permutation
+- The default suite runs the representative position sweeps. `pytest
+  --exhaustive` is not part of the counts above
+
+### Statistics
+
+- **100 commits** since v0.6.3
+- **116 files changed**: 3422 insertions, 2713 deletions
+- Source modules touched: the prototype under `src/nicole/proto/`,
+  `src/nicole/__init__.py`, `src/nicole/_engine.pyi`,
+  `src/nicole/config.py`, and the engine bindings, error mapping, and
+  bridge
+- Test modules touched: the 53 files under `tests/` changed since
+  v0.6.3
+- Documentation touched: `AGENTS.md`, `docs/getting-started/changelog.md`,
+  `docs/getting-started/installation.md`,
+  `docs/getting-started/contributing.md`, the API pages and examples
+  whose typing labels changed, and `docs/hooks.py`
+- Metadata touched: `pyproject.toml`, `Cargo.toml`
+
+### Compatibility
+
+**Breaking Changes:** None in the public signatures or return
+structures. `oplus` of an Abelian tensor whose first operand is empty
+now stays on the device of the blocks. Invalid `trunc`, spin `J`, and
+out-of-range R-symbol permutations raise a different exception type.
+Development installs use dependency groups in place of extras. Yuzuha
+0.3.1 or higher is required.
+
+**Requirements:** Python ≥ 3.11, PyTorch ≥ 2.5 (the engine is built against
+2.15.0 and loads only beside that release), Yuzuha ≥ 0.3.1, and Rust ≥ 1.85 to
+build from source.
+
+---
+
 ## [0.6.3] - 2026-12-24
 
 **Operation, Group, and Support Tests**
@@ -2287,6 +2406,7 @@ Researchers and students in quantum many-body physics, condensed matter theory, 
 
 ---
 
+[0.6.4]: https://github.com/Ideogenesis-AI/Nicole/releases/tag/v0.6.4
 [0.6.3]: https://github.com/Ideogenesis-AI/Nicole/releases/tag/v0.6.3
 [0.6.2]: https://github.com/Ideogenesis-AI/Nicole/releases/tag/v0.6.2
 [0.6.1]: https://github.com/Ideogenesis-AI/Nicole/releases/tag/v0.6.1
