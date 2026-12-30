@@ -41,7 +41,7 @@ indexmap = "2"
 # SU(2) recoupling: Clebsch-Gordan specifications, X-symbols, and R-symbols,
 # with persistent caches. Its `python` feature builds bindings of its own,
 # which the engine has no use for.
-yuzuha = "0.3"
+yuzuha = "0.3.1"
 pyo3 = { version = "0.30", features = ["extension-module"], optional = true }
 pyo3-tch = { version = "0.27", optional = true }
 
