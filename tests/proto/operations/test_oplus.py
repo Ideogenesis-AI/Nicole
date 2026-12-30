@@ -33,7 +33,11 @@ import math
 import pytest
 import torch
 
-from nicole import Direction, Index, ProductGroup, Sector, Tensor, U1Group, oplus
+# isort: off
+from nicole import U1Group, ProductGroup
+# isort: on
+
+from nicole import Direction, Index, Sector, Tensor, oplus
 
 from ..builders import (
     GENERIC_GROUPS,

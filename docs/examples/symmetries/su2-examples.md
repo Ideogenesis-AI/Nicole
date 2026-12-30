@@ -101,9 +101,9 @@ spin_one = Index(
 A = Tensor.random([spin_one, spin_one.flip()], itags=["i", "mid"], seed=1)
 B = Tensor.random([spin_one, spin_one.flip()], itags=["mid", "j"], seed=2)
 
-result = contract(A, B)
+C = contract(A, B)
 print(f"A:\n{A}\n")
-print(f"A @ B:\n{result}")
+print(f"A @ B:\n{C}")
 ```
 
 ## SVD Decomposition

@@ -275,18 +275,18 @@ def test_decomp_rejects(group_name, case, error, match):
 
 @pytest.mark.parametrize("mode", MODES)
 @pytest.mark.parametrize(
-    "trunc, match",
+    "trunc, error, match",
     [
-        ([1], "trunc must be a dict"),
-        ({"rank": 1}, "Invalid truncation mode"),
-        ({"nkeep": 2, "n_iter": 4}, "Invalid truncation mode"),
+        ([1], TypeError, "trunc must be a dict"),
+        ({"rank": 1}, ValueError, "Invalid truncation mode"),
+        ({"nkeep": 2, "n_iter": 4}, ValueError, "Invalid truncation mode"),
     ],
     ids=["not-a-dict", "unknown-key", "misspelled-tuning"],
 )
-def test_decomp_rejects_malformed_trunc(mode, trunc, match):
+def test_decomp_rejects_malformed_trunc(mode, trunc, error, match):
     """Every mode checks `trunc`, QR included, though QR never truncates."""
     T = random_tensor("U1", 3, seed=9)
-    with pytest.raises(ValueError, match=match):
+    with pytest.raises(error, match=match):
         decomp(T, 0, mode=mode, trunc=trunc)
 
 

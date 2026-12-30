@@ -26,7 +26,7 @@ S_diag = diag(S_blocks, U.indices[1])
 S_inv = inv(S_diag)
 
 # Verify: S @ S_inv should give identity (approximately)
-result = contract(S_diag, S_inv)
+eye = contract(S_diag, S_inv)
 ```
 
 ## Manual Diagonal Tensor

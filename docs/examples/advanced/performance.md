@@ -59,11 +59,11 @@ from nicole import contract
 ```python
 # GOOD: Create once, reuse
 idx = Index(Direction.OUT, group, sectors=sectors)
-tensors = [Tensor.random([idx, idx.flip()], itags=[f"a{i}", f"b{i}"]) 
+tensors = [Tensor.random([idx, idx.flip()], itags=[f"a{i}", f"b{i}"])
            for i in range(10)]
 
 # BAD: Create new index each time
-tensors = [Tensor.random([Index(...), Index(...)], ...) 
+tensors = [Tensor.random([Index(...), Index(...)], ...)
            for i in range(10)]  # Wastes time and memory
 ```
 
@@ -100,11 +100,11 @@ print(f"MPS available: {torch.backends.mps.is_available()}")
 
 # Create tensor on GPU (if available)
 if torch.cuda.is_available():
-    device = 'cuda'
+    device = "cuda"
 elif torch.backends.mps.is_available():
-    device = 'mps'
+    device = "mps"
 else:
-    device = 'cpu'
+    device = "cpu"
 
 # Create tensor directly on device
 T_gpu = Tensor.random([idx, idx.flip()], itags=["i", "j"], device=device)
@@ -119,14 +119,14 @@ T_gpu = T_cpu.to(device)
 ```python
 # BAD: Unnecessary CPU→GPU round-trip each iteration
 for i in range(100):
-    T = Tensor.random([idx, idx.flip()], device='cpu')
+    T = Tensor.random([idx, idx.flip()], device="cpu")
     T_gpu = T.cuda()  # Redundant transfer — tensor was never needed on CPU
-    result = contract(T_gpu, B_gpu)
+    out = contract(T_gpu, B_gpu)
 
 # GOOD: Create tensors directly on the target device
 for i in range(100):
-    T_gpu = Tensor.random([idx, idx.flip()], device='cuda')
-    result = contract(T_gpu, B_gpu)
+    T_gpu = Tensor.random([idx, idx.flip()], device="cuda")
+    out = contract(T_gpu, B_gpu)
 ```
 
 If tensors must originate from CPU (e.g. loaded from disk), transfer them all before the compute loop to avoid interleaving transfers with GPU kernels:
@@ -134,12 +134,12 @@ If tensors must originate from CPU (e.g. loaded from disk), transfer them all be
 ```python
 # BAD: Transfer interleaved with GPU compute
 for T in tensors_cpu:
-    result = contract(T.cuda(), B_gpu)
+    out = contract(T.cuda(), B_gpu)
 
 # GOOD: Batch-transfer first, then compute
 tensors_gpu = [T.cuda() for T in tensors_cpu]
 for T_gpu in tensors_gpu:
-    result = contract(T_gpu, B_gpu)
+    out = contract(T_gpu, B_gpu)
 ```
 
 ## Profiling
@@ -172,7 +172,7 @@ import torch
 
 # For CPU timing
 start = time.time()
-result = contract(A, B)
+out = contract(A, B)
 elapsed = time.time() - start
 print(f"Contraction took {elapsed:.3f} seconds")
 
@@ -180,7 +180,7 @@ print(f"Contraction took {elapsed:.3f} seconds")
 if torch.cuda.is_available():
     torch.cuda.synchronize()  # Ensure all GPU ops are done
     start = time.time()
-    result = contract(A_gpu, B_gpu)
+    out = contract(A_gpu, B_gpu)
     torch.cuda.synchronize()
     elapsed = time.time() - start
     print(f"GPU contraction took {elapsed:.3f} seconds")
@@ -208,9 +208,9 @@ for i in range(100):
 import torch
 
 # BAD: Manual iteration
-result = 0
+total = 0
 for block in tensor.data.values():
-    result += torch.sum(block ** 2)
+    total += torch.sum(block ** 2)
 
 # GOOD: Use built-in methods
 norm_squared = tensor.norm() ** 2

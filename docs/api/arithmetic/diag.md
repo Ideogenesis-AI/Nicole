@@ -25,7 +25,7 @@ U, S_blocks, Vh = decomp(T, axes=0, mode="SVD")
 S_diag = diag(S_blocks, U.indices[1], itags=("left", "right"))
 
 # Now can use S_diag in contractions
-result = contract(U, S_diag)  # Equivalent to U @ S
+US = contract(U, S_diag)  # Equivalent to U @ S
 ```
 
 ## See Also

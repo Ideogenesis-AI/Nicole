@@ -116,6 +116,7 @@ impl Bridge {
     }
 
     /// The weight matrix, of shape `(num_components, om_dimension)`.
+    #[must_use]
     pub const fn weights(&self) -> &Tensor {
         &self.weights
     }
@@ -845,9 +846,7 @@ mod tests {
     fn invert_edges_rejects_a_position_out_of_range() {
         assert_eq!(
             four_halves().invert_edges(&[4]).unwrap_err(),
-            Error::Runtime(
-                "Yuzuha error: Edge index 4 out of bounds (number of edges: 4)".to_owned()
-            )
+            Error::Index("Edge axis 4 out of bounds (number of edges: 4)".to_owned())
         );
     }
 
@@ -1167,7 +1166,7 @@ mod tests {
         let _cache = TestCacheGuard::new();
         assert_eq!(
             compute_rsymbol(&four_halves(), &[0, 0, 1, 2]).unwrap_err(),
-            Error::Value("Invalid CGSpec: Permutation index 0 appears more than once".to_owned())
+            Error::Value("Invalid CGSpec: Permutation axis 0 appears more than once".to_owned())
         );
     }
 

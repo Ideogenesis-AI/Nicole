@@ -20,11 +20,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Hashable
 from dataclasses import dataclass
 from enum import IntEnum
 from functools import reduce
 from typing import TYPE_CHECKING
-from typing import Dict, Hashable, Tuple, Union
 
 import torch
 
@@ -83,7 +83,7 @@ class Sector:
 # without asking torch. `torch.result_type` answers the same question but
 # costs around 400 ns per call against roughly 20 ns for a dict lookup, which
 # is a measurable fraction of an elementary tensor operation.
-_COMPLEX_OF: Dict[torch.dtype, torch.dtype] = {
+_COMPLEX_OF: dict[torch.dtype, torch.dtype] = {
     torch.float16: torch.complex32,
     torch.bfloat16: torch.complex64,
     torch.float32: torch.complex64,
@@ -93,7 +93,7 @@ _COMPLEX_OF: Dict[torch.dtype, torch.dtype] = {
     torch.complex128: torch.complex128,
 }
 
-_REAL_OF: Dict[torch.dtype, torch.dtype] = {
+_REAL_OF: dict[torch.dtype, torch.dtype] = {
     torch.complex32: torch.float16,
     torch.complex64: torch.float32,
     torch.complex128: torch.float64,
@@ -108,12 +108,12 @@ def complex_dtype_for(dtype: torch.dtype) -> torch.dtype:
     matching how torch promotes them against a Python complex scalar.
 
     Parameters
-    ----
+    ----------
     dtype:
         Real or complex dtype to promote.
 
     Returns
-    ----
+    -------
     torch.dtype
         Complex dtype of the corresponding precision.
     """
@@ -127,32 +127,32 @@ def real_dtype_for(dtype: torch.dtype) -> torch.dtype:
     when only the real component's precision matters.
 
     Parameters
-    ----
+    ----------
     dtype:
         Real or complex dtype to demote.
 
     Returns
-    ----
+    -------
     torch.dtype
         Real dtype of the corresponding precision.
     """
     return _REAL_OF.get(dtype, dtype)
 
 
-def promote_tensors(*tensors: Tensor) -> Tuple[Tensor, ...]:
+def promote_tensors(*tensors: Tensor) -> tuple[Tensor, ...]:
     """Cast tensors to their common dtype, leaving them be when it is shared.
 
     Tensors that already agree are returned as given, so a real-valued
     operation neither casts nor allocates.
 
     Parameters
-    ----
+    ----------
     tensors:
         One or more tensors to bring to a common dtype.
 
     Returns
-    ----
-    Tuple
+    -------
+    tuple[Tensor, ...]
         The tensors, each cast only if its own dtype differs from the common one.
     """
     first = tensors[0].dtype
@@ -165,7 +165,7 @@ def promote_tensors(*tensors: Tensor) -> Tuple[Tensor, ...]:
     return tensors
 
 
-def scalar_result_dtype(dtype: torch.dtype, scalar: Union[int, float, complex]) -> torch.dtype:
+def scalar_result_dtype(dtype: torch.dtype, scalar: int | float | complex) -> torch.dtype:
     """Return the dtype a tensor of `dtype` takes on after meeting `scalar`.
 
     Only a complex scalar can widen a floating-point dtype, and it widens to
@@ -173,14 +173,14 @@ def scalar_result_dtype(dtype: torch.dtype, scalar: Union[int, float, complex]) 
     complex number becomes `complex64` instead of `complex128`.
 
     Parameters
-    ----
+    ----------
     dtype:
         Current dtype of the tensor.
     scalar:
         Python scalar the tensor is combined with.
 
     Returns
-    ----
+    -------
     torch.dtype
         Dtype the operation should produce.
     """
@@ -193,24 +193,24 @@ def scalar_result_dtype(dtype: torch.dtype, scalar: Union[int, float, complex]) 
     return torch.get_default_dtype() if isinstance(scalar, float) else dtype
 
 
-def normalize_dtype_for_device(dtype: torch.dtype, device: Union[str, torch.device]) -> torch.dtype:
+def normalize_dtype_for_device(dtype: torch.dtype, device: str | torch.device) -> torch.dtype:
     """Normalize dtype to be compatible with the target device.
-    
+
     Some devices have limited dtype support:
     - MPS (Apple Silicon) doesn't support float64/complex128
-    
+
     Parameters
     ----------
     dtype : torch.dtype
         Requested data type
     device : str or torch.device
         Target device
-        
+
     Returns
     -------
     torch.dtype
         Compatible dtype for the device (may be downgraded if needed)
-        
+
     Notes
     -----
     This helper automatically converts:
@@ -221,12 +221,12 @@ def normalize_dtype_for_device(dtype: torch.dtype, device: Union[str, torch.devi
     # costs more than the rest of this function put together.
     if not isinstance(device, torch.device):
         device = torch.device(device)
-    
-    if device.type == 'mps':
+
+    if device.type == "mps":
         # MPS doesn't support float64 or complex128
         if dtype == torch.float64:
             return torch.float32
         elif dtype == torch.complex128:
             return torch.complex64
-    
+
     return dtype

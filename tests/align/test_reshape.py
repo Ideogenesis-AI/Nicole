@@ -30,8 +30,7 @@ from types import ModuleType
 from typing import Any
 
 import pytest
-from hypothesis import given
-from hypothesis import strategies as st
+from hypothesis import given, strategies as st
 
 from .harness import assert_same_outcome, on_both
 from .strategies import directions, seeds
@@ -79,8 +78,9 @@ def test_merge_axes(family, seed, direction, compact, data):
         return merged(nicole, family, seed, axes, direction=direction_, compact=compact, **options)
 
     for axes_, options in [(axes, {}), (by_tag, {"merged_tag": "m"})]:
+        # `on_both` invokes the lambda synchronously inside this iteration.
         (prototype, prototype_map), (engine, engine_map) = on_both(
-            lambda nicole: recipe(nicole, axes_, **options)
+            lambda nicole: recipe(nicole, axes_, **options)  # noqa: B023
         )
         assert_same_tensor(prototype, engine)
         assert describe(engine_map) == describe(prototype_map)

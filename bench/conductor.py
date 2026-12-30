@@ -42,14 +42,11 @@ converges to
 """
 
 import time
-from typing import Tuple
 
 import numpy as np
-
-from nicole import Tensor, load_space
-from nicole import einsum, identity, isometry, diag
 from nicole.decomp import eig
 
+from nicole import Tensor, diag, einsum, identity, isometry, load_space
 
 _ABELIAN_SYMMETRIES    = ("U1,U1", "Z2,U1")
 _NONABELIAN_SYMMETRIES = ("U1,SU2", "Z2,SU2")
@@ -115,7 +112,7 @@ def _compute_hff(ZFprev: Tensor, Fnow: Tensor, Anow: Tensor) -> Tensor:
     # Fn_dag[o,s,r] = (ZF)†_now: Fnow conjugated then permuted to (op, ket, bra)
     Fn_dag = Fnow.conj().permute([2, 1, 0])
     # Fn_dag[o,s,r], Anow[c,d,r], ZFprev[a,c,o], Anow.conj()[a,b,s] → (R*, R) = [b,d]
-    return einsum('osr,cdr,aco,abs->bd', Fn_dag, Anow, ZFprev, Anow.conj())
+    return einsum("osr,cdr,aco,abs->bd", Fn_dag, Anow, ZFprev, Anow.conj())
 
 
 def _zf_product(Z: Tensor, F: Tensor) -> Tensor:
@@ -130,7 +127,7 @@ def _zf_product(Z: Tensor, F: Tensor) -> Tensor:
     Result has the same index structure as F.
     """
     # Z[r,s], F[s,u,o] → ZF[r,u,o]
-    return einsum('rs,suo->ruo', Z, F)
+    return einsum("rs,suo->ruo", Z, F)
 
 
 def _push_zf(Z: Tensor, F: Tensor, AK: Tensor) -> Tensor:
@@ -142,7 +139,7 @@ def _push_zf(Z: Tensor, F: Tensor, AK: Tensor) -> Tensor:
     """
     ZF = _zf_product(Z, F)
     # AK[a,c,u], ZF[r,u,o], AK.conj()[a,b,r] → (left_conj, right, op) = [b,c,o]
-    return einsum('acu,ruo,abr->bco', AK, ZF, AK.conj())
+    return einsum("acu,ruo,abr->bco", AK, ZF, AK.conj())
 
 
 # ---------------------------------------------------------------------------
@@ -155,7 +152,7 @@ def iter_diag_band(
     t: float = 1.0,
     symmetry: str = "U1,U1",
     verbose: bool = True,
-) -> Tuple[np.ndarray, np.ndarray, list]:
+) -> tuple[np.ndarray, np.ndarray, list]:
     """Run iterative diagonalization for the free spinful tight-binding (band) chain.
 
     Parameters
@@ -253,6 +250,7 @@ def iter_diag_band(
 
     Eg         = np.zeros(N)
     bond_index = None
+    Hprev      = None
     mps        = []
     ZFprev     = None   # accumulated (Z × F) at the left-block edge
 
@@ -267,7 +265,7 @@ def iter_diag_band(
         if itN == 1:
             # Anow.conj()[a,b,r], H0[r,s], Anow[a,c,s] → Hnow[b,c]
             Anow = A0
-            Hnow = einsum('abr,rs,acs->bc', Anow.conj(), H0, Anow)
+            Hnow = einsum("abr,rs,acs->bc", Anow.conj(), H0, Anow)
 
         else:
             Anow = isometry(bond_index.flip(), Spc).permute([0, 2, 1])
@@ -275,7 +273,7 @@ def iter_diag_band(
 
             # Sandwich previous Hamiltonian
             # Hprev[a,c], Anow[c,d,r], Anow.conj()[a,b,r] → Hnow[b,d]
-            Hnow = einsum('ac,cdr,abr->bd', Hprev, Anow, Anow.conj())
+            Hnow = einsum("ac,cdr,abr->bd", Hprev, Anow, Anow.conj())
 
             # Hopping term with JW string: (Z×F)†_prev × F_now.
             # The aux-index contraction sums over all spin components automatically.
@@ -300,7 +298,7 @@ def iter_diag_band(
         Eg[itN - 1]  = float(np.min(all_eigvals))
 
         # Anow[a,b,r], V[b,c] → AK[a,c,r] = (left, right_new, phys)
-        AK = einsum('abr,bc->acr', Anow, V)
+        AK = einsum("abr,bc->acr", Anow, V)
         mps.append(AK.clone())
 
         bond_index = V.indices[1]

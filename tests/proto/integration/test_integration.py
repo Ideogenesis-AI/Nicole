@@ -23,8 +23,20 @@ import math
 import pytest
 import torch
 
-from nicole import Direction, Index, Sector, Tensor, U1Group, Z2Group
-from nicole import contract, decomp, identity, isometry
+# isort: off
+from nicole import U1Group, Z2Group
+# isort: on
+
+from nicole import (
+    Direction,
+    Index,
+    Sector,
+    Tensor,
+    contract,
+    decomp,
+    identity,
+    isometry,
+)
 
 from ..utils import assert_charge_neutral
 

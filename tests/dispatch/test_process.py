@@ -26,7 +26,6 @@ end to end is therefore a new process with its own environment.
 import os
 import subprocess
 import sys
-from typing import Optional
 
 import pytest
 
@@ -60,7 +59,7 @@ needs_rust_engine = pytest.mark.skipif(
 )
 
 
-def run_python(code: str, engine: Optional[str]) -> subprocess.CompletedProcess:
+def run_python(code: str, engine: str | None) -> subprocess.CompletedProcess:
     """Run `code` in a fresh interpreter with `NICOLE_ENGINE` set to `engine`.
 
     Parameters

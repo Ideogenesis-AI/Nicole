@@ -30,22 +30,19 @@ and accumulates coverage across runs through Hypothesis' example database.
 
 from __future__ import annotations
 
-from typing import List, Tuple
-
 import pytest
 import torch
-from hypothesis import HealthCheck, assume, given, settings
-from hypothesis import strategies as st
+from hypothesis import HealthCheck, assume, given, settings, strategies as st
+
+# isort: off
+from nicole import U1Group, Z2Group, SU2Group, ProductGroup
+# isort: on
 
 from nicole import (
     Direction,
     Index,
-    ProductGroup,
-    SU2Group,
     Sector,
     Tensor,
-    U1Group,
-    Z2Group,
     allclose,
     contract,
     decomp,
@@ -57,7 +54,6 @@ from nicole import (
 
 from ..builders import inverse
 from ..utils import assert_charge_neutral, assert_dtype_coherent
-
 
 # Each entry pairs a group factory with the charges it admits. Charge pools are
 # kept small: the number of admissible blocks grows combinatorially with order.
@@ -75,12 +71,12 @@ _DTYPES = (torch.float32, torch.float64, torch.complex64, torch.complex128)
 
 
 @st.composite
-def indices(draw, group_name: str, order: int) -> List[Index]:
+def indices(draw, group_name: str, order: int) -> list[Index]:
     """Draw a list of `order` indices sharing one symmetry group."""
     factory, charge_pool = _GROUP_CHARGES[group_name]
     group = factory()
 
-    drawn: List[Index] = []
+    drawn: list[Index] = []
     for _ in range(order):
         direction = draw(st.sampled_from([Direction.IN, Direction.OUT]))
         charges = draw(
@@ -109,7 +105,7 @@ def tensors(draw, min_order: int = 2, max_order: int = 4) -> Tensor:
 
 
 @st.composite
-def tensor_and_permutation(draw) -> Tuple[Tensor, List[int]]:
+def tensor_and_permutation(draw) -> tuple[Tensor, list[int]]:
     """Draw a tensor together with a permutation of its axes."""
     tensor = draw(tensors())
     order = draw(st.permutations(range(len(tensor.indices))))

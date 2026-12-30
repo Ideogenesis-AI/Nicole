@@ -33,7 +33,7 @@ idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 1)))
 
 ```python exec="1" session="autograd" result="console" idprefix="" source="material-block"
 # Set at creation
-T1 = Tensor.random([idx, idx.flip()], itags=["i", "j"], 
+T1 = Tensor.random([idx, idx.flip()], itags=["i", "j"],
                    requires_grad=True, seed=42)
 
 # Or set after creation
@@ -61,8 +61,8 @@ print(torch.is_grad_enabled())  # False (Nicole disables by default)
 with torch.no_grad():
     # No operations are tracked, even if tensors have requires_grad=True
     T = Tensor.random([idx, idx.flip()], itags=["i", "j"], requires_grad=True)
-    result = T + T  # result.requires_grad will be False
-    print(f"In no_grad: {result.requires_grad}")  # False
+    doubled = T + T  # doubled.requires_grad will be False
+    print(f"In no_grad: {doubled.requires_grad}")  # False
 ```
 
 ```python exec="1" session="autograd" result="console" idprefix="" source="material-block"
@@ -70,8 +70,8 @@ with torch.no_grad():
 with torch.enable_grad():
     # Operations are tracked when explicitly enabled
     T = Tensor.random([idx, idx.flip()], itags=["i", "j"], requires_grad=True)
-    result = T + T  # result.requires_grad will be True
-    print(f"In enable_grad: {result.requires_grad}")  # True
+    doubled = T + T  # doubled.requires_grad will be True
+    print(f"In enable_grad: {doubled.requires_grad}")  # True
 ```
 
 ```python exec="1" session="autograd" result="console" idprefix="" source="material-block"
@@ -144,9 +144,9 @@ Since Nicole disables autograd by default, you must explicitly enable it for gra
 
 ```python exec="1" session="autograd" result=""
 # Create parameterized tensors
-A_grad = Tensor.random([idx, idx.flip()], itags=["i", "mid"], 
+A_grad = Tensor.random([idx, idx.flip()], itags=["i", "mid"],
                        requires_grad=True, seed=1)
-B_grad = Tensor.random([idx, idx.flip()], itags=["mid", "i"], 
+B_grad = Tensor.random([idx, idx.flip()], itags=["mid", "i"],
                        requires_grad=True, seed=2)
 ```
 
@@ -155,7 +155,7 @@ B_grad = Tensor.random([idx, idx.flip()], itags=["mid", "i"],
 with torch.enable_grad():
     # Forward pass: compute contraction
     loss = contract(A_grad, B_grad)
-    
+
     # Backward pass: compute gradients
     loss.backward()
 
@@ -204,7 +204,7 @@ tensors = []
 for i in range(num_tensors):
     itag_in = f"i{i}"
     itag_out = f"i{i+1}"
-    T = Tensor.random([idx_large, idx_large.flip()], 
+    T = Tensor.random([idx_large, idx_large.flip()],
                       itags=[itag_in, itag_out], seed=100+i)
     tensors.append(T)
 
@@ -213,9 +213,9 @@ print(f"Created chain of {num_tensors} tensors")
 # Without gradients - contract all sequentially
 start = time.time()
 for _ in range(20):
-    result = tensors[0]
+    acc = tensors[0]
     for T in tensors[1:]:
-        result = contract(result, T)
+        acc = contract(acc, T)
 time_no_grad = time.time() - start
 
 # With gradients - same chain
@@ -224,10 +224,10 @@ for T in tensors:
 torch.set_grad_enabled(True)
 start = time.time()
 for _ in range(20):
-    result = tensors[0]
+    acc = tensors[0]
     for T in tensors[1:]:
-        result = contract(result, T)
-    if result.data:  # Ensure computation
+        acc = contract(acc, T)
+    if acc.data:  # Ensure computation
         pass
 time_with_grad = time.time() - start
 
@@ -277,12 +277,12 @@ torch.set_grad_enabled(True)
 
 for step in range(100):
     optimizer.zero_grad()  # Clear old gradients (REQUIRED!)
-    
+
     # Compute energy/observable and gradients
     energy = compute_energy(psi)
     energy.backward()
     optimizer.step()
-    
+
     # Free computation graph immediately
     del energy
 ```

@@ -44,17 +44,17 @@ from . import config
 # Static analyzers cannot follow the runtime binding below, so the public names
 # are spelled out for them here, against the prototype that specifies them.
 if TYPE_CHECKING:
+    # isort: off
+    from .proto import U1Group, Z2Group, SU2Group, ProductGroup
+    # isort: on
+
     from .proto import (
         Charge,
         Direction,
         Index,
-        ProductGroup,
         ReshapeMap,
         Sector,
-        SU2Group,
         Tensor,
-        U1Group,
-        Z2Group,
         allclose,
         capcup,
         conj,

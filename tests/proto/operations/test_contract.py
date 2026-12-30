@@ -40,13 +40,15 @@ import math
 import pytest
 import torch
 
+# isort: off
+from nicole import U1Group, Z2Group
+# isort: on
+
 from nicole import (
     Direction,
     Index,
     Sector,
     Tensor,
-    U1Group,
-    Z2Group,
     allclose,
     contract,
     identity,

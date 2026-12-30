@@ -227,22 +227,30 @@ def test_factorizations_reject_axes(group_name, func, case, error, match):
 
 
 @pytest.mark.parametrize(
-    "kwargs, match",
+    "kwargs, error, match",
     [
-        ({"trunc": ("nkeep", 3)}, "trunc must be a dict"),
-        ({"trunc": {"invalid_mode": 3}}, "Invalid truncation mode"),
-        ({"trunc": {"nkeep": 5, "n_iter": 4}, "engine": "random"}, "Invalid truncation mode"),
-        ({"engine": "approximate"}, "Invalid engine 'approximate'"),
-        ({"engine": "random"}, r"requires trunc=\{'nkeep': \.\.\.\}"),
-        ({"engine": "random", "trunc": {"thresh": 0.1}}, r"requires trunc=\{'nkeep': \.\.\.\}"),
+        ({"trunc": ("nkeep", 3)}, TypeError, "trunc must be a dict"),
+        ({"trunc": {"invalid_mode": 3}}, ValueError, "Invalid truncation mode"),
+        (
+            {"trunc": {"nkeep": 5, "n_iter": 4}, "engine": "random"},
+            ValueError,
+            "Invalid truncation mode",
+        ),
+        ({"engine": "approximate"}, ValueError, "Invalid engine 'approximate'"),
+        ({"engine": "random"}, ValueError, r"requires trunc=\{'nkeep': \.\.\.\}"),
+        (
+            {"engine": "random", "trunc": {"thresh": 0.1}},
+            ValueError,
+            r"requires trunc=\{'nkeep': \.\.\.\}",
+        ),
     ],
     ids=["trunc-not-a-dict", "unknown-trunc-key", "misspelled-tuning", "unknown-engine",
          "random-without-trunc", "random-thresh-only"],
 )
-def test_svd_rejects(kwargs, match):
+def test_svd_rejects(kwargs, error, match):
     """`svd` refuses a malformed `trunc` and an engine it cannot run."""
     T = random_tensor("U1", 3, seed=5)
-    with pytest.raises(ValueError, match=match):
+    with pytest.raises(error, match=match):
         svd(T, 0, **kwargs)
 
 
@@ -598,20 +606,20 @@ def _eig_error_tensor(case):
 
 
 @pytest.mark.parametrize(
-    "case, match",
+    "case, error, match",
     [
-        ("not-a-matrix", "eig requires a square matrix, got 3 indices"),
-        ("same-directions", "Indices must have opposite directions"),
-        ("trunc-not-a-dict", "trunc must be a dict"),
-        ("unknown-trunc-key", "Invalid truncation mode"),
-        ("randomized-tuning-key", "Invalid truncation mode"),
+        ("not-a-matrix", ValueError, "eig requires a square matrix, got 3 indices"),
+        ("same-directions", ValueError, "Indices must have opposite directions"),
+        ("trunc-not-a-dict", TypeError, "trunc must be a dict"),
+        ("unknown-trunc-key", ValueError, "Invalid truncation mode"),
+        ("randomized-tuning-key", ValueError, "Invalid truncation mode"),
     ],
 )
-def test_eig_rejects(case, match):
+def test_eig_rejects(case, error, match):
     """`eig` refuses anything but a matrix of opposite directions, and any `trunc`
     other than a dict of `nkeep` and `thresh`."""
     T, kwargs = _eig_error_tensor(case)
-    with pytest.raises(ValueError, match=match):
+    with pytest.raises(error, match=match):
         eig(T, **kwargs)
 
 

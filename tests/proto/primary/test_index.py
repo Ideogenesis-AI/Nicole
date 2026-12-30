@@ -29,9 +29,14 @@ associative.
 
 import pytest
 
-from nicole import Direction, Index, Sector, SU2Group, U1Group, Z2Group
-from nicole.index import combine_indices, split_index, union_indices
+# isort: off
+from nicole import U1Group, Z2Group, SU2Group
 from nicole.symmetry.product import ProductGroup
+# isort: on
+
+from nicole.index import combine_indices, split_index, union_indices
+
+from nicole import Direction, Index, Sector
 
 from ..builders import ABELIAN_GROUPS, GENERIC_GROUPS, GROUPS, make_group, make_index
 

@@ -310,7 +310,7 @@ mod tests {
         );
         let (traced, remaining) = trace_within(Cow::Borrowed(&tensor), vec!['i', 'i']).unwrap();
         assert!(traced.is_scalar());
-        assert!(remaining.is_empty());
+        assert_eq!(remaining, Vec::new());
     }
 
     #[test]

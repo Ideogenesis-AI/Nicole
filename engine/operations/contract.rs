@@ -1144,7 +1144,7 @@ mod tests {
         assert_eq!(shifted_pairs(&[(0, 2), (1, 3)]), [(0, 1)]);
         assert_eq!(shifted_pairs(&[(2, 0), (1, 3)]), [(0, 1)]);
         assert_eq!(shifted_pairs(&[(1, 3), (0, 2), (4, 5)]), [(0, 1), (2, 3)]);
-        assert!(shifted_pairs(&[(0, 1)]).is_empty());
-        assert!(shifted_pairs(&[]).is_empty());
+        assert_eq!(shifted_pairs(&[(0, 1)]), Vec::new());
+        assert_eq!(shifted_pairs(&[]), Vec::new());
     }
 }

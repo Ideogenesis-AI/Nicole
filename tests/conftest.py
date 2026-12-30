@@ -65,7 +65,6 @@ import importlib
 import os
 from pathlib import Path, PurePosixPath
 from types import ModuleType
-from typing import List, Optional
 
 import pytest
 
@@ -120,7 +119,7 @@ ENGINE_REPLAY_PATHS: tuple[str, ...] = (
 _ENGINE_KEY = pytest.StashKey[str]()
 
 
-def activate_engine(requested: Optional[str]) -> str:
+def activate_engine(requested: str | None) -> str:
     """Fix the engine for this session and report it.
 
     Parameters
@@ -164,7 +163,7 @@ def replay_skip_reason(
     path: Path,
     proto_only: bool,
     replay_paths: tuple[str, ...] = ENGINE_REPLAY_PATHS,
-) -> Optional[str]:
+) -> str | None:
     """Explain why a test is skipped when the session runs on the Rust engine.
 
     Parameters
@@ -178,7 +177,7 @@ def replay_skip_reason(
 
     Returns
     -------
-    Optional[str]
+    str | None
         The skip reason, or `None` when the test runs on the Rust engine.
     """
     if proto_only:
@@ -227,7 +226,7 @@ def replay_ignores(path: Path, replay_paths: tuple[str, ...] = ENGINE_REPLAY_PAT
     return path.name.startswith("test_") and path.suffix == ".py"
 
 
-def _suite_parts(path: Path) -> Optional[tuple[str, ...]]:
+def _suite_parts(path: Path) -> tuple[str, ...] | None:
     """The components of `path` below `tests/proto/`, or `None` outside that suite."""
     try:
         return path.resolve().relative_to(PROTO_SUITE).parts
@@ -306,7 +305,7 @@ def pytest_report_header(config: pytest.Config) -> str:
     return f"nicole engine: {engine} (replaying from tests/proto: {replayed})"
 
 
-def pytest_ignore_collect(collection_path: Path, config: pytest.Config) -> Optional[bool]:
+def pytest_ignore_collect(collection_path: Path, config: pytest.Config) -> bool | None:
     """Leave out the parts of the prototype suite the Rust engine cannot replay."""
     # Returning `None` instead of `False` leaves the decision to other plugins.
     if config.stash[_ENGINE_KEY] == RUST_ENGINE and replay_ignores(collection_path):
@@ -314,7 +313,7 @@ def pytest_ignore_collect(collection_path: Path, config: pytest.Config) -> Optio
     return None
 
 
-def pytest_collection_modifyitems(config: pytest.Config, items: List[pytest.Item]) -> None:
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     """Skip the collected tests that cannot be replayed on the Rust engine."""
     if config.stash[_ENGINE_KEY] != RUST_ENGINE:
         return

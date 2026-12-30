@@ -30,7 +30,11 @@ import pytest
 import torch
 import yuzuha
 
-from nicole.proto import Direction, Index, ProductGroup, Sector, SU2Group, Tensor, U1Group, Z2Group
+# isort: off
+from nicole.proto import U1Group, Z2Group, SU2Group, ProductGroup
+# isort: on
+
+from nicole.proto import Direction, Index, Sector, Tensor
 from nicole.proto.symmetry import delegate as dg
 from nicole.proto.symmetry.delegate import Bridge, compute_rsymbol, compute_xsymbol, fs_phase
 
@@ -333,7 +337,7 @@ def test_insert_edge_adds_a_neutral_edge(config, direction):
 
 def test_bridges_compare_by_cgspec_and_weights():
     bridge = _bridge(_CONFIGS[1])
-    assert bridge == bridge
+    assert bridge == bridge  # noqa: PLR0124
     assert bridge == Bridge(bridge.cgspec, bridge.weights.clone())
     changed = bridge.weights.clone()
     changed[0, 0] += 1.0
@@ -445,7 +449,7 @@ def test_compute_xsymbol_rejects_axis_lists_of_different_lengths():
     [
         (((1, 1, 2), (IN, IN, OUT)), ((2, 1, 1), (IN, IN, OUT)), [2], [0]),
         (((2, 2, 2, 2), (IN, IN, IN, OUT)), ((2, 2, 2, 2), (IN, IN, OUT, OUT)), [0, 1], [2, 3]),
-        (((1, 2, 3, 2), (IN, OUT, IN, OUT)), ((1, 3, 2, 2), (IN, IN, IN, OUT)), [1, 2], [3, 1]),
+        (((1, 2, 3, 2), (IN, OUT, IN, OUT)), ((1, 3, 2, 2), (IN, OUT, IN, IN)), [1, 2], [3, 1]),
     ],
     ids=["one-edge", "two-edges", "mixed"],
 )
@@ -464,10 +468,12 @@ def test_compute_xsymbol_shape(config_a, config_b, axes_a, axes_b):
 # =======================================================
 
 @pytest.mark.parametrize(
-    "permutation", [[0, 1], [0, 0, 2], [0, 1, 3]], ids=["short", "duplicate", "out-of-range"]
+    ("permutation", "error"),
+    [([0, 1], ValueError), ([0, 0, 2], ValueError), ([0, 1, 3], IndexError)],
+    ids=["short", "duplicate", "out-of-range"],
 )
-def test_compute_rsymbol_rejects_an_invalid_permutation(permutation):
-    with pytest.raises(ValueError):
+def test_compute_rsymbol_rejects_an_invalid_permutation(permutation, error):
+    with pytest.raises(error):
         compute_rsymbol(_bridge(_CONFIGS[1]), permutation)
 
 

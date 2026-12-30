@@ -36,14 +36,12 @@ Key responsibilities
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from itertools import product
-from typing import Dict, Sequence, Tuple
 
-from .typing import Charge, Direction, Sector
 from .symmetry.base import SymmetryGroup
-from .symmetry.product import ProductGroup
-
+from .typing import Charge, Direction, Sector
 
 
 @dataclass(frozen=True)
@@ -74,11 +72,11 @@ class Index:
 
     direction: Direction
     group: SymmetryGroup
-    sectors: Tuple[Sector, ...] = field(default_factory=tuple)
+    sectors: tuple[Sector, ...] = field(default_factory=tuple)
 
     def __post_init__(self) -> None:
         """Validate sector charges and dimensions at construction time."""
-        seen: Dict[Charge, int] = {}
+        seen: dict[Charge, int] = {}
         for s in self.sectors:
             self.group.validate_charge(s.charge)
             if s.dim <= 0:
@@ -101,7 +99,7 @@ class Index:
         """Return a formatted multiline summary of the Index."""
         from .display import index_summary
         return index_summary(self)
-    
+
     __repr__ = __str__
 
     def flip(self) -> Index:
@@ -118,11 +116,11 @@ class Index:
         )
         return Index(new_direction, self.group, new_sectors)
 
-    def sector_dim_map(self) -> Dict[Charge, int]:
+    def sector_dim_map(self) -> dict[Charge, int]:
         """Map each sector's charge to its dimension for quick lookups."""
         return {s.charge: s.dim for s in self.sectors}
 
-    def charges(self) -> Tuple[Charge, ...]:
+    def charges(self) -> tuple[Charge, ...]:
         """Return the immutable sequence of charges carried by this index."""
         return tuple(s.charge for s in self.sectors)
 
@@ -130,7 +128,7 @@ class Index:
 
 def combine_indices(direction: Direction, *inds: Index) -> Index:
     """Fuse multiple indices into one, accumulating sector dimensions.
-    
+
     For Abelian groups, fuses any number of indices using unique fusion.
     For non-Abelian groups, only supports pairwise fusion (exactly 2 indices).
 
@@ -164,11 +162,11 @@ def combine_indices(direction: Direction, *inds: Index) -> Index:
             f"Non-Abelian group {group.name} only supports pairwise fusion. "
             f"Got {len(inds)} indices, expected exactly 2."
         )
-    
+
     # Fuse the charges from each component index using the group's fusion rule,
     # keeping track of the cumulative dimension contributed by the block tuple.
     # Apply direction-aware charge contributions: OUT uses charge as-is, IN uses dual.
-    charge_to_dim: Dict[Charge, int] = {}
+    charge_to_dim: dict[Charge, int] = {}
 
     # Branch based on group type
     if group.is_abelian:
@@ -178,10 +176,14 @@ def combine_indices(direction: Direction, *inds: Index) -> Index:
             total_contrib = group.neutral
             dim = 1
             for ind, sector in zip(inds, sectors_tuple):
-                contrib = sector.charge if ind.direction == Direction.IN else group.dual(sector.charge)
-                total_contrib = group.fuse_unique(total_contrib, contrib)
+                contrib = (
+                    sector.charge
+                    if ind.direction == Direction.IN
+                    else group.dual(sector.charge)
+                )
+                total_contrib = group.fuse_unique(total_contrib, contrib)  # type: ignore[attr-defined]
                 dim *= sector.dim
-            
+
             # Apply output direction
             fused_charge = group.dual(total_contrib) if direction == Direction.IN else total_contrib
             charge_to_dim[fused_charge] = charge_to_dim.get(fused_charge, 0) + dim
@@ -190,12 +192,20 @@ def combine_indices(direction: Direction, *inds: Index) -> Index:
         ind1, ind2 = inds
         for sector1, sector2 in product(ind1.sectors, ind2.sectors):
             # Compute direction-aware contributions
-            contrib1 = sector1.charge if ind1.direction == Direction.IN else group.dual(sector1.charge)
-            contrib2 = sector2.charge if ind2.direction == Direction.IN else group.dual(sector2.charge)
-            
+            contrib1 = (
+                sector1.charge
+                if ind1.direction == Direction.IN
+                else group.dual(sector1.charge)
+            )
+            contrib2 = (
+                sector2.charge
+                if ind2.direction == Direction.IN
+                else group.dual(sector2.charge)
+            )
+
             # Get all possible fusion channels
-            channels = group.fuse_channels(contrib1, contrib2)
-            
+            channels = group.fuse_channels(contrib1, contrib2)  # type: ignore[attr-defined]
+
             # Each channel contributes to the result
             dim = sector1.dim * sector2.dim
             for channel in channels:
@@ -209,13 +219,13 @@ def combine_indices(direction: Direction, *inds: Index) -> Index:
     return Index(direction=direction, group=group, sectors=sectors)
 
 
-def split_index(parent: Index, parts: Sequence[Index]) -> Tuple[Index, ...]:
+def split_index(parent: Index, parts: Sequence[Index]) -> tuple[Index, ...]:
     """Validate that `parts` can be combined back into `parent`.
 
     This helper mirrors `combine_indices` by fusing the proposed child indices
     and confirming that the resulting sector map matches the parent. No new
     indices are created; the original `parts` are returned once validated.
-    
+
     For non-Abelian groups, only supports pairwise splits (exactly 2 parts).
 
     Parameters
@@ -246,28 +256,28 @@ def split_index(parent: Index, parts: Sequence[Index]) -> Tuple[Index, ...]:
 
 def union_indices(idx_a: Index, idx_b: Index) -> Index:
     """Create an index containing the union of sectors from two indices.
-    
+
     The two indices must have the same symmetry group and direction.
     If a charge appears in both indices, it must have the same dimension.
-    
+
     Parameters
     ----------
     idx_a : Index
         First index
     idx_b : Index
         Second index
-    
+
     Returns
     -------
     Index
         New index containing all sectors from both inputs, sorted by charge
-    
+
     Raises
     ------
     ValueError
         If indices have different groups, directions, or overlapping sectors
         with mismatched dimensions
-    
+
     Examples
     --------
     >>> from nicole.symmetry import U1Group
@@ -281,12 +291,12 @@ def union_indices(idx_a: Index, idx_b: Index) -> Index:
         raise ValueError("Indices must have the same symmetry group")
     if idx_a.direction != idx_b.direction:
         raise ValueError("Indices must have the same direction")
-    
+
     # Combine sectors: charge -> dim
     sector_map = {}
     for sector in idx_a.sectors:
         sector_map[sector.charge] = sector.dim
-    
+
     for sector in idx_b.sectors:
         if sector.charge in sector_map:
             # Charge appears in both - dimensions must match
@@ -297,7 +307,7 @@ def union_indices(idx_a: Index, idx_b: Index) -> Index:
                 )
         else:
             sector_map[sector.charge] = sector.dim
-    
+
     # Create new index with merged sectors, sorted by charge
     merged_sectors = tuple(Sector(charge, dim) for charge, dim in sorted(sector_map.items()))
     return Index(

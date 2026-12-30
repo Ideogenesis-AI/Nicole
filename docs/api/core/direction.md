@@ -32,7 +32,7 @@ Every [Index](index-class.md) carries one direction, and every operation that re
 
 ```python
 # Index 1: OUT, charge = 2
-# Index 2: IN, charge = 1  
+# Index 2: IN, charge = 1
 # Index 3: OUT, charge = -1
 # Total: 2 - 1 + (-1) = 0 ✓ (conserved)
 ```

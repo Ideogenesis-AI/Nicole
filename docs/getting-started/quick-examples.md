@@ -125,12 +125,12 @@ A = Tensor.random([idx_out, idx_out], itags=["i", "mid"], seed=10)
 B = Tensor.random([idx_in, idx_out], itags=["mid", "j"], seed=11)
 
 # Automatic contraction on matching tags with opposite directions
-result = contract(A, B)
-print(f"Automatic contraction result:\n{result}\n")
+C_auto = contract(A, B)
+print(f"Automatic contraction result:\n{C_auto}\n")
 
 # Or specify contraction pairs explicitly
-result2 = contract(A, B, axes=(1, 0))
-print(f"Explicit contraction result:\n{result2}")
+C_explicit = contract(A, B, axes=(1, 0))
+print(f"Explicit contraction result:\n{C_explicit}")
 ```
 
 ### Trace
@@ -278,8 +278,8 @@ M1 = Tensor.random([idx_out, idx_in], itags=["i", "j"], seed=20)
 M2 = Tensor.random([idx_out, idx_in], itags=["j", "k"], seed=21)
 
 # Contract (like matrix multiplication)
-result = contract(M1, M2)  # Contracts on "j"
-print(f"Result of M1 @ M2:\n{result}")
+M_prod = contract(M1, M2)  # Contracts on "j"
+print(f"Result of M1 @ M2:\n{M_prod}")
 ```
 
 ### Building Tensor Networks

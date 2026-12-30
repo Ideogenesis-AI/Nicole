@@ -1,11 +1,10 @@
 [package]
 name = "nicole"
-version = "0.6.3"
+version = "0.6.4"
 edition = "2024"
 rust-version = "1.85"
 license = "GPL-3.0-or-later"
 description = "Nicole: a symmetry-aware tensor library"
-homepage = "https://ideogenesis-ai.github.io/Nicole"
 repository = "https://github.com/Ideogenesis-AI/Nicole"
 documentation = "https://ideogenesis-ai.github.io/Nicole"
 keywords = ["tensor", "symmetry", "quantum", "pytorch", "block-sparse"]
@@ -42,7 +41,7 @@ indexmap = "2"
 # SU(2) recoupling: Clebsch-Gordan specifications, X-symbols, and R-symbols,
 # with persistent caches. Its `python` feature builds bindings of its own,
 # which the engine has no use for.
-yuzuha = "0.3"
+yuzuha = "0.3.1"
 pyo3 = { version = "0.30", features = ["extension-module"], optional = true }
 pyo3-tch = { version = "0.27", optional = true }
 

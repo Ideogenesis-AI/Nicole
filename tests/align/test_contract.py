@@ -27,13 +27,13 @@ kernels, so the outcomes agree bit for bit, keys in order included.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
 from types import ModuleType
-from typing import Any, Callable, List, Sequence, Tuple
+from typing import Any
 
 import pytest
 import torch
-from hypothesis import given
-from hypothesis import strategies as st
+from hypothesis import given, strategies as st
 
 from .harness import ENGINE, PROTOTYPE, Raised, assert_same_outcome, outcome_of
 from .strategies import IndexSpec, build_index, seeds
@@ -59,7 +59,7 @@ def tagged(
 
 
 @st.composite
-def partners(draw: Callable) -> Tuple[List[IndexSpec], List[int]]:
+def partners(draw: Callable) -> tuple[list[IndexSpec], list[int]]:
     """A family, and the order in which its partner holds the flips of its indices."""
     family = draw(families())
     return family, draw(st.permutations(range(len(family))))
@@ -67,11 +67,11 @@ def partners(draw: Callable) -> Tuple[List[IndexSpec], List[int]]:
 
 def pair(
     nicole: ModuleType,
-    family: List[IndexSpec],
-    order: List[int],
-    seeds: Tuple[int, int],
-    dtypes: Tuple[torch.dtype, torch.dtype] = (torch.float64, torch.float64),
-) -> Tuple[Any, Any]:
+    family: list[IndexSpec],
+    order: list[int],
+    seeds: tuple[int, int],
+    dtypes: tuple[torch.dtype, torch.dtype] = (torch.float64, torch.float64),
+) -> tuple[Any, Any]:
     """A tensor of a family, and its partner of flipped indices in `order`."""
     itags = [f"t{axis}" for axis in range(len(family))]
     a = tagged(nicole, family, itags, seeds[0], dtypes[0])
@@ -147,7 +147,7 @@ def test_outer_product(left, right, seed_a, seed_b):
 # =======================================================
 
 @st.composite
-def traceable(draw: Callable) -> Tuple[List[IndexSpec], List[str]]:
+def traceable(draw: Callable) -> tuple[list[IndexSpec], list[str]]:
     """Indices of a family and the flips of some of them, in a drawn order, with tags
     that pair each flip with its index, leaving no single index untraced."""
     family = draw(families())
