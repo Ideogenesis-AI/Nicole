@@ -20,7 +20,7 @@
 //! The space, its operators, and its vacuum share one new group object, as
 //! each preset of the prototype builds its group once.
 
-use pyo3::exceptions::PyValueError;
+use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBool, PyDict, PyFloat, PyInt};
 
@@ -101,7 +101,7 @@ fn spin_from_py(value: &Bound<'_, PyAny>) -> PyResult<f64> {
         || value.is_instance_of::<PyInt>()
         || value.is_instance_of::<PyFloat>())
     {
-        return Err(PyValueError::new_err(format!(
+        return Err(PyTypeError::new_err(format!(
             "J must be a number, got {}",
             value.get_type().repr()?
         )));

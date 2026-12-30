@@ -29,23 +29,6 @@ All three dependencies are installed automatically with Nicole, so the commands 
 
 To upgrade an existing installation, run `pip install --upgrade nicole` (or `uv lock --upgrade-package nicole`).
 
-### Optional Dependencies
-
-Nicole ships three optional dependency groups, none of which are needed to use the library:
-
-| Group | Installs | Use for |
-| --- | --- | --- |
-| `test` | `pytest`, `pytest-cov`, `pytest-benchmark`, `hypothesis` | Running the test suite and benchmarks |
-| `lint` | `ruff`, `mypy` | Linting and static type checking |
-| `docs` | `mkdocs`, `mkdocs-material`, `mkdocstrings` and plugins | Building this documentation site |
-
-Select them with the usual extras syntax, either one at a time or combined:
-
-```bash
-pip install "nicole[test]"
-pip install "nicole[test,docs,lint]"
-```
-
 ## Verifying Installation
 
 Run the following to confirm that Nicole, its backend, and symmetry machinery all work together:
@@ -101,7 +84,7 @@ Install from source if you want the latest development version or intend to cont
     ```bash
     git clone https://github.com/Ideogenesis-AI/Nicole.git
     cd Nicole
-    pip install -e ".[test,docs,lint]"
+    pip install -e . --group test --group docs --group lint
     ```
 
 === "uv"
@@ -109,7 +92,7 @@ Install from source if you want the latest development version or intend to cont
     ```bash
     git clone https://github.com/Ideogenesis-AI/Nicole.git
     cd Nicole
-    uv sync --all-extras
+    uv sync --all-groups
     ```
 
 The editable install means edits to the Python files under `src/nicole/` take effect immediately, without reinstalling. Edits to the Rust engine under `engine/` need a rebuild with `maturin develop --release`. Cargo, when run directly, needs `LIBTORCH_USE_PYTORCH=1` to link the libtorch of the installed `torch`. Day-to-day commands once the environment is ready:
@@ -126,6 +109,18 @@ mkdocs serve                        # preview the documentation at http://127.0.
 The engine is compiled against one release of PyTorch, currently 2.15.0, so keep that release in a development environment; with any other, Nicole runs on the prototype, as described in [Choosing an Engine](#choosing-an-engine).
 
 Development on Nicole starts from the `develop` branch; see [Contributing](contributing.md) for the branch workflow, code style, and pull request guidelines.
+
+### Dependency Groups
+
+Development tools are declared as PEP 735 dependency groups in `pyproject.toml`:
+
+| Group | Installs | Use for |
+| --- | --- | --- |
+| `test` | `pytest`, `pytest-cov`, `pytest-benchmark`, `hypothesis` | Running the test suite and benchmarks |
+| `lint` | `ruff`, `mypy` | Linting and static type checking |
+| `docs` | `mkdocs`, `mkdocs-material`, `mkdocstrings` and plugins | Building this documentation site |
+
+Install individual groups with `pip install --group test` (pip 25.1 or newer) or `uv sync --group test`, or install all of them with `uv sync --all-groups`.
 
 ## GPU Support
 

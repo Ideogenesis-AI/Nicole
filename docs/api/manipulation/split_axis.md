@@ -20,12 +20,12 @@ The result equals the contraction with the conjugate of [isometry_n](../creation
 ```python
 from nicole import contract, merge_axes, split_axis
 
-merged, reshape_map = merge_axes(tensor, ['b', 'd'], merged_tag='bd')
+merged, reshape_map = merge_axes(tensor, ["b", "d"], merged_tag="bd")
 print(merged.itags)  # ('bd', 'a', 'c')
 
 # The restored axes land where the split axis is
 moved = merged.permute([1, 0, 2])
-print(split_axis(moved, 'bd', reshape_map).itags)  # ('a', 'b', 'd', 'c')
+print(split_axis(moved, "bd", reshape_map).itags)  # ('a', 'b', 'd', 'c')
 
 # The flipped fused index restores the flipped indices
 env = contract(merged, merged.conj(), axes=([1, 2], [1, 2]))

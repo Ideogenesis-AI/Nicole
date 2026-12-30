@@ -42,15 +42,18 @@ import math
 import pytest
 import torch
 
+# isort: off
+from nicole import U1Group, Z2Group, SU2Group, ProductGroup
+# isort: on
+
+from nicole.index import combine_indices
+from nicole.symmetry.delegate import Bridge
+
 from nicole import (
     Direction,
     Index,
-    ProductGroup,
     Sector,
-    SU2Group,
     Tensor,
-    U1Group,
-    Z2Group,
     allclose,
     contract,
     decomp,
@@ -60,19 +63,17 @@ from nicole import (
     merge_axes,
     split_axis,
 )
-from nicole.index import combine_indices
-from nicole.symmetry.delegate import Bridge
 
 from ..builders import GENERIC_GROUPS, GROUPS, inverse
 from ..utils import assert_physical_tensors_equal, populate_random_weights
 
 MERGE_AXES_CASES = [
-    pytest.param(['a', 'b'], id="leading-pair"),
-    pytest.param(['d', 'e'], id="terminal-pair"),
-    pytest.param(['e', 'b'], id="distant-pair"),
-    pytest.param(['a', 'c', 'e'], id="three-scattered"),
-    pytest.param(['a', 'b', 'c', 'd'], id="leading-four"),
-    pytest.param(['b', 'c', 'd', 'e'], id="terminal-four"),
+    pytest.param(["a", "b"], id="leading-pair"),
+    pytest.param(["d", "e"], id="terminal-pair"),
+    pytest.param(["e", "b"], id="distant-pair"),
+    pytest.param(["a", "c", "e"], id="three-scattered"),
+    pytest.param(["a", "b", "c", "d"], id="leading-four"),
+    pytest.param(["b", "c", "d", "e"], id="terminal-four"),
 ]
 
 DIRECTIONS = [pytest.param(Direction.OUT, id="out"), pytest.param(Direction.IN, id="in")]
@@ -111,7 +112,7 @@ def _tensor(group_name, seed=0, dtype=torch.float64):
         Index(d, group, sectors=tuple(Sector(q, n) for q, n in zip(qs, ns)))
         for d, qs, ns in zip(directions, _CHARGES[group_name], dims)
     ]
-    T = Tensor.random(indices, seed=seed, dtype=dtype, itags=['a', 'b', 'c', 'd', 'e'])
+    T = Tensor.random(indices, seed=seed, dtype=dtype, itags=["a", "b", "c", "d", "e"])
     if T.intw is not None:
         populate_random_weights(T, seed=seed, min_components=1, max_components=4)
         if dtype.is_complex:
@@ -147,10 +148,10 @@ def test_merge_axes_forms_agree():
     """Axes by itag, by position, or mixed, merge alike, and the merged axis
     takes the place of the first of them."""
     T = _tensor("U1", seed=1)
-    by_tag, _ = merge_axes(T, ['a', 'b', 'c'], merged_tag='abc')
-    for axes in ([0, 1, 2], [0, 'b', 2], ['c', 'a', 'b']):
-        merged, _ = merge_axes(T, axes, merged_tag='abc')
-        assert merged.itags == ('abc', 'd', 'e')
+    by_tag, _ = merge_axes(T, ["a", "b", "c"], merged_tag="abc")
+    for axes in ([0, 1, 2], [0, "b", 2], ["c", "a", "b"]):
+        merged, _ = merge_axes(T, axes, merged_tag="abc")
+        assert merged.itags == ("abc", "d", "e")
         assert allclose(merged, by_tag, rtol=0, atol=0)
 
 
@@ -160,20 +161,20 @@ def test_merge_axes_tag_direction_and_map(group_name, direction):
     """The fused index takes the requested direction and tag, `_merged_` by
     default, and the map records the merged indices and itags."""
     T = _tensor(group_name, seed=2)
-    merged, reshape_map = merge_axes(T, ['a', 'b', 'c'], merged_tag='abc', direction=direction)
-    assert merged.itags == ('abc', 'd', 'e')
+    merged, reshape_map = merge_axes(T, ["a", "b", "c"], merged_tag="abc", direction=direction)
+    assert merged.itags == ("abc", "d", "e")
     assert merged.indices[0] == reshape_map.fused
     assert reshape_map.fused.direction == direction
     assert reshape_map.indices == T.indices[:3]
-    assert reshape_map.itags == ('a', 'b', 'c')
-    assert merge_axes(T, [0, 1])[0].itags[0] == '_merged_'
+    assert reshape_map.itags == ("a", "b", "c")
+    assert merge_axes(T, [0, 1])[0].itags[0] == "_merged_"
 
 
 @pytest.mark.parametrize("group_name", ["U1", "SU2"])
 @pytest.mark.parametrize("dtype", [torch.float64, torch.complex128], ids=["float64", "complex128"])
 def test_merge_axes_keeps_the_dtype(group_name, dtype):
     """The merged blocks keep the dtype of the tensor."""
-    merged, _ = merge_axes(_tensor(group_name, seed=3, dtype=dtype), ['a', 'b'])
+    merged, _ = merge_axes(_tensor(group_name, seed=3, dtype=dtype), ["a", "b"])
     assert merged.dtype == dtype
     assert all(block.dtype == dtype for block in merged.data.values())
 
@@ -183,14 +184,14 @@ def test_merge_axes_keeps_the_dtype(group_name, dtype):
 @pytest.mark.parametrize(
     "axes, error, match",
     [
-        (['a'], ValueError, "at least 2 axes"),
+        (["a"], ValueError, "at least 2 axes"),
         ([], ValueError, "at least 2 axes"),
-        (['a', 'invalid_tag'], ValueError, "not found"),
+        (["a", "invalid_tag"], ValueError, "not found"),
         ([0, 5], ValueError, "out of range"),
         ([-1, 0], ValueError, "out of range"),
-        (['a', 'b', 'a'], ValueError, "ambiguities"),
+        (["a", "b", "a"], ValueError, "ambiguities"),
         ([0, 1.5], TypeError, "Axis must be int or str"),
-        (['a', 'b', 'c', 'd', 'e'], ValueError, "every axis"),
+        (["a", "b", "c", "d", "e"], ValueError, "every axis"),
     ],
     ids=["one-axis", "no-axes", "unknown-itag", "past-end", "negative", "repeated",
          "non-axis-type", "every-axis"],
@@ -210,16 +211,16 @@ def test_merge_axes_rejects(axes, error, match):
 # isometries
 
 @pytest.mark.parametrize("group_name", GROUPS)
-@pytest.mark.parametrize("axes", [['a', 'b'], ['e', 'b'], ['c', 'd']])
+@pytest.mark.parametrize("axes", [["a", "b"], ["e", "b"], ["c", "d"]])
 def test_merge_axes_matches_isometry_contraction(group_name, axes):
     """The merge of two axes equals contracting with `isometry`, which lays out
     sector pairs and their channels the same way, with the first index slowest."""
     T = _tensor(group_name, seed=3)
-    merged, reshape_map = merge_axes(T, axes, merged_tag='m')
+    merged, reshape_map = merge_axes(T, axes, merged_tag="m")
 
     positions, _ = _split_order(T, axes)
     first, second = (T.indices[i].flip() for i in positions)
-    iso = isometry(first, second, itags=(T.itags[positions[0]], T.itags[positions[1]], 'm'),
+    iso = isometry(first, second, itags=(T.itags[positions[0]], T.itags[positions[1]], "m"),
                    fused_direction=Direction.OUT)
     expected = contract(iso, T, axes=([0, 1], positions))
     assert expected.indices[0] == reshape_map.fused
@@ -232,8 +233,8 @@ def _dense_isometry(reshape_map, dtype=torch.float64):
     The result has the fused index first, tagged `m`, followed by the merged
     indices flipped, so contracting it with a tensor over the merged axes
     merges them."""
-    eye = identity(reshape_map.fused, itags=('m', 'x'), dtype=dtype)
-    return split_axis(eye, 'x', reshape_map)
+    eye = identity(reshape_map.fused, itags=("m", "x"), dtype=dtype)
+    return split_axis(eye, "x", reshape_map)
 
 
 def _chained_isometry(indices, itags, direction, dtype=torch.float64):
@@ -244,14 +245,14 @@ def _chained_isometry(indices, itags, direction, dtype=torch.float64):
     fusion step in turn, so the layout differs from the one of the map."""
     n = len(indices)
     chain = isometry(indices[0].flip(), indices[1].flip(), dtype=dtype,
-                     itags=(itags[0], itags[1], '_f1_'),
+                     itags=(itags[0], itags[1], "_f1_"),
                      fused_direction=direction if n == 2 else Direction.OUT)
     for i in range(2, n):
         step = isometry(chain.indices[-1].flip(), indices[i].flip(), dtype=dtype,
-                        itags=(f'_f{i - 1}_', itags[i], f'_f{i}_'),
+                        itags=(f"_f{i - 1}_", itags[i], f"_f{i}_"),
                         fused_direction=direction if i == n - 1 else Direction.OUT)
         chain = contract(chain, step, axes=(len(chain.indices) - 1, 0))
-    chain.retag({f'_f{n - 1}_': itags[n]})
+    chain.retag({f"_f{n - 1}_": itags[n]})
     return chain
 
 
@@ -263,30 +264,30 @@ def _assert_matches_isometries(T, axes, direction):
     the same indices into the same sectors with another layout, so it differs
     from `isometry_n` by a unitary `U` on the fused index, and the merged
     tensors differ by `U` too."""
-    merged, reshape_map = merge_axes(T, axes, merged_tag='m', direction=direction)
+    merged, reshape_map = merge_axes(T, axes, merged_tag="m", direction=direction)
     positions, _ = _split_order(T, axes)
     n = len(positions)
     merged_indices = [T.indices[i] for i in positions]
-    P = isometry_n(merged_indices, dtype=T.dtype, itags=reshape_map.itags + ('m',),
+    P = isometry_n(merged_indices, dtype=T.dtype, itags=reshape_map.itags + ("m",),
                    direction=direction)
     assert allclose(contract(P, T, axes=(list(range(n)), positions)), merged,
                     rtol=1e-10, atol=1e-12)
     split_eye = _dense_isometry(reshape_map, dtype=T.dtype)
     assert allclose(split_eye.permute(list(range(1, n + 1)) + [0]), P, rtol=1e-10, atol=1e-12)
 
-    chain = _chained_isometry(merged_indices, reshape_map.itags + ('o',), direction, T.dtype)
+    chain = _chained_isometry(merged_indices, reshape_map.itags + ("o",), direction, T.dtype)
     U = contract(chain, P.conj(), axes=(list(range(n)), list(range(n))))
-    assert U.itags == ('o', 'm')
+    assert U.itags == ("o", "m")
     assert allclose(contract(U, U.conj(), axes=([1], [1])),
-                    identity(chain.indices[-1], itags=('o', 'o'), dtype=T.dtype),
+                    identity(chain.indices[-1], itags=("o", "o"), dtype=T.dtype),
                     rtol=1e-10, atol=1e-12)
     expected = contract(chain, T, axes=(list(range(n)), positions))
     assert allclose(contract(U, merged, axes=([1], [0])), expected, rtol=1e-10, atol=1e-12)
 
 
 @pytest.mark.parametrize("group_name", GROUPS)
-@pytest.mark.parametrize("axes", [['a', 'c', 'e'], ['c', 'd', 'e'], ['a', 'b', 'c', 'd'],
-                                  ['b', 'c', 'd', 'e']],
+@pytest.mark.parametrize("axes", [["a", "c", "e"], ["c", "d", "e"], ["a", "b", "c", "d"],
+                                  ["b", "c", "d", "e"]],
                          ids=["three-scattered", "terminal-three", "leading-four", "terminal-four"])
 @pytest.mark.parametrize("direction", DIRECTIONS)
 def test_merge_axes_matches_isometries(group_name, axes, direction):
@@ -308,7 +309,7 @@ def test_merge_axes_fused_index(group_name, axes, direction):
     `combine_indices` does not."""
     T = _tensor(group_name)
     _, reshape_map = merge_axes(T, axes, direction=direction)
-    chain = _chained_isometry(list(reshape_map.indices), reshape_map.itags + ('o',), direction)
+    chain = _chained_isometry(list(reshape_map.indices), reshape_map.itags + ("o",), direction)
     assert reshape_map.fused == chain.indices[-1]
     if T.intw is not None:
         return
@@ -331,10 +332,10 @@ def test_merge_axes_outer_multiplicity_su2():
     group = SU2Group()
     half = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
     out = Index(Direction.IN, group, sectors=(Sector(1, 3), Sector(3, 1)))
-    T = Tensor.random([half, half, half, out], seed=5, itags=['a', 'b', 'c', 'd'])
+    T = Tensor.random([half, half, half, out], seed=5, itags=["a", "b", "c", "d"])
     populate_random_weights(T, seed=5, min_components=2, max_components=3)
 
-    merged, reshape_map = merge_axes(T, ['a', 'b', 'c'])
+    merged, reshape_map = merge_axes(T, ["a", "b", "c"])
     paths = reshape_map.slots_in(1)
     assert [slot.path for slot in paths] == [(0, 1), (2, 1)]
     assert [slot.component for slot in paths] == [0, 1]
@@ -348,7 +349,7 @@ def test_merge_axes_outer_multiplicity_su2():
 # compact layout
 
 @pytest.mark.parametrize("group_name", GROUPS)
-@pytest.mark.parametrize("axes", [['a', 'b'], ['e', 'b'], ['b', 'c', 'd', 'e']])
+@pytest.mark.parametrize("axes", [["a", "b"], ["e", "b"], ["b", "c", "d", "e"]])
 def test_merge_axes_compact_lays_out_filled_slots_only(group_name, axes):
     """A compact merge leaves out the slots of a combination of sectors that the
     tensor lacks, and still splits back to the tensor."""
@@ -400,8 +401,8 @@ def test_merge_axes_conjugate_layout(group_name):
     """Merging the conjugate into the flipped direction gives the flipped fused
     index with the same row layout, and the conjugate of the merged tensor."""
     T = _tensor(group_name, seed=5, dtype=torch.complex128)
-    merged, reshape_map = merge_axes(T, ['a', 'c', 'd'], direction=Direction.OUT)
-    merged_conj, reshape_map_conj = merge_axes(T.conj(), ['a', 'c', 'd'], direction=Direction.IN)
+    merged, reshape_map = merge_axes(T, ["a", "c", "d"], direction=Direction.OUT)
+    merged_conj, reshape_map_conj = merge_axes(T.conj(), ["a", "c", "d"], direction=Direction.IN)
 
     assert reshape_map_conj.fused == reshape_map.fused.flip()
     if T.intw is None:
@@ -421,18 +422,18 @@ def test_merge_axes_conjugate_layout(group_name):
 
 @pytest.mark.parametrize("group_name", GROUPS)
 @pytest.mark.parametrize("position", [0, 1, -1], ids=["leading", "second", "terminal"])
-@pytest.mark.parametrize("axes", [['b', 'd'], ['a', 'b', 'e']], ids=["pair", "triple"])
+@pytest.mark.parametrize("axes", [["b", "d"], ["a", "b", "e"]], ids=["pair", "triple"])
 def test_split_axis_at_every_position(group_name, position, axes):
     """The restored axes take the place of the split axis wherever it is, by
     position or itag, with the recoupling that moving them there requires."""
     T = _tensor(group_name, seed=17)
-    merged, reshape_map = merge_axes(T, axes, merged_tag='m')
+    merged, reshape_map = merge_axes(T, axes, merged_tag="m")
     position %= len(merged.indices)
     rest = list(range(1, len(merged.indices)))
     moved = merged.permute(rest[:position] + [0] + rest[position:])
-    assert moved.itags[position] == 'm'
+    assert moved.itags[position] == "m"
 
-    for axis in ('m', position):
+    for axis in ("m", position):
         unmerged = split_axis(moved, axis, reshape_map)
         assert unmerged.itags[position:position + len(axes)] == reshape_map.itags
         unmerged.permute([unmerged.itags.index(tag) for tag in T.itags], in_place=True)
@@ -444,7 +445,7 @@ def test_split_axis_along_the_flipped_fused_index(group_name):
     """Splitting along the flipped fused index restores flipped indices, so it
     splits the conjugate of the merged tensor into the conjugate."""
     T = _tensor(group_name, seed=9, dtype=torch.complex128)
-    merged, reshape_map = merge_axes(T, ['b', 'd'])
+    merged, reshape_map = merge_axes(T, ["b", "d"])
 
     unmerged_conj = split_axis(merged.conj(), 0, reshape_map)
     assert unmerged_conj.indices[:2] == tuple(idx.flip() for idx in reshape_map.indices)
@@ -457,7 +458,7 @@ def test_split_axis_along_the_flipped_fused_index(group_name):
 def test_split_axis_rejects_a_foreign_index():
     """An axis whose index is neither the fused index nor its flip is refused."""
     T = _tensor("U1")
-    merged, reshape_map = merge_axes(T, ['a', 'b'])
+    merged, reshape_map = merge_axes(T, ["a", "b"])
     with pytest.raises(ValueError, match="does not carry the fused index"):
         split_axis(merged, 1, reshape_map)
 
@@ -475,14 +476,14 @@ def test_merge_split_roundtrip(group_name, axes, direction):
     """Merging then splitting restores the tensor, with the axes regrouped, and
     the merged tensor keeps the norm."""
     T = _tensor(group_name, seed=7)
-    merged, reshape_map = merge_axes(T, axes, merged_tag='m', direction=direction)
+    merged, reshape_map = merge_axes(T, axes, merged_tag="m", direction=direction)
 
     positions, order = _split_order(T, axes)
-    assert merged.itags == ('m',) + tuple(T.itags[i] for i in order[len(positions):])
+    assert merged.itags == ("m",) + tuple(T.itags[i] for i in order[len(positions):])
     assert merged.indices[0].direction == direction
     assert math.isclose(merged.norm(), T.norm(), rel_tol=1e-10)
 
-    unmerged = split_axis(merged, 'm', reshape_map)
+    unmerged = split_axis(merged, "m", reshape_map)
     assert unmerged.itags == tuple(T.itags[i] for i in order)
     unmerged.permute(inverse(order), in_place=True)
     _assert_same(T, unmerged)
@@ -493,11 +494,11 @@ def test_merge_split_roundtrip(group_name, axes, direction):
 def test_split_merge_roundtrip(group_name, axes):
     """Splitting then merging restores a tensor that carries the fused index, also
     when its blocks have more components than an output block can hold."""
-    U, reshape_map = merge_axes(_tensor(group_name), axes, merged_tag='m')
+    U, reshape_map = merge_axes(_tensor(group_name), axes, merged_tag="m")
     populate_random_weights(U, seed=31, min_components=3, max_components=6)
 
-    remerged, _ = merge_axes(split_axis(U, 'm', reshape_map), list(reshape_map.itags),
-                             merged_tag='m')
+    remerged, _ = merge_axes(split_axis(U, "m", reshape_map), list(reshape_map.itags),
+                             merged_tag="m")
     assert remerged.indices[0] == reshape_map.fused
     assert_physical_tensors_equal(U, remerged)
 
@@ -508,8 +509,8 @@ def test_reshape_map_is_reusable_across_tensors():
     """A reshape map built for one tensor splits another merged over the same
     indices."""
     A, B = _tensor("U1", seed=21), _tensor("U1", seed=22)
-    _, reshape_map_a = merge_axes(A, ['a', 'b'])
-    merged_b, reshape_map_b = merge_axes(B, ['a', 'b'])
+    _, reshape_map_a = merge_axes(A, ["a", "b"])
+    merged_b, reshape_map_b = merge_axes(B, ["a", "b"])
     assert reshape_map_a == reshape_map_b
     assert allclose(split_axis(merged_b, 0, reshape_map_a), B, rtol=0, atol=0)
 
@@ -521,21 +522,21 @@ def test_split_axis_on_decomposition_factors(group_name, mode):
     factor of a decomposition over the fused axis, and the right factor of one
     over the other axes, where the fused axis is terminal."""
     T = _tensor(group_name, seed=13)
-    merged, reshape_map = merge_axes(T, ['a', 'c', 'e'], merged_tag='ace')
+    merged, reshape_map = merge_axes(T, ["a", "c", "e"], merged_tag="ace")
     factors = decomp(merged, 0, mode=mode)
-    left = split_axis(factors[0], 'ace', reshape_map)
-    assert left.itags[:3] == ('a', 'c', 'e')
+    left = split_axis(factors[0], "ace", reshape_map)
+    assert left.itags[:3] == ("a", "c", "e")
     rebuilt = left
     for factor in factors[1:]:
         rebuilt = contract(rebuilt, factor)
     rebuilt.permute(inverse([0, 2, 4, 1, 3]), in_place=True)
     assert allclose(rebuilt, T, rtol=1e-8, atol=1e-10)
 
-    merged, reshape_map = merge_axes(T, ['b', 'd', 'e'], merged_tag='bde')
-    factors = decomp(merged, ['a', 'c'], mode=mode)
-    assert factors[-1].itags[-1] == 'bde'
-    right = split_axis(factors[-1], 'bde', reshape_map)
-    assert right.itags[-3:] == ('b', 'd', 'e')
+    merged, reshape_map = merge_axes(T, ["b", "d", "e"], merged_tag="bde")
+    factors = decomp(merged, ["a", "c"], mode=mode)
+    assert factors[-1].itags[-1] == "bde"
+    right = split_axis(factors[-1], "bde", reshape_map)
+    assert right.itags[-3:] == ("b", "d", "e")
     rebuilt = factors[0]
     for factor in factors[1:-1]:
         rebuilt = contract(rebuilt, factor)
@@ -561,7 +562,7 @@ def test_split_axis_environment(group_name, axes):
 
 # storage and gradients
 
-@pytest.mark.parametrize("axes", [['a', 'b'], ['d', 'e'], ['a', 'c', 'e']])
+@pytest.mark.parametrize("axes", [["a", "b"], ["d", "e"], ["a", "c", "e"]])
 def test_merge_and_split_own_their_storage(axes):
     """Neither the merged nor the split tensor aliases the blocks of its input."""
     T = _tensor("U1")
@@ -600,7 +601,7 @@ def test_merge_split_autograd(group_name):
         T.requires_grad = True
         blocks = list(T.data.values())
 
-        merged, reshape_map = merge_axes(T, ['a', 'c', 'd'])
+        merged, reshape_map = merge_axes(T, ["a", "c", "d"])
         unmerged = split_axis(merged, 0, reshape_map)
         unmerged.permute(inverse([0, 2, 3, 1, 4]), in_place=True)
         through = torch.autograd.grad(_physical_square_sum(unmerged), blocks)
@@ -621,11 +622,11 @@ def test_decomp_over_merged_axes_has_no_zero_blocks(mode):
     group = U1Group()
     a = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 2)))
     c = Index(Direction.IN, group, sectors=(Sector(0, 3), Sector(1, 3), Sector(2, 3)))
-    T = Tensor.random([a, a, c], seed=0, itags=['a', 'b', 'c'])
+    T = Tensor.random([a, a, c], seed=0, itags=["a", "b", "c"])
     for key in [key for key in T.data if key[:2] == (1, 0)]:
         del T.data[key]
 
-    factors = decomp(T, ['a', 'b'], mode=mode)
+    factors = decomp(T, ["a", "b"], mode=mode)
     assert all(key[:2] != (1, 0) for key in factors[0].data)
     rebuilt = factors[0]
     for factor in factors[1:]:
@@ -640,11 +641,11 @@ def test_decomp_has_no_spurious_zero_singular_values():
     group = U1Group()
     a = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 2)))
     c = Index(Direction.IN, group, sectors=(Sector(0, 6), Sector(1, 6), Sector(2, 6)))
-    T = Tensor.random([a, a, c], seed=0, itags=['a', 'b', 'c'])
+    T = Tensor.random([a, a, c], seed=0, itags=["a", "b", "c"])
     for key in [key for key in T.data if key[:2] == (1, 0)]:
         del T.data[key]
 
-    U, S, Vh = decomp(T, ['a', 'b'], mode="SVD", flow="<<")
+    U, S, Vh = decomp(T, ["a", "b"], mode="SVD", flow="<<")
 
     # Each fused sector keeps the 4 rows of the one combination present in it,
     # where the full layout would give the sector of charge 1 a rank of 6.
@@ -662,12 +663,12 @@ def test_decomp_has_no_spurious_zero_singular_values_generic():
     a = Index(Direction.OUT, group, sectors=(Sector(0, 4), Sector(2, 4)))
     b = Index(Direction.IN, group, sectors=(Sector(1, 1),))
     c = Index(Direction.IN, group, sectors=(Sector(1, 1), Sector(3, 1)))
-    T = Tensor.random([a, b, c], seed=0, itags=['a', 'b', 'c'])
+    T = Tensor.random([a, b, c], seed=0, itags=["a", "b", "c"])
     for key in [key for key in T.data if key[1:] == (1, 3)]:
         del T.data[key]
         del T.intw[key]
 
-    U, S, Vh = decomp(T, 'a', mode="SVD", flow="<<")
+    U, S, Vh = decomp(T, "a", mode="SVD", flow="<<")
 
     # Spin 1 pairs with the single column of the channel 1/2 x 1/2, where the full
     # layout would add the column of the channel 1/2 x 3/2 that the tensor lacks.
@@ -684,15 +685,15 @@ def test_decomp_has_no_spurious_zero_singular_values_generic():
 # Seven SU(2) indices, spins up to 2, and up to six merged. Few blocks, but large
 # outer multiplicities and long chains of fusion paths.
 
-HIGH_ORDER_TAGS = ['a', 'b', 'c', 'd', 'e', 'f', 'g']
+HIGH_ORDER_TAGS = ["a", "b", "c", "d", "e", "f", "g"]
 
 HIGH_ORDER_CASES = [
-    pytest.param(['a', 'b', 'c'], id="leading-three"),
-    pytest.param(['e', 'f', 'g'], id="terminal-three"),
-    pytest.param(['a', 'd', 'g'], id="ends-and-middle"),
-    pytest.param(['b', 'c', 'e', 'f'], id="inner-four"),
-    pytest.param(['a', 'b', 'c', 'd', 'e', 'f'], id="leading-six"),
-    pytest.param(['b', 'c', 'd', 'e', 'f', 'g'], id="terminal-six"),
+    pytest.param(["a", "b", "c"], id="leading-three"),
+    pytest.param(["e", "f", "g"], id="terminal-three"),
+    pytest.param(["a", "d", "g"], id="ends-and-middle"),
+    pytest.param(["b", "c", "e", "f"], id="inner-four"),
+    pytest.param(["a", "b", "c", "d", "e", "f"], id="leading-six"),
+    pytest.param(["b", "c", "d", "e", "f", "g"], id="terminal-six"),
 ]
 
 
@@ -723,13 +724,13 @@ def test_merge_split_roundtrip_high_order(axes, direction):
     """Merging up to six of seven axes and splitting them back restores the tensor,
     whether the restored axes land first or, after a permutation, last."""
     T = _high_order_tensor(seed=43)
-    merged, reshape_map = merge_axes(T, axes, merged_tag='m', direction=direction)
+    merged, reshape_map = merge_axes(T, axes, merged_tag="m", direction=direction)
     assert math.isclose(merged.norm(), T.norm(), rel_tol=1e-10)
 
     for position in (0, len(merged.indices) - 1):
         rest = list(range(1, len(merged.indices)))
         moved = merged.permute(rest[:position] + [0] + rest[position:])
-        unmerged = split_axis(moved, 'm', reshape_map)
+        unmerged = split_axis(moved, "m", reshape_map)
         unmerged.permute([unmerged.itags.index(tag) for tag in T.itags], in_place=True)
         assert_physical_tensors_equal(T, unmerged)
 
@@ -737,14 +738,14 @@ def test_merge_split_roundtrip_high_order(axes, direction):
 @pytest.mark.parametrize("axes", HIGH_ORDER_CASES)
 def test_split_merge_roundtrip_high_order(axes):
     """Splitting a tensor with many components per block and merging it back."""
-    U, reshape_map = merge_axes(_high_order_tensor(), axes, merged_tag='m')
+    U, reshape_map = merge_axes(_high_order_tensor(), axes, merged_tag="m")
     populate_random_weights(U, seed=47, min_components=3, max_components=6)
-    remerged, _ = merge_axes(split_axis(U, 'm', reshape_map), list(reshape_map.itags),
-                             merged_tag='m')
+    remerged, _ = merge_axes(split_axis(U, "m", reshape_map), list(reshape_map.itags),
+                             merged_tag="m")
     assert_physical_tensors_equal(U, remerged)
 
 
-@pytest.mark.parametrize("axes", [['a', 'b', 'c'], ['a', 'd', 'g'], ['b', 'c', 'd', 'e', 'f', 'g']],
+@pytest.mark.parametrize("axes", [["a", "b", "c"], ["a", "d", "g"], ["b", "c", "d", "e", "f", "g"]],
                          ids=["leading-three", "ends-and-middle", "terminal-six"])
 def test_merge_both_sides_high_order(axes):
     """Merging both sides of a contraction independently leaves it unchanged."""
@@ -758,7 +759,7 @@ def test_merge_both_sides_high_order(axes):
                     contract(T, S.conj(), axes=(positions, positions)), rtol=1e-10, atol=1e-10)
 
 
-@pytest.mark.parametrize("axes", [['a', 'b', 'c'], ['a', 'd', 'g'], ['b', 'c', 'e', 'f']],
+@pytest.mark.parametrize("axes", [["a", "b", "c"], ["a", "d", "g"], ["b", "c", "e", "f"]],
                          ids=["leading-three", "ends-and-middle", "inner-four"])
 def test_merge_axes_matches_isometries_high_order(axes):
     """Against `isometry_n` and a chain of `isometry` at high order. The dense

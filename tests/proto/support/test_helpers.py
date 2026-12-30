@@ -29,10 +29,15 @@ import re
 import pytest
 import torch
 
-from nicole import Direction, Index, ProductGroup, Sector, SU2Group, Tensor, U1Group, filter_blocks
+# isort: off
+from nicole import U1Group, SU2Group, ProductGroup
+# isort: on
+
+from nicole.serialize import deserialize, serialize
+
+from nicole import Direction, Index, Sector, Tensor, filter_blocks
 from nicole.proto.serialize import _deserialize_group, _serialize_group
 from nicole.proto.symmetry import delegate as dg
-from nicole.serialize import deserialize, serialize
 
 from ..builders import GENERIC_GROUPS, GROUPS, dense, make_group, operands, random_tensor, tolerance
 from ..utils import OpaqueGroup, assert_dtype_coherent, populate_random_weights

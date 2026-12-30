@@ -24,15 +24,15 @@ By default the fused index has rows for every combination of sectors that the me
 ```python
 from nicole import Tensor, merge_axes, split_axis, decomp
 
-tensor = Tensor.random([idx1, idx2, idx3, idx4], itags=['a', 'b', 'c', 'd'])
+tensor = Tensor.random([idx1, idx2, idx3, idx4], itags=["a", "b", "c", "d"])
 
 # Merge three axes, by tags or by positions
-merged, reshape_map = merge_axes(tensor, ['a', 'b', 'c'], merged_tag='abc')
+merged, reshape_map = merge_axes(tensor, ["a", "b", "c"], merged_tag="abc")
 print(merged.itags)  # ('abc', 'd')
 
 # Split them back, here on a factor of a decomposition of the merged tensor
-U, S, Vh = decomp(merged, 'abc')
-U = split_axis(U, 'abc', reshape_map)
+U, S, Vh = decomp(merged, "abc")
+U = split_axis(U, "abc", reshape_map)
 print(U.itags)  # ('a', 'b', 'c', '_bond_L')
 ```
 

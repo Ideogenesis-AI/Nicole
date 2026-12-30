@@ -25,12 +25,11 @@ same order, so the outcomes agree bit for bit, keys in order included.
 
 from __future__ import annotations
 
-from typing import Callable, List
+from collections.abc import Callable
 
 import pytest
 import torch
-from hypothesis import given
-from hypothesis import strategies as st
+from hypothesis import given, strategies as st
 
 from .harness import assert_same_outcome
 from .strategies import IndexSpec, build_index, directions, specs
@@ -38,7 +37,7 @@ from .test_tensor import DTYPES, assert_same, few, small_index
 
 
 @st.composite
-def index_lists(draw: Callable, min_size: int = 1, max_size: int = 3) -> List[IndexSpec]:
+def index_lists(draw: Callable, min_size: int = 1, max_size: int = 3) -> list[IndexSpec]:
     """Small indices of one drawn group."""
     group = draw(specs)
     return draw(st.lists(small_index(group), min_size=min_size, max_size=max_size))

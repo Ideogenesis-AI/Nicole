@@ -24,7 +24,6 @@ and the conversion of arguments.
 """
 
 import sys
-import typing
 
 import pytest
 import torch
@@ -76,7 +75,7 @@ def test_block_schema_is_a_namespace_of_static_methods():
 
 def test_block_key_is_a_tuple_of_charges():
     """`BlockKey` is the alias the prototype defines."""
-    assert blocks.BlockKey == typing.Tuple[engine.Charge, ...]
+    assert blocks.BlockKey == tuple[engine.Charge, ...]
 
 
 # =======================================================

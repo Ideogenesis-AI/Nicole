@@ -30,12 +30,12 @@ own tests, since the engine reads its arguments more strictly than the prototype
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from types import ModuleType
-from typing import Any, Callable
+from typing import Any
 
 import torch
-from hypothesis import given, settings
-from hypothesis import strategies as st
+from hypothesis import given, settings, strategies as st
 
 from .harness import assert_bitwise_equal, assert_same_outcome, on_both
 from .strategies import (

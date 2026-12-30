@@ -27,9 +27,13 @@ multiplicity and a sign suffix.
 import pytest
 import torch
 
-from nicole import Direction, Index, Tensor, U1Group, Z2Group, Sector
+# isort: off
+from nicole import U1Group, Z2Group
 from nicole.symmetry.unitary import SU2Group
 from nicole.symmetry.product import ProductGroup
+# isort: on
+
+from nicole import Direction, Index, Sector, Tensor
 from nicole.proto.display import (
     _charge_components,
     _format_bytes,
@@ -39,7 +43,6 @@ from nicole.proto.display import (
     index_summary,
     tensor_summary,
 )
-
 
 # =======================================================
 #                    formatting helpers
@@ -79,8 +82,7 @@ def test_format_count_list(counts, text):
 # _charge_components
 
 @pytest.mark.proto_only
-@pytest.mark.parametrize("charge, components", [(5, (5,)), (0, (0,)), ((1, 2, 3), (1, 2, 3)),
-                                                ([1, 2], (1, 2))])
+@pytest.mark.parametrize("charge, components", [(5, (5,)), (0, (0,)), ((1, 2, 3), (1, 2, 3))])
 def test_charge_components(charge, components):
     assert _charge_components(charge) == components
 
@@ -110,11 +112,11 @@ def test_tensor_summary_basic():
     """Test tensor_summary with basic tensor."""
     group = U1Group()
     idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    
+
     tensor = Tensor.zeros([idx, idx.flip()], itags=["a", "b"])
-    
+
     summary = str(tensor)
-    
+
     assert "Tensor" in summary
     assert "a" in summary
 
@@ -123,11 +125,11 @@ def test_tensor_summary_includes_norm():
     """Test that tensor_summary includes norm."""
     group = U1Group()
     idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    
+
     tensor = Tensor.random([idx, idx.flip()], seed=1, itags=["a", "b"])
-    
+
     summary = str(tensor)
-    
+
     assert "norm" in summary
 
 
@@ -135,11 +137,11 @@ def test_tensor_summary_includes_dtype():
     """Test that tensor_summary includes dtype."""
     group = U1Group()
     idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    
+
     tensor = Tensor.zeros([idx, idx.flip()], dtype=torch.float32, itags=["a", "b"])
-    
+
     summary = str(tensor)
-    
+
     assert "float32" in summary
 
 
@@ -148,11 +150,11 @@ def test_tensor_summary_includes_blocks():
     group = U1Group()
     idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
     idx2 = Index(Direction.IN, group, sectors=(Sector(0, 2), Sector(-1, 3)))
-    
+
     tensor = Tensor.random([idx1, idx2], seed=1, itags=["a", "b"])
-    
+
     summary = str(tensor)
-    
+
     # Should have block listings
     assert "1." in summary or "2." in summary
 
@@ -162,11 +164,11 @@ def test_tensor_summary_direction_markers():
     group = U1Group()
     idx_out = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
     idx_in = Index(Direction.IN, group, sectors=(Sector(0, 2),))
-    
+
     tensor = Tensor.zeros([idx_out, idx_in], itags=["out", "in"])
-    
+
     summary = str(tensor)
-    
+
     # OUT direction should have asterisk
     assert "out*" in summary
     # IN direction should not
@@ -178,11 +180,11 @@ def test_tensor_summary_multiple_blocks():
     group = U1Group()
     idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 2), Sector(-1, 2)))
     idx2 = Index(Direction.IN, group, sectors=(Sector(0, 2), Sector(-1, 2), Sector(1, 2)))
-    
+
     tensor = Tensor.random([idx1, idx2], seed=1, itags=["a", "b"])
-    
+
     summary = str(tensor)
-    
+
     # Should list blocks (at most 9 shown)
     lines = summary.split("\n")
     block_lines = [line for line in lines if line.strip().startswith(("1.", "2.", "3."))]
@@ -208,11 +210,11 @@ def test_tensor_summary_truncates_many_blocks():
     charges = [(i, 1) for i in range(10)]
     idx1 = Index(Direction.OUT, group, sectors=tuple(Sector(c, d) for c, d in charges))
     idx2 = Index(Direction.IN, group, sectors=tuple(Sector(c, d) for c, d in charges))
-    
+
     tensor = Tensor.random([idx1, idx2], seed=1, itags=["a", "b"])
-    
+
     summary = str(tensor)
-    
+
     assert len(tensor.data) > 9
     assert "more" in summary
 
@@ -223,11 +225,11 @@ def test_tensor_summary_scalar_block():
     """Test tensor_summary with scalar (1x1) blocks."""
     group = U1Group()
     idx = Index(Direction.OUT, group, sectors=(Sector(0, 1),))
-    
+
     tensor = Tensor.random([idx, idx.flip()], seed=1, itags=["a", "b"])
-    
+
     summary = str(tensor)
-    
+
     # Scalar blocks should show the value
     assert "." in summary  # Should show actual value with decimal point
 
@@ -236,11 +238,11 @@ def test_tensor_summary_empty_tensor():
     """Test tensor_summary with tensor having no blocks."""
     group = U1Group()
     idx = Index(Direction.OUT, group, sectors=())
-    
+
     tensor = Tensor(indices=(idx, idx.flip()), itags=("a", "b"), data={}, dtype=torch.float64)
-    
+
     summary = str(tensor)
-    
+
     assert "no sectors" in summary or "0 x" in summary
 
 
@@ -275,11 +277,11 @@ def test_tensor_summary_complex_dtype():
     """Test tensor_summary with complex dtype."""
     group = U1Group()
     idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    
+
     tensor = Tensor.random([idx, idx.flip()], dtype=torch.complex128, seed=1, itags=["a", "b"])
-    
+
     summary = str(tensor)
-    
+
     assert "complex" in summary
 
 
@@ -287,9 +289,9 @@ def test_tensor_repr_equals_str():
     """Test that __repr__ equals __str__."""
     group = U1Group()
     idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    
+
     tensor = Tensor.zeros([idx, idx.flip()], itags=["a", "b"])
-    
+
     assert repr(tensor) == str(tensor)
 
 
@@ -299,11 +301,11 @@ def test_tensor_summary_3rd_order():
     idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
     idx2 = Index(Direction.IN, group, sectors=(Sector(0, 2),))
     idx3 = Index(Direction.OUT, group, sectors=(Sector(0, 1),))
-    
+
     tensor = Tensor.random([idx1, idx2, idx3], seed=1, itags=["a", "b", "c"])
-    
+
     summary = str(tensor)
-    
+
     assert "3x" in summary or "3-D" in summary
     assert "a" in summary
     assert "b" in summary
@@ -314,13 +316,13 @@ def test_tensor_summary_custom_label():
     """Test tensor_summary with custom label."""
     group = U1Group()
     idx = Index(Direction.OUT, group, sectors=(Sector(0, 2),))
-    
+
     data = {(0, 0): torch.zeros((2, 2))}
     tensor = Tensor(indices=(idx, idx.flip()), itags=("a", "b"), data=data,
                     dtype=torch.float64, label="MyTensor")
-    
+
     summary = str(tensor)
-    
+
     assert "MyTensor" in summary
 
 
@@ -328,12 +330,12 @@ def test_tensor_summary_formatting_consistent():
     """Test that tensor_summary produces consistent formatting."""
     group = U1Group()
     idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(1, 3)))
-    
+
     tensor = Tensor.random([idx, idx.flip()], seed=1, itags=["a", "b"])
-    
+
     summary1 = str(tensor)
     summary2 = str(tensor)
-    
+
     # Should be identical
     assert summary1 == summary2
 
@@ -375,22 +377,22 @@ def test_tensor_summary_signature_su2_group():
 def test_tensor_summary_su2_identity():
     """Test tensor_summary with SU2 identity tensor."""
     from nicole.identity import identity
-    
+
     group = SU2Group()
     idx = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(2, 3)))
-    
+
     tensor = identity(idx)
     summary = str(tensor)
-    
+
     # Check basic structure
     assert "Tensor" in summary
-    
+
     # Check CGC dims show irrep dimensions (2j+1)
     # For spin-0 (two_j=0): irrep_dim = 1
     # For spin-1 (two_j=2): irrep_dim = 3
     assert "1x1" in summary  # spin-0 block
     assert "3x3" in summary  # spin-1 block
-    
+
     # Check multiplet and state counts
     # idx.dim = 2 + 3 = 5 (multiplet count)
     # idx.num_states = 2*1 + 3*3 = 11 (state count)
@@ -401,23 +403,23 @@ def test_tensor_summary_su2_identity():
 def test_tensor_summary_su2_isometry():
     """Test tensor_summary with SU2 isometry tensor."""
     from nicole.identity import isometry
-    
+
     group = SU2Group()
     idx1 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))  # spin-1/2
     idx2 = Index(Direction.OUT, group, sectors=(Sector(1, 3),))  # spin-1/2
-    
+
     tensor = isometry(idx1, idx2)
     summary = str(tensor)
-    
+
     # Check basic structure
     assert "Tensor" in summary
-    
+
     # Check CGC dims show irrep dimensions
     # idx1: spin-1/2 (two_j=1) -> irrep_dim = 2
     # idx2: spin-1/2 (two_j=1) -> irrep_dim = 2
     # Blocks should show pattern like "2x2xN" where N is fused irrep_dim
     assert "2x2x" in summary  # First two indices have irrep_dim=2
-    
+
     # Check multiplet and state counts
     # idx1.dim = 2, idx1.num_states = 2 * 2 = 4
     # idx2.dim = 3, idx2.num_states = 3 * 2 = 6
@@ -431,21 +433,21 @@ def test_tensor_summary_su2_random():
     group = SU2Group()
     idx1 = Index(Direction.OUT, group, sectors=(Sector(0, 2), Sector(2, 1)))
     idx2 = Index(Direction.IN, group, sectors=(Sector(0, 3), Sector(2, 2)))
-    
+
     tensor = Tensor.random([idx1, idx2], seed=1, itags=["left", "right"])
     summary = str(tensor)
-    
+
     # Check basic structure
     assert "Tensor" in summary
     assert "left" in summary
     assert "right" in summary
-    
+
     # Check CGC dims
     # spin-0 (two_j=0): irrep_dim = 1
     # spin-1 (two_j=2): irrep_dim = 3
     assert "1x1" in summary  # (0,0) block
     assert "3x3" in summary  # (2,2) block
-    
+
     # Check multiplet and state counts
     # idx1.dim = 2 + 1 = 3, idx1.num_states = 2*1 + 1*3 = 5
     # idx2.dim = 3 + 2 = 5, idx2.num_states = 3*1 + 2*3 = 9
@@ -455,19 +457,19 @@ def test_tensor_summary_su2_random():
 def test_tensor_summary_su2_trims_reduced_multiplicity():
     """Test that tensor_summary trims trailing reduced multiplicity dimension."""
     from nicole.identity import isometry
-    
+
     group = SU2Group()
     idx1 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
     idx2 = Index(Direction.OUT, group, sectors=(Sector(1, 2),))
-    
+
     tensor = isometry(idx1, idx2)
     summary = str(tensor)
-    
+
     # The actual block shapes in data have trailing dimension for reduced multiplicity
     # But display should trim it
     # Should NOT see something like "2x2x4x1" (4-D with trailing 1)
     # Should see "2x2x4" (3-D, trimmed)
-    
+
     # Check that we see 3-D shapes (not 4-D)
     assert "2x2x" in summary
     # Verify it's not showing 4-D
@@ -477,55 +479,55 @@ def test_tensor_summary_su2_trims_reduced_multiplicity():
             # Should not have a 4th dimension shown
             import re
             # Look for pattern like "2x2xNxM" which would indicate 4 dimensions
-            assert not re.search(r'2x2x\d+x\d+', line), f"Found 4-D shape in: {line}"
+            assert not re.search(r"2x2x\d+x\d+", line), f"Found 4-D shape in: {line}"
 
 
 # sign suffix
 
 def test_tensor_summary_su2_sign_suffix_positive_scalar_block():
     """Test that {+} is appended for a scalar SU(2) block with positive single weight.
-    
+
     Sector(0, 1) gives a 1x1 state block so the value_repr path is exercised.
     The default weight initialised by Bridge.from_block is [[1.0]], numel == 1.
     """
     group = SU2Group()
     idx = Index(Direction.OUT, group, sectors=(Sector(0, 1),))
-    
+
     tensor = Tensor.zeros([idx, idx.flip()], itags=["a", "b"])
     summary = str(tensor)
-    
+
     assert "{+}" in summary
 
 
 def test_tensor_summary_su2_sign_suffix_negative_scalar_block():
     """Test that {-} is appended for a scalar SU(2) block with negative single weight.
-    
+
     The weight tensor is mutated in-place to -1.0 (frozen dataclass allows
     in-place tensor operations).
     """
     group = SU2Group()
     idx = Index(Direction.OUT, group, sectors=(Sector(0, 1),))
-    
+
     tensor = Tensor.zeros([idx, idx.flip()], itags=["a", "b"])
     # Flip the sign in-place; frozen dataclass allows tensor mutation
     tensor.intw[(0, 0)].weights.fill_(-1.0)
     summary = str(tensor)
-    
+
     assert "{-}" in summary
 
 
 def test_tensor_summary_su2_sign_suffix_positive_large_block():
     """Test that {+} is appended on the byte_repr path for a non-scalar block.
-    
+
     Sector(2, 2) (spin-1, 2 multiplets) yields a 2x2 state block so the
     byte_repr branch is taken in place of the value_repr branch.
     """
     group = SU2Group()
     idx = Index(Direction.OUT, group, sectors=(Sector(2, 2),))
-    
+
     tensor = Tensor.zeros([idx, idx.flip()], itags=["a", "b"])
     summary = str(tensor)
-    
+
     assert "{+}" in summary
 
 
@@ -533,10 +535,10 @@ def test_tensor_summary_su2_sign_suffix_absent_for_abelian():
     """Test that no sign suffix appears for Abelian (U1) tensors."""
     group = U1Group()
     idx = Index(Direction.OUT, group, sectors=(Sector(0, 1),))
-    
+
     tensor = Tensor.zeros([idx, idx.flip()], itags=["a", "b"])
     summary = str(tensor)
-    
+
     assert "{+}" not in summary
     assert "{-}" not in summary
 

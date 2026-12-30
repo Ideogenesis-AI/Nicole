@@ -19,8 +19,8 @@ whatever survives. Some representative patterns:
    reordering of the input subscript:
 
     ```python
-    einsum('ij->ji', A)           # transpose
-    einsum('abcd->dcba', A)       # reverse all axes
+    einsum("ij->ji", A)           # transpose
+    einsum("abcd->dcba", A)       # reverse all axes
     ```
 
 2. **Trace** — a repeated letter within one input subscript causes those two
@@ -28,9 +28,9 @@ whatever survives. Some representative patterns:
    output subscript:
 
     ```python
-    einsum('ii->', A)             # full trace → scalar
-    einsum('iijk->jk', A)         # partial trace, axes 0 and 1
-    einsum('abiicd->abcd', A)     # trace middle axes 2 and 3
+    einsum("ii->", A)             # full trace → scalar
+    einsum("iijk->jk", A)         # partial trace, axes 0 and 1
+    einsum("abiicd->abcd", A)     # trace middle axes 2 and 3
     ```
 
 3. **Contraction** — a letter shared between two input subscripts but absent
@@ -38,27 +38,27 @@ whatever survives. Some representative patterns:
    contracted strictly from left to right:
 
     ```python
-    einsum('ij,jk->ik', A, B)         # matrix multiply
-    einsum('ij,jk->ki', A, B)         # matrix multiply then transpose
-    einsum('ij,ji->', A, B)           # full contraction to scalar
-    einsum('ijk,kjl->il', A, B)       # multi-index, non-trivial axis order
-    einsum('ij,jk,kl->il', A, B, C)  # chain contraction
+    einsum("ij,jk->ik", A, B)         # matrix multiply
+    einsum("ij,jk->ki", A, B)         # matrix multiply then transpose
+    einsum("ij,ji->", A, B)           # full contraction to scalar
+    einsum("ijk,kjl->il", A, B)       # multi-index, non-trivial axis order
+    einsum("ij,jk,kl->il", A, B, C)  # chain contraction
     ```
 
 4. **Outer product** — no shared letters between two inputs means no summation;
    the result carries all axes from both tensors:
 
     ```python
-    einsum('ij,kl->ijkl', A, B)       # outer product, natural order
-    einsum('ij,kl->klij', A, B)       # outer product with output permutation
+    einsum("ij,kl->ijkl", A, B)       # outer product, natural order
+    einsum("ij,kl->klij", A, B)       # outer product with output permutation
     ```
 
 5. **Mixed trace and contraction** — within-tensor repeated letters are traced
    first; the result then participates in the contraction chain as normal:
 
     ```python
-    einsum('iijk,kl->jl', A, B)       # trace A on axes 0,1 then contract on k
-    einsum('ijk,kjl,lmn->imn', A, B, C)  # non-trivial chain with trace step
+    einsum("iijk,kl->jl", A, B)       # trace A on axes 0,1 then contract on k
+    einsum("ijk,kjl,lmn->imn", A, B, C)  # non-trivial chain with trace step
     ```
 
 ## Equation syntax

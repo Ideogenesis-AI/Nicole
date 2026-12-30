@@ -21,39 +21,39 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Tuple
+from typing import Any
 
 from .base import UnitaryGroup
 
 
 @dataclass(frozen=True)
-class SU2Group(UnitaryGroup):
+class SU2Group(UnitaryGroup[int]):
     """SU(2) symmetry group with integer-valued quantum numbers.
-    
+
     The SU(2) group represents rotational symmetry in quantum mechanics.
     Quantum numbers are non-negative integers representing **twice the physical
     spin** (2j convention): 0, 1, 2, 3, 4, ... corresponding to physical spins
     0, 1/2, 1, 3/2, 2, ...
-    
+
     This convention avoids fractions while preserving all half-integer spins.
-    
+
     Fusion of two spins follows the triangular inequality:
     2j1 ⊗ 2j2 → |2j1 - 2j2|, |2j1 - 2j2| + 2, ..., 2j1 + 2j2 (step size: 2)
-    
+
     Examples
     --------
     >>> group = SU2Group()
     >>> group.neutral
     0
-    
+
     >>> # Spin-1/2 ⊗ spin-1/2 (1 ⊗ 1 in 2j notation) → 0, 2 (spin-0, spin-1)
     >>> group.fuse_channels(1, 1)
     (0, 2)
-    
+
     >>> # Spin-1 ⊗ spin-1 (2 ⊗ 2) → 0, 2, 4 (spin-0, spin-1, spin-2)
     >>> group.fuse_channels(2, 2)
     (0, 2, 4)
-    
+
     >>> # SU(2) representations are self-dual
     >>> group.dual(3)  # spin-3/2
     3
@@ -71,15 +71,15 @@ class SU2Group(UnitaryGroup):
 
     def dual(self, two_j: int) -> int:
         """Return the dual representation.
-        
+
         For SU(2), all representations are self-dual (real), meaning the
         dual of a spin-j representation is spin-j itself.
-        
+
         Parameters
         ----------
         two_j:
             Quantum number (2j, where j is the physical spin).
-        
+
         Returns
         -------
         int
@@ -89,14 +89,14 @@ class SU2Group(UnitaryGroup):
 
     def irrep_dim(self, two_j: int) -> int:
         """Return dimension of spin-j irreducible representation.
-        
+
         For SU(2), the dimension of a spin-j representation is 2j+1.
-        
+
         Parameters
         ----------
         two_j:
             Quantum number (2j, where j is the physical spin).
-        
+
         Returns
         -------
         int
@@ -104,74 +104,74 @@ class SU2Group(UnitaryGroup):
         """
         return two_j + 1
 
-    def fuse_channels(self, *two_js: int) -> Tuple[int, ...]:
+    def fuse_channels(self, *two_js: int) -> tuple[int, ...]:
         """Fuse multiple spins, returning all possible total spin channels.
-        
+
         Returns all total spin values achievable by fusing the given spins,
         independent of the fusion tree structure. For SU(2), any value from
         the minimum to maximum in steps of 2 can be achieved by some choice
         of fusion tree.
-        
+
         In the 2j convention:
         - For two spins: 2j1 ⊗ 2j2 → |2j1 - 2j2|, ..., 2j1 + 2j2 (step: 2)
         - For n spins: 2j_min, 2j_min + 2, ..., 2j_max where:
           - 2j_max = 2j1 + 2j2 + ... + 2jn (all aligned)
           - 2j_min: largest value ≤ |2j_largest - sum_of_others| with matching integrality
-        
+
         Integrality constraint: All achievable total spins must be either all
         integer or all half-integer. In 2j notation, this means all returned
         values have the same parity (even for integer, odd for half-integer).
-        
+
         Parameters
         ----------
         *two_js:
             One or more quantum numbers (2j values) to fuse.
-        
+
         Returns
         -------
-        Tuple[int, ...]
+        tuple[int, ...]
             Tuple of all achievable total spin channels (2j values), sorted
             from smallest to largest. The actual fusion tree structure needed
             to achieve each value is determined by external packages.
-        
+
         Examples
         --------
         >>> group = SU2Group()
         >>> # Spin-1/2 ⊗ spin-1/2 (1 ⊗ 1)
         >>> group.fuse_channels(1, 1)
         (0, 2)
-        
+
         >>> # Spin-1 ⊗ spin-1 (2 ⊗ 2)
         >>> group.fuse_channels(2, 2)
         (0, 2, 4)
-        
+
         >>> # Three spin-1/2 (1 ⊗ 1 ⊗ 1)
         >>> group.fuse_channels(1, 1, 1)
         (1, 3)
-        
+
         >>> # Spin-1 ⊗ spin-1 ⊗ spin-1/2 (2 ⊗ 2 ⊗ 1)
         >>> group.fuse_channels(2, 2, 1)
         (1, 3, 5)
-        
+
         >>> # Four spin-1/2 (1 ⊗ 1 ⊗ 1 ⊗ 1)
         >>> group.fuse_channels(1, 1, 1, 1)
         (0, 2, 4)
         """
         if not two_js:
             return (0,)
-        
+
         # Single spin: return itself
         if len(two_js) == 1:
             return (two_js[0],)
-        
+
         # Maximum: all spins aligned (parallel coupling)
         two_j_max = sum(two_js)
-        
+
         # Minimum: maximal cancellation occurs when largest spin opposes all others
         largest = max(two_js)
         sum_others = sum(two_js) - largest
         two_j_min_unconstrained = max(0, largest - sum_others)
-        
+
         # Count down from max by 2s until below min_unconstrained
         # This automatically maintains correct integrality
         num_channels = (two_j_max - two_j_min_unconstrained) // 2 + 1
@@ -179,12 +179,12 @@ class SU2Group(UnitaryGroup):
 
     def equal(self, a: int, b: int) -> bool:
         """Check if two quantum numbers are equal.
-        
+
         Parameters
         ----------
         a, b:
             Quantum numbers (2j values) to compare.
-        
+
         Returns
         -------
         bool
@@ -194,23 +194,23 @@ class SU2Group(UnitaryGroup):
 
     def validate_charge(self, two_j: Any) -> None:
         """Validate that a charge is a valid SU(2) quantum number.
-        
+
         Valid SU(2) charges are non-negative integers representing 2j,
         where j is the physical spin: 0, 1, 2, 3, 4, ... corresponding to
         physical spins 0, 1/2, 1, 3/2, 2, ...
-        
+
         Parameters
         ----------
         two_j:
             Charge to validate (should be 2j as an integer).
-        
+
         Raises
         ------
         TypeError
             If charge is not an integer.
         ValueError
             If charge is negative.
-        
+
         Examples
         --------
         >>> group = SU2Group()
@@ -225,7 +225,7 @@ class SU2Group(UnitaryGroup):
             raise TypeError(
                 f"SU2 quantum number (2j) must be int, got {type(two_j).__name__}"
             )
-        
+
         # Check non-negative
         if two_j < 0:
             raise ValueError(

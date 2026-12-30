@@ -344,9 +344,10 @@ impl<'py> SvdOptions<'py> {
 
 /// `trunc` as the dict it must be.
 fn trunc_dict<'py>(trunc: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyDict>> {
-    trunc.cast::<PyDict>().cloned().map_err(|_| {
-        PyValueError::new_err("trunc must be a dict with keys 'nkeep' and/or 'thresh'")
-    })
+    trunc
+        .cast::<PyDict>()
+        .cloned()
+        .map_err(|_| PyTypeError::new_err("trunc must be a dict with keys 'nkeep' and/or 'thresh'"))
 }
 
 /// The truncation of a dict `trunc` of the keys `allowed`, refusing any

@@ -43,29 +43,30 @@ from traditional workflows.
 
 from __future__ import annotations
 
-from typing import Iterable, List, Mapping, Optional, Sequence, Tuple
+from collections.abc import Mapping, Sequence
 
 import torch
 
-from .index import Index
+# isort: off
 from .symmetry.base import AbelianGroup
 from .symmetry.abelian import U1Group
 from .symmetry.product import ProductGroup
+# isort: on
+
+from .index import Index
 from .typing import Charge, Direction
 
 
-def _charge_components(charge: Charge) -> Tuple:
+def _charge_components(charge: Charge) -> tuple:
     """Normalise a charge to a tuple of components."""
     if isinstance(charge, tuple):
         return charge
-    if isinstance(charge, list):
-        return tuple(charge)
     return (charge,)
 
 
 def _group_signature(indices: Sequence[Index], components_per_charge: int) -> str:
     """Return a symmetry signature string identifying the group type.
-    
+
     U1Group uses 'A', other Abelian groups use their name (e.g., 'Z2'),
     ProductGroup uses the full product name (e.g., 'U1×Z2'), and generic
     groups (e.g., SU2Group) use their name repeated per component.
@@ -127,14 +128,14 @@ def _format_count_list(counts: Sequence[int]) -> str:
 def tensor_summary(
     indices: Sequence[Index],
     itags: Sequence[str],
-    data: Mapping[Tuple[Charge, ...], torch.Tensor],
+    data: Mapping[tuple[Charge, ...], torch.Tensor],
     intw = None,
     dtype: torch.dtype = torch.float64,
     label: str = "Tensor",
     norm: float = 0.0,
-    sorted_keys: Sequence[Tuple[Charge, ...]] = None,
-    max_lines: Optional[int] = 9,
-    block_ids: Optional[Sequence[int]] = None,
+    sorted_keys: Sequence[tuple[Charge, ...]] | None = None,
+    max_lines: int | None = 9,
+    block_ids: Sequence[int] | None = None,
 ) -> str:
     """Create a multi-line summary for a tensor.
 
@@ -182,21 +183,22 @@ def tensor_summary(
         if () in data:
             value = data[()].item()
             # Format value nicely
-            is_complex = value.is_complex() if isinstance(value, torch.Tensor) else isinstance(value, complex)
-            if is_complex:
+            if isinstance(value, complex):
                 real_part = f"{value.real:.6g}"
                 imag_part = f"{abs(value.imag):.6g}"
                 sign = "+" if value.imag >= 0 else "-"
                 value_str = f"{real_part}{sign}{imag_part}i"
             else:
                 value_str = f"{value:.6g}"
-            dtype_name = str(dtype).replace('torch.', '')
+            dtype_name = str(dtype).replace("torch.", "")
             info_line = f"\n  info:  0x {{ 1 x 0 }},   {label}"
-            data_line = f"  data:  0-D {dtype_name} ({_format_bytes(total_bytes)})    [ {value_str} ]"
+            data_line = (
+                f"  data:  0-D {dtype_name} ({_format_bytes(total_bytes)})    [ {value_str} ]"
+            )
             return info_line + "\n" + data_line
         else:
             # Empty scalar
-            dtype_name = str(dtype).replace('torch.', '')
+            dtype_name = str(dtype).replace("torch.", "")
             info_line = f"\n  info:  0x {{ 1 x 0 }},   {label}"
             data_line = f"  data:  0-D {dtype_name} (0 B)    [ empty ]"
             return info_line + "\n" + data_line
@@ -225,7 +227,7 @@ def tensor_summary(
     # -------------------------------------------------------------------
     # Data line: dtype, total bytes, multiplet counts, state counts, norm
     # -------------------------------------------------------------------
-    dtype_name = str(dtype).replace('torch.', '')
+    dtype_name = str(dtype).replace("torch.", "")
     multiplet_counts_list = [idx.dim for idx in indices]
     multiplet_counts = _format_count_list(multiplet_counts_list)
     state_counts_list = [idx.num_states for idx in indices]
@@ -241,7 +243,7 @@ def tensor_summary(
     block_lines = []
     if data:
         # Determine padding for charges across all keys and positions.
-        components_per_position: List[List[str]] = []
+        components_per_position: list[list[str]] = []
         for key in data:
             # `key` = tuple of charges, one per index. Collect each component string.
             for pos, comps in enumerate(_charge_components(charge) for charge in key):
@@ -257,7 +259,7 @@ def tensor_summary(
             sorted_keys = sorted(data.keys(), key=str)
         sorted_blocks = [(k, data[k]) for k in sorted_keys]
         blocks_to_show = sorted_blocks if max_lines is None else sorted_blocks[:max_lines]
-        
+
         # Determine block ids for display
         if block_ids is not None:
             # Use provided block ids (preserves original ids)
@@ -265,7 +267,7 @@ def tensor_summary(
         else:
             # Default: sequential numbering starting from 1
             display_numbers = list(range(1, len(blocks_to_show) + 1))
-        
+
         for idx_num, (key, arr) in zip(display_numbers, blocks_to_show):
             # Dense dims (state space) and CGC dims (irrep dimensions).
             # For generic tensors, trim the trailing reduced multiplicity dimension.
@@ -322,12 +324,12 @@ def tensor_summary(
 
 def index_summary(index: Index) -> str:
     """Create a formatted summary for an Index.
-    
+
     Parameters
     ----------
     index:
         Index to summarize
-        
+
     Returns
     -------
     str
@@ -345,20 +347,20 @@ def index_summary(index: Index) -> str:
         group_name = group.name
     else:
         group_name = getattr(group, "name", "Unknown")
-    
+
     # Get direction string
     dir_str = "-" if index.direction == Direction.OUT else "+"
-    
+
     # First line
     header = f"\n  Index having '{group_name}' with {dir_str}\n"
-    
+
     # If no sectors, return early
     if not index.sectors:
         return header + "\n  (no sectors)"
-    
+
     # Build the table
     table_lines = []
-    
+
     # Determine charge width based on all charges
     charge_strs = []
     is_product_group = False
@@ -371,25 +373,25 @@ def index_summary(index: Index) -> str:
         else:
             charge_str = str(charge)
         charge_strs.append(charge_str)
-    
+
     # Calculate column widths
     charge_width = max(len(s) for s in charge_strs)
     charge_width = max(charge_width, len("Charge"))
-    
+
     dim_strs = [str(sector.dim) for sector in index.sectors]
     dim_width = max(len(s) for s in dim_strs)
     dim_width = max(dim_width, len("Dims"))
-    
+
     # Adjust indentation based on group type
     # Product groups: 6 spaces, single groups: 4 spaces
     indent = "      " if is_product_group else "    "
-    
+
     # Header row
     table_lines.append(f"      {'Charge':>{charge_width}}  {'Dims':>{dim_width}}")
-    
+
     # Sector rows
     for charge_str, dim_str in zip(charge_strs, dim_strs):
         table_lines.append(f"{indent}{charge_str:>{charge_width}}  {dim_str:>{dim_width}}")
-    
+
     return header + "\n" + "\n".join(table_lines)
 

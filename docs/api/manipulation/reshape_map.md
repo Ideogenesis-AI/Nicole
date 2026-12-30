@@ -29,7 +29,7 @@ For a generic group, the map also stands for the intertwiners of its isometry, o
 ```python
 from nicole import ReshapeMap, merge_axes
 
-merged, reshape_map = merge_axes(tensor, ['a', 'b'])
+merged, reshape_map = merge_axes(tensor, ["a", "b"])
 print(reshape_map.fused)  # The fused index
 for slot in reshape_map.slots_in(reshape_map.fused.charges()[0]):
     print(slot.charges, slot.offset, slot.rows)

@@ -62,7 +62,7 @@ pub(super) fn module<'py>(engine: &Bound<'py, PyModule>) -> PyResult<Bound<'py, 
 
     // Any hashable value is a charge to the prototype, which spells that out
     // with this very object.
-    module.add("Charge", py.import("typing")?.getattr("Hashable")?)?;
+    module.add("Charge", py.import("collections.abc")?.getattr("Hashable")?)?;
     let direction = direction_class(&module)?;
     // A second initialization of the engine, as in a subinterpreter, keeps
     // the first class.

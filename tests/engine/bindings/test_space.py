@@ -101,7 +101,7 @@ def test_spin_is_a_bool_an_int_or_a_float(spin, charges):
 @pytest.mark.parametrize("spin", ["1", None, [1]])
 def test_spin_of_another_type_is_refused(spin):
     """A J that is not a number is refused with its type."""
-    with pytest.raises(ValueError, match="J must be a number, got <class"):
+    with pytest.raises(TypeError, match="J must be a number, got <class"):
         load_space("Spin", "U1", {"J": spin})
 
 

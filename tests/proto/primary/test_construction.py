@@ -34,7 +34,11 @@ import math
 import pytest
 import torch
 
-from nicole import Direction, Index, ProductGroup, Sector, SU2Group, Tensor, U1Group, Z2Group
+# isort: off
+from nicole import U1Group, Z2Group, SU2Group, ProductGroup
+# isort: on
+
+from nicole import Direction, Index, Sector, Tensor
 
 from ..builders import ABELIAN_GROUPS, GENERIC_GROUPS, GROUPS, make_group, make_index
 from ..utils import assert_dtype_coherent

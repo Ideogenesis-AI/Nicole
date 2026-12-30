@@ -27,16 +27,15 @@ variant for reducing a tensor along pairs of its own indices.
 
 from __future__ import annotations
 
-from typing import Dict, Optional, Sequence, Tuple
+from collections.abc import Sequence
 
 import torch
 
 from .blocks import BlockKey, BlockSchema
 from .index import Index
-from .symmetry.delegate import compute_xsymbol, compute_rsymbol, Bridge
+from .symmetry.delegate import Bridge, compute_rsymbol, compute_xsymbol
 from .tensor import Tensor
-from .typing import Charge, Direction
-from .typing import promote_tensors
+from .typing import Charge, Direction, promote_tensors
 
 
 def _dir_weight(idx: Index, charge: Charge) -> Charge:
@@ -47,11 +46,11 @@ def _dir_weight(idx: Index, charge: Charge) -> Charge:
 def _detect_contraction_pairs(
     A: Tensor,
     B: Tensor,
-    excl_A: set[int] = None,
-    excl_B: set[int] = None,
+    excl_A: set[int] | None = None,
+    excl_B: set[int] | None = None,
 ) -> list[tuple[int, int]]:
     """Detect contraction pairs automatically with optional exclusions.
-    
+
     Parameters
     ----------
     A, B:
@@ -60,12 +59,12 @@ def _detect_contraction_pairs(
         Set of axes in A to exclude from contraction.
     excl_B:
         Set of axes in B to exclude from contraction.
-    
+
     Returns
     -------
     list[tuple[int, int]]
         List of axis pairs to contract.
-    
+
     Raises
     ------
     ValueError
@@ -75,34 +74,42 @@ def _detect_contraction_pairs(
         excl_A = set()
     if excl_B is None:
         excl_B = set()
-    
+
     # Check for ambiguity: each index in A should match at most one index in B, and vice versa
     for ia, tag_a in enumerate(A.itags):
         if ia in excl_A:
             continue
         matches = sum(
             1 for ib, tag_b in enumerate(B.itags)
-            if ib not in excl_B and tag_a == tag_b and A.indices[ia].direction != B.indices[ib].direction
+            if (
+                ib not in excl_B
+                and tag_a == tag_b
+                and A.indices[ia].direction != B.indices[ib].direction
+            )
         )
         if matches > 1:
             raise ValueError(
                 f"Ambiguous automatic contraction: index {ia} (itag '{tag_a}') in tensor A "
                 f"matches {matches} indices in tensor B. Please specify axes explicitly."
             )
-    
+
     for ib, tag_b in enumerate(B.itags):
         if ib in excl_B:
             continue
         matches = sum(
             1 for ia, tag_a in enumerate(A.itags)
-            if ia not in excl_A and tag_a == tag_b and A.indices[ia].direction != B.indices[ib].direction
+            if (
+                ia not in excl_A
+                and tag_a == tag_b
+                and A.indices[ia].direction != B.indices[ib].direction
+            )
         )
         if matches > 1:
             raise ValueError(
                 f"Ambiguous automatic contraction: index {ib} (itag '{tag_b}') in tensor B "
                 f"matches {matches} indices in tensor A. Please specify axes explicitly."
             )
-    
+
     # Build unique pairing
     axes_list = []
     used_B = set()
@@ -116,7 +123,7 @@ def _detect_contraction_pairs(
                 axes_list.append((ia, ib))
                 used_B.add(ib)
                 break
-    
+
     if not axes_list:
         if excl_A or excl_B:
             raise ValueError(
@@ -128,16 +135,16 @@ def _detect_contraction_pairs(
                 "No valid contraction pairs found. Indices must have matching itags "
                 "and opposite directions."
             )
-    
+
     return axes_list
 
 
 def contract(
     A: Tensor,
     B: Tensor,
-    axes: Optional[Tuple[int, int] | Tuple[Sequence[int], Sequence[int]]] = None,
-    excl: Optional[Tuple[Sequence[int], Sequence[int]]] = None,
-    perm: Optional[Sequence[int]] = None,
+    axes: tuple[int, int] | tuple[Sequence[int], Sequence[int]] | None = None,
+    excl: tuple[Sequence[int], Sequence[int]] | None = None,
+    perm: Sequence[int] | None = None,
 ) -> Tensor:
     """Contract two tensors along provided index pairs while respecting symmetry.
 
@@ -149,7 +156,7 @@ def contract(
         Optional specification of axes to contract. Can be either:
         - Single pair: (axis_in_A, axis_in_B) for contracting one pair
         - Multiple pairs: ([axes_in_A], [axes_in_B]) for contracting multiple pairs
-        Similar to np.tensordot syntax. Validates that each pair has matching itags 
+        Similar to np.tensordot syntax. Validates that each pair has matching itags
         and opposite directions. Mutually exclusive with `excl`.
     excl:
         Optional tuple of two sequences specifying axes to exclude from automatic contraction:
@@ -166,7 +173,7 @@ def contract(
     Tensor
         Tensor whose indices are the non-contracted axes of `A` followed by those
         of `B`, populated with blocks that satisfy charge conservation.
-    
+
     Raises
     ------
     ValueError
@@ -181,8 +188,8 @@ def contract(
     >>> # Tensors with matching itags and opposite directions
     >>> A = Tensor.random([idx_a, idx_b], itags=["left", "mid"])
     >>> B = Tensor.random([idx_b_flip, idx_c], itags=["mid", "right"])
-    >>> result = contract(A, B)  # Automatically contracts "mid" indices
-    >>> result.itags
+    >>> C = contract(A, B)  # Automatically contracts "mid" indices
+    >>> C.itags
     ('left', 'right')
 
     **Manual contraction with axes parameter:**
@@ -190,40 +197,40 @@ def contract(
     >>> # Single pair: concise syntax (axis_in_A, axis_in_B)
     >>> A = Tensor.random([idx_i, idx_j], itags=["i", "j"])
     >>> B = Tensor.random([idx_j_flip, idx_k], itags=["j", "k"])
-    >>> result = contract(A, B, axes=(1, 0))
-    >>> result.itags
+    >>> C = contract(A, B, axes=(1, 0))
+    >>> C.itags
     ('i', 'k')
 
     >>> # Single pair: also works with sequence syntax
-    >>> result = contract(A, B, axes=([1], [0]))
+    >>> C = contract(A, B, axes=([1], [0]))
 
     **Multiple contractions:**
 
     >>> # Contract multiple index pairs at once
     >>> A = Tensor.random([idx_a, idx_b, idx_c], itags=["a", "b", "c"])
     >>> B = Tensor.random([idx_b_flip, idx_c_flip, idx_d], itags=["b", "c", "d"])
-    >>> result = contract(A, B, axes=([1, 2], [0, 1]))  # or use automatic mode
-    >>> result.itags
+    >>> C = contract(A, B, axes=([1, 2], [0, 1]))  # or use automatic mode
+    >>> C.itags
     ('a', 'd')
 
     **Using excl parameter for automatic contraction with exclusions:**
 
     >>> # Contract all matching itags except A's axis 0
-    >>> result = contract(A, B, excl=((0,), ()))
-    
+    >>> C = contract(A, B, excl=((0,), ()))
+
     >>> # Contract all matching itags except B's axis 0
-    >>> result = contract(A, B, excl=((), (0,)))
-    
+    >>> C = contract(A, B, excl=((), (0,)))
+
     >>> # Exclude axes from both tensors
-    >>> result = contract(A, B, excl=((0, 1), (2,)))
+    >>> C = contract(A, B, excl=((0, 1), (2,)))
 
     **Using permutation** to reorder output:
 
-    >>> # Contract and then permute the result
+    >>> # Contract and then permute the output
     >>> A = Tensor.random([idx_i, idx_j], itags=["i", "j"])
     >>> B = Tensor.random([idx_j_flip, idx_k], itags=["j", "k"])
-    >>> result = contract(A, B, axes=(1, 0), perm=[1, 0])
-    >>> result.itags  # Swapped from default order
+    >>> C = contract(A, B, axes=(1, 0), perm=[1, 0])
+    >>> C.itags  # Swapped from default order
     ('k', 'i')
 
     **Resolving ambiguity** with manual axes:
@@ -232,7 +239,7 @@ def contract(
     >>> A = Tensor.random([idx_a, idx_a], itags=["x", "x"])  # Duplicate tags
     >>> B = Tensor.random([idx_a_flip, idx_a_flip], itags=["x", "x"])
     >>> # contract(A, B) would raise ValueError due to ambiguity
-    >>> result = contract(A, B, axes=([0, 1], [0, 1]))  # Explicitly pair them
+    >>> C = contract(A, B, axes=([0, 1], [0, 1]))  # Explicitly pair them
 
     Notes
     -----
@@ -247,13 +254,13 @@ def contract(
     # Validate mutually exclusive parameters
     if axes is not None and excl is not None:
         raise ValueError("Cannot specify both 'axes' and 'excl' parameters")
-    
+
     # Determine contraction pairs
     if axes is not None:
         # Manual mode: convert axes tuple to pairs list
         if len(axes) != 2:
             raise ValueError(f"axes must be a tuple of length 2, got length {len(axes)}")
-        
+
         # Check if axes is a single pair (int, int) or multiple pairs ([int, ...], [int, ...])
         if isinstance(axes[0], int) and isinstance(axes[1], int):
             # Single pair: (axis_in_A, axis_in_B)
@@ -266,7 +273,7 @@ def contract(
                     f"axes sequences must have same length: {len(axes_A)} != {len(axes_B)}"
                 )
             axes_list = [(axes_A[i], axes_B[i]) for i in range(len(axes_A))]
-        
+
         # Validate each pair
         for ia, ib in axes_list:
             # Check bounds
@@ -274,7 +281,7 @@ def contract(
                 raise ValueError(f"Index position (axis) {ia} out of range for tensor A")
             if ib < 0 or ib >= len(B.indices):
                 raise ValueError(f"Index position (axis) {ib} out of range for tensor B")
-            
+
             # Check matching itags
             if A.itags[ia] != B.itags[ib]:
                 raise ValueError(
@@ -282,7 +289,7 @@ def contract(
                     f"'{A.itags[ia]}' (A) != '{B.itags[ib]}' (B). "
                     f"Contracted indices must have matching itags."
                 )
-            
+
             # Check opposite directions
             if A.indices[ia].direction == B.indices[ib].direction:
                 raise ValueError(
@@ -320,8 +327,8 @@ def contract(
     )
 
     # Allocate the output blocks.
-    out_blocks: Dict[BlockKey, torch.Tensor] = {}
-    out_intw: Optional[Dict[BlockKey, Bridge]] = {} if A.intw is not None else None
+    out_blocks: dict[BlockKey, torch.Tensor] = {}
+    out_intw: dict[BlockKey, Bridge] | None = {} if A.intw is not None else None
 
     axesA = [ia for ia, _ in axes_list]
     axesB = [ib for _, ib in axes_list]
@@ -334,18 +341,18 @@ def contract(
     # so the required B-side signature can be computed directly from keyA without
     # scanning B.data, turning the O(N_A * N_B) pair scan below into O(N_A + N_B + M)
     # where M is the number of actually compatible pairs.
-    index_B: Dict[Tuple[Charge, ...], list[BlockKey]] = {}
+    index_B: dict[tuple[Charge, ...], list[BlockKey]] = {}
     for keyB in B.data:
         signature = tuple(_dir_weight(B.indices[ib], keyB[ib]) for ib in axesB)
         index_B.setdefault(signature, []).append(keyB)
 
     # Iterate over all admissible blocks in the input tensors.
     for keyA, arrA in A.data.items():
-        required_signature = []
+        signature_list = []
         for ia in axesA:
             qa = _dir_weight(A.indices[ia], keyA[ia])
-            required_signature.append(A.indices[ia].group.dual(qa))
-        required_signature = tuple(required_signature)
+            signature_list.append(A.indices[ia].group.dual(qa))
+        required_signature = tuple(signature_list)
 
         for keyB in index_B.get(required_signature, ()):
             arrB = B.data[keyB]
@@ -359,12 +366,11 @@ def contract(
             out_key = tuple(keyA[i] for i in range(len(keyA)) if i not in contracted_A) + tuple(
                 keyB[i] for i in range(len(keyB)) if i not in contracted_B
             )
-            
+
             # For generic (non-Abelian) tensors, check if output block satisfies charge conservation
-            if A.intw is not None:
-                if not BlockSchema.charges_conserved(out_indices, out_key):
-                    continue
-            
+            if A.intw is not None and not BlockSchema.charges_conserved(out_indices, out_key):
+                continue
+
             # Handle Abelian vs non-Abelian contraction
             if A.intw is None:
                 # Abelian: simple tensordot
@@ -374,18 +380,19 @@ def contract(
                 # Non-Abelian (SU(2)): contract physical axes only, preserve component dimensions
                 # Block A: (...phys_A..., k_a), Block B: (...phys_B..., k_b)
                 # Contract ONLY physical axes, keeping component dimensions separate
+                assert B.intw is not None
                 res_phys = torch.tensordot(arrA, arrB, dims=(axesA, axesB))
-                
+
                 # After tensordot, the component dimensions are scattered in the result
                 # We need to identify their positions and move them to the end
-                
+
                 bridge_a = A.intw[keyA]
                 bridge_b = B.intw[keyB]
                 k_a = bridge_a.num_components
                 k_b = bridge_b.num_components
                 n_kept_a = len(A.indices) - len(axesA)
                 n_kept_b = len(B.indices) - len(axesB)
-                
+
                 if n_kept_a == 0 and n_kept_b == 0:
                     # Scalar: contract components using weight overlap matrix.
                     # The CG-basis overlap <CG_A|CG_B> = conj_phase·δ only
@@ -421,28 +428,28 @@ def contract(
                 else:
                     # Non-scalar: recouple k_a × k_b → k_c via X-symbol
                     k_c = k_a * k_b
-                    
+
                     # Compute X-symbol and output CGSpec
                     x_symbol, spec_c = compute_xsymbol(bridge_a, bridge_b, axesA, axesB)
-                    
+
                     # Component dims are at positions n_kept_a and (n_kept_a + 1 + n_kept_b)
                     # Move them to end: (...phys..., k_a, k_b) → (...phys..., k_c)
                     pos_k_a = n_kept_a
                     pos_k_b = n_kept_a + 1 + n_kept_b
                     res_phys = torch.moveaxis(res_phys, [pos_k_a, pos_k_b], [-2, -1])
                     res = res_phys.reshape(list(res_phys.shape[:-2]) + [k_c])
-                    
+
                     # Combine weights: (k_a, om_a) ⊗ (k_b, om_b) × X(om_a, om_b, om_c) → (k_c, om_c)
                     weights_a = bridge_a.weights
                     weights_b = bridge_b.weights
-                    weights_c = torch.einsum('ia,jb,abc->ijc', weights_a, weights_b, x_symbol)
-                    
+                    weights_c = torch.einsum("ia,jb,abc->ijc", weights_a, weights_b, x_symbol)
+
                     # Reshape to (k_a * k_b, om_c)
                     weights_c = weights_c.reshape(k_c, x_symbol.shape[2])
-                    
+
                     # Create output bridge
                     bridge_res = Bridge(cgspec=spec_c, weights=weights_c)
-            
+
             # Add the result to the output blocks.
             if out_key in out_blocks:
                 if A.intw is None:
@@ -453,6 +460,7 @@ def contract(
                     out_blocks[out_key] = out_blocks[out_key] + res
                 else:
                     # Non-Abelian: use block_add to combine blocks and weights
+                    assert out_intw is not None
                     out_blocks[out_key], out_intw[out_key] = BlockSchema.block_add(
                         out_blocks[out_key], out_intw[out_key],
                         res, bridge_res
@@ -464,11 +472,11 @@ def contract(
 
     # For scalar results or when all bridges are None, set intw to None
     if out_intw is not None:
-        if len(out_indices) == 0:  # Scalar result
+        if len(out_indices) == 0:  # Scalar result  # noqa: SIM114
             out_intw = None
         elif out_intw and all(v is None for v in out_intw.values()):
             out_intw = None
-    
+
     out_tensor = Tensor(
         indices=out_indices, itags=out_itags, data=out_blocks,
         intw=out_intw, dtype=A.dtype
@@ -496,25 +504,25 @@ def contract(
     # Apply permutation if requested.
     if perm is not None:
         out_tensor.permute(perm, in_place=True)
-    
+
     return out_tensor
 
 
-def _detect_trace_pairs(T: Tensor, excl: set[int] = None) -> list[tuple[int, int]]:
+def _detect_trace_pairs(T: Tensor, excl: set[int] | None = None) -> list[tuple[int, int]]:
     """Detect trace pairs automatically within a tensor with optional exclusions.
-    
+
     Parameters
     ----------
     T:
         Input tensor.
     excl:
         Set of axes to exclude from tracing.
-    
+
     Returns
     -------
     list[tuple[int, int]]
         List of axis pairs to trace.
-    
+
     Raises
     ------
     ValueError
@@ -522,7 +530,7 @@ def _detect_trace_pairs(T: Tensor, excl: set[int] = None) -> list[tuple[int, int
     """
     if excl is None:
         excl = set()
-    
+
     # Check for ambiguity: each index should match at most one other index
     for i, tag_i in enumerate(T.itags):
         if i in excl:
@@ -539,7 +547,7 @@ def _detect_trace_pairs(T: Tensor, excl: set[int] = None) -> list[tuple[int, int
                 f"matches {len(matches)} other indices with opposite direction. "
                 "Please specify axes explicitly."
             )
-    
+
     # Build unique pairing
     pairs = []
     used = set()
@@ -554,7 +562,7 @@ def _detect_trace_pairs(T: Tensor, excl: set[int] = None) -> list[tuple[int, int
                 used.add(i)
                 used.add(j)
                 break
-    
+
     if not pairs:
         if excl:
             raise ValueError(
@@ -566,14 +574,14 @@ def _detect_trace_pairs(T: Tensor, excl: set[int] = None) -> list[tuple[int, int
                 "No valid trace pairs found. Indices must have matching itags "
                 "and opposite directions."
             )
-    
+
     return pairs
 
 
 def trace(
     T: Tensor,
-    axes: Optional[Tuple[int, int] | Sequence[Tuple[int, int]]] = None,
-    excl: Optional[int | str | Sequence[int] | Sequence[str]] = None,
+    axes: tuple[int, int] | Sequence[tuple[int, int]] | None = None,
+    excl: int | str | Sequence[int] | Sequence[str] | None = None,
 ) -> Tensor:
     """Trace over pairs of indices on a single tensor while preserving symmetry.
 
@@ -613,7 +621,7 @@ def trace(
     Notes
     -----
     The trace operation sums over matching diagonal entries: Tr(A) = Σᵢ Aᵢᵢ.
-    
+
     For multiple pairs, traces are performed sequentially to ensure consistency:
     `trace(T, [(a,b), (c,d)])` is equivalent to `trace(trace(T, (a,b)), (c,d))`.
     This guarantees that the result does not depend on whether pairs are traced
@@ -626,41 +634,41 @@ def trace(
 
     >>> # Tensors with matching itags and opposite directions
     >>> T = Tensor.random([idx_a, idx_a_flip, idx_b], itags=["left", "left", "mid"])
-    >>> result = trace(T)  # Automatically traces "left" pair
+    >>> traced = trace(T)  # Automatically traces "left" pair
 
     **Manual tracing with axes parameter:**
 
     >>> # Single pair: concise syntax
-    >>> result = trace(T, axes=(0, 1))
+    >>> traced = trace(T, axes=(0, 1))
 
     >>> # Single pair: also works with sequence syntax
-    >>> result = trace(T, axes=[(0, 1)])
+    >>> traced = trace(T, axes=[(0, 1)])
 
     >>> # Multiple pairs
-    >>> result = trace(T, axes=[(0, 1), (2, 3)])
+    >>> traced = trace(T, axes=[(0, 1), (2, 3)])
 
     **Using excl parameter for automatic tracing with exclusions:**
 
     >>> # Trace all matching pairs except axis 0
-    >>> result = trace(T, excl=0)
+    >>> traced = trace(T, excl=0)
 
     >>> # Trace all matching pairs except "left" indices
-    >>> result = trace(T, excl="left")
+    >>> traced = trace(T, excl="left")
 
     >>> # Exclude multiple axes
-    >>> result = trace(T, excl=[0, 2])
+    >>> traced = trace(T, excl=[0, 2])
     """
     # Validate mutually exclusive parameters
     if axes is not None and excl is not None:
         raise ValueError("Cannot specify both 'axes' and 'excl' parameters")
-    
+
     # Parse axes parameter
     if axes is not None:
         # Check if single pair (int, int) or multiple pairs
         if isinstance(axes, tuple) and len(axes) == 2 and isinstance(axes[0], int):
             pairs = [axes]
         else:
-            pairs = list(axes)  # type: ignore[arg-type]
+            pairs = list(axes)
     else:
         # Automatic mode: detect pairs, possibly with exclusions
         excl_set = set()
@@ -670,7 +678,7 @@ def trace(
                 excl_items = [excl]
             else:
                 excl_items = list(excl)
-            
+
             # Convert string tags to indices
             for item in excl_items:
                 if isinstance(item, str):
@@ -684,13 +692,13 @@ def trace(
                     if item < 0 or item >= len(T.itags):
                         raise IndexError(f"Exclusion axis {item} out of range")
                     excl_set.add(item)
-        
+
         pairs = _detect_trace_pairs(T, excl_set)
-    
+
     # Base case: no pairs to trace
     if not pairs:
         return T
-    
+
     # Recursive case: trace first pair, then recursively trace remaining pairs
     # This ensures consistency: trace(T, [pair1, pair2]) == trace(trace(T, pair1), pair2)
     if len(pairs) > 1:
@@ -698,7 +706,7 @@ def trace(
         first_pair = pairs[0]
         a, b = first_pair
         traced_first = trace(T, axes=first_pair)
-        
+
         # Adjust indices in remaining pairs after removing axes a and b
         # Axes are removed in order, so we need to account for both removals
         adjusted_pairs = []
@@ -716,10 +724,10 @@ def trace(
             if j > b_adjusted:
                 j -= 1
             adjusted_pairs.append((i, j))
-        
+
         # Recursively trace the remaining pairs
         return trace(traced_first, axes=adjusted_pairs)
-    
+
     # Base case: single pair to trace
     a, b = pairs[0]
 
@@ -736,8 +744,8 @@ def trace(
     keep_axes = [i for i in range(len(T.indices)) if i not in contracted]
     out_indices = tuple(T.indices[i] for i in keep_axes)
     out_itags = tuple(T.itags[i] for i in keep_axes)
-    out_blocks: Dict[BlockKey, torch.Tensor] = {}
-    out_intw: Optional[Dict[BlockKey, Bridge]] = {} if T.intw is not None else None
+    out_blocks: dict[BlockKey, torch.Tensor] = {}
+    out_intw: dict[BlockKey, Bridge] | None = {} if T.intw is not None else None
 
     for key, arr in T.data.items():
         qa = key[a]
@@ -753,10 +761,6 @@ def trace(
         # torch.diagonal moves the traced diagonal to the last axis; summing collapses it.
         # For non-Abelian blocks arr has a trailing component axis k that is preserved.
         diag = torch.diagonal(arr, dim1=a, dim2=b).sum(dim=-1)
-        
-        # Ensure diag is a proper tensor (not a scalar)
-        if not isinstance(diag, torch.Tensor):
-            diag = torch.tensor(diag)
 
         out_key = tuple(key[i] for i in keep_axes)
 
@@ -765,6 +769,7 @@ def trace(
             out_blocks[out_key] = out_blocks.get(out_key, 0) + diag
         else:
             # Non-Abelian (SU(2) / ProductGroup with SU(2)).
+            assert out_intw is not None
             # Tracing axes a and b is equivalent to contracting with a 2nd order identity
             # tensor on those indices. Build bridge_I at charge q = qa = qb with directions
             # reversed from T's traced indices and weight √(irrep_dim(q)), exactly as
@@ -798,7 +803,7 @@ def trace(
 
                 # Combine weights: (k_T, om_T) ⊗ (1, 1) × X(om_T, 1, om_c) → (k_T, om_c)
                 weights_c = torch.einsum(
-                    'ia,jb,abc->ijc', bridge_T.weights, bridge_I.weights, x_symbol
+                    "ia,jb,abc->ijc", bridge_T.weights, bridge_I.weights, x_symbol
                 ).reshape(bridge_T.num_components, x_symbol.shape[2])
                 bridge_res = Bridge(cgspec=spec_c, weights=weights_c)
 

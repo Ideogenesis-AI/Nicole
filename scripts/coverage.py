@@ -58,9 +58,9 @@ import subprocess
 import sys
 import tempfile
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, List, Optional, Tuple
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_THRESHOLD = 95.0
@@ -111,7 +111,7 @@ class FileCoverage:
 
 def run(
     command: list[str],
-    env: Optional[dict[str, str]] = None,
+    env: dict[str, str] | None = None,
     capture: bool = False,
 ) -> str:
     """Run a command from the repository root, stopping the script if it fails.
@@ -191,12 +191,12 @@ def llvm_bin_dir() -> Path:
     return path
 
 
-def cfg_test_cut(rel_path: str) -> Optional[int]:
+def cfg_test_cut(rel_path: str) -> int | None:
     """Find the line where the inline test module of a file starts.
 
     Returns
     -------
-    Optional[int]
+    int | None
         The one-based line number of the first `#[cfg(test)]`, or `None` when
         the file has no inline test module or is not Rust.
     """
@@ -222,7 +222,7 @@ def parse_lcov(path: Path) -> dict[str, dict[int, int]]:
         repository root. Files outside the repository are dropped.
     """
     files: dict[str, dict[int, int]] = defaultdict(dict)
-    current: Optional[str] = None
+    current: str | None = None
     for line in path.read_text().splitlines():
         if line.startswith("SF:"):
             # `llvm-cov` writes absolute paths; Coverage.py writes paths
@@ -257,7 +257,7 @@ def production_coverage(hits: dict[int, int], rel_path: str) -> FileCoverage:
     return FileCoverage(rel_path, covered, total, missing)
 
 
-def select(trace: Path, belongs: Callable[[str], bool]) -> List[FileCoverage]:
+def select(trace: Path, belongs: Callable[[str], bool]) -> list[FileCoverage]:
     """Compute the production coverage of the files of a trace that `belongs` accepts."""
     return [
         production_coverage(hits, rel_path)
@@ -291,7 +291,7 @@ def is_dispatcher_source(rel_path: str) -> bool:
     return rel_path.startswith("src/nicole/") and not is_prototype_source(rel_path)
 
 
-def report(title: str, files: List[FileCoverage], threshold: float) -> bool:
+def report(title: str, files: list[FileCoverage], threshold: float) -> bool:
     """Print the table of one target, with its gated total.
 
     Returns
@@ -332,7 +332,7 @@ def report(title: str, files: List[FileCoverage], threshold: float) -> bool:
     return passed
 
 
-def measure_engine(workdir: Path, env: dict[str, str]) -> List[FileCoverage]:
+def measure_engine(workdir: Path, env: dict[str, str]) -> list[FileCoverage]:
     """Run the Rust unit and integration tests under instrumentation."""
     print("==> Engine: cargo llvm-cov --features test-utils")
     trace = workdir / "engine.lcov"
@@ -372,7 +372,7 @@ def measure_python(
     workdir: Path,
     venv_python: Path,
     env: dict[str, str],
-) -> Tuple[List[FileCoverage], List[FileCoverage], List[FileCoverage]]:
+) -> tuple[list[FileCoverage], list[FileCoverage], list[FileCoverage]]:
     """Build an instrumented extension and run pytest on each engine.
 
     The same two pytest sessions feed three reports: Coverage.py measures the
@@ -381,7 +381,7 @@ def measure_python(
 
     Returns
     -------
-    Tuple[List[FileCoverage], List[FileCoverage], List[FileCoverage]]
+    tuple[list[FileCoverage], list[FileCoverage], list[FileCoverage]]
         Coverage of the bindings, of the dispatcher, and of the prototype.
     """
     print("==> Python: building an extension with coverage instrumentation")

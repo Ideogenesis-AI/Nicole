@@ -27,21 +27,21 @@ active.
 
 from importlib.metadata import version
 
+# isort: off
+from .symmetry.abelian import U1Group, Z2Group
+from .symmetry.unitary import SU2Group
+from .symmetry.product import ProductGroup
+# isort: on
+
 from .contract import contract, trace
 from .decomp import decomp
 from .einsum import einsum
 from .identity import identity, isometry, isometry_n
 from .index import Index, Sector
-from .maneuver import allclose
-from .maneuver import conj, permute, transpose
-from .maneuver import oplus, diag, inv, capcup
-from .maneuver import filter_blocks
+from .maneuver import allclose, capcup, conj, diag, filter_blocks, inv, oplus, permute, transpose
 from .reshape import ReshapeMap, merge_axes, split_axis
-from .serialize import serialize, deserialize
+from .serialize import deserialize, serialize
 from .space import load_space
-from .symmetry.abelian import U1Group, Z2Group
-from .symmetry.unitary import SU2Group
-from .symmetry.product import ProductGroup
 from .tensor import Tensor
 from .typing import Charge, Direction
 

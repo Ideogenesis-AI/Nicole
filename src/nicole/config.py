@@ -66,7 +66,7 @@ import importlib
 import importlib.util
 import os
 import warnings
-from typing import Mapping, Optional
+from collections.abc import Mapping
 
 import torch
 
@@ -93,7 +93,7 @@ class EngineUnavailableError(ImportError):
     """Raised when an explicitly requested engine cannot be loaded."""
 
 
-def requested_engine(environ: Optional[Mapping[str, str]] = None) -> Optional[str]:
+def requested_engine(environ: Mapping[str, str] | None = None) -> str | None:
     """Read the engine requested through `NICOLE_ENGINE`.
 
     Parameters
@@ -103,7 +103,7 @@ def requested_engine(environ: Optional[Mapping[str, str]] = None) -> Optional[st
 
     Returns
     -------
-    Optional[str]
+    str | None
         The normalized engine identifier, or `None` when the variable is unset
         or empty.
 
@@ -148,7 +148,7 @@ def public_version(version: str) -> str:
     return version.strip().split("+", 1)[0]
 
 
-def torch_mismatch(built: str, installed: str) -> Optional[str]:
+def torch_mismatch(built: str, installed: str) -> str | None:
     """Explain why an engine built against one torch cannot run on another.
 
     Parameters
@@ -160,7 +160,7 @@ def torch_mismatch(built: str, installed: str) -> Optional[str]:
 
     Returns
     -------
-    Optional[str]
+    str | None
         A one-sentence reason, or `None` when the two versions are compatible.
     """
     module = ENGINE_MODULES[RUST_ENGINE]
@@ -172,12 +172,12 @@ def torch_mismatch(built: str, installed: str) -> Optional[str]:
     )
 
 
-def rust_engine_problem() -> Optional[str]:
+def rust_engine_problem() -> str | None:
     """Explain why the Rust engine cannot be loaded.
 
     Returns
     -------
-    Optional[str]
+    str | None
         A one-sentence reason, or `None` when the engine is loadable.
     """
     module = ENGINE_MODULES[RUST_ENGINE]
@@ -201,9 +201,9 @@ def rust_engine_problem() -> Optional[str]:
 
 
 def select_engine(
-    requested: Optional[str],
+    requested: str | None,
     default: str = DEFAULT_ENGINE,
-    problem: Optional[str] = None,
+    problem: str | None = None,
 ) -> str:
     """Apply the selection rules to a request, a default, and the engine's state.
 

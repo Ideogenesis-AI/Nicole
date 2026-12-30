@@ -27,26 +27,26 @@ charge conservation across all generated blocks.
 
 from __future__ import annotations
 
-from typing import Dict, Optional, Sequence, Tuple
+from collections.abc import Sequence
 
 import torch
 
+from .blocks import BlockKey
 from .index import Index, combine_indices
-from .tensor import Tensor
-from .typing import Charge, Direction
-from .typing import normalize_dtype_for_device
 from .symmetry import delegate as dg
+from .tensor import Tensor
+from .typing import Charge, Direction, normalize_dtype_for_device
 
 
 def identity(
     index: Index,
     *, # keyword-only parameters
     dtype: torch.dtype = torch.float64,
-    device: Optional[torch.device] = None,
-    itags: Optional[Tuple[str, str]] = None
+    device: torch.device | None = None,
+    itags: tuple[str, str] | None = None
 ) -> Tensor:
     """Return a 2nd order identity tensor between `index` and its conjugate index.
-    
+
     For Abelian groups, creates diagonal blocks with identity matrices.
     For generic groups (e.g., SU(2)), creates blocks with trailing reduced
     multiplicity dimension and intertwiner (Bridge) with proper normalization.
@@ -82,8 +82,8 @@ def identity(
     if itags is None:
         itags = ("_init_", "_init_")
 
-    blocks: Dict[tuple[Charge, Charge], torch.Tensor] = {}
-    
+    blocks: dict[BlockKey, torch.Tensor] = {}
+
     # Check if group is Abelian or generic (non-Abelian)
     group = left.group
     if group.is_abelian:
@@ -92,32 +92,32 @@ def identity(
             q = sector.charge
             dim = sector.dim
             blocks[(q, q)] = torch.eye(dim, dtype=dtype, device=device)
-        
+
         return Tensor(indices=(left, right), itags=itags, data=blocks, dtype=dtype)
     else:
         # Generic (non-Abelian) case: identity with intertwiner normalization
-        intw: Dict[tuple[Charge, Charge], dg.Bridge] = {}
-        
+        intw: dict[BlockKey, dg.Bridge] = {}
+
         for sector in left.sectors:
             q = sector.charge
             dim = sector.dim
-            
+
             # Reduced tensor: identity matrix with trailing reduced multiplicity dimension
             blocks[(q, q)] = torch.eye(dim, dtype=dtype, device=device).unsqueeze(-1)
-            
+
             # Create Bridge with actual index directions
             bridge = dg.Bridge.from_block(
                 group, (q, q), [left.direction, right.direction], dtype=dtype, device=device
             )
-            
+
             # Apply normalization: weights = √(irrep_dim)
             # For 2 edges, om_dimension = 1, weights shape is (1, 1)
             # This ensures norm² = Σ_sectors (sector.dim * irrep_dim)
             irrep_dimension = group.irrep_dim(q)
             bridge.weights[0, 0] = torch.sqrt(torch.tensor(irrep_dimension, dtype=dtype))
-            
+
             intw[(q, q)] = bridge
-        
+
         return Tensor(indices=(left, right), itags=itags, data=blocks, intw=intw, dtype=dtype)
 
 
@@ -126,12 +126,12 @@ def isometry(
     second: Index,
     *, # keyword-only parameters
     dtype: torch.dtype = torch.float64,
-    device: Optional[torch.device] = None,
-    itags: Optional[Tuple[str, str, str]] = None,
-    fused_direction: Optional[Direction] = None
+    device: torch.device | None = None,
+    itags: tuple[str, str, str] | None = None,
+    fused_direction: Direction | None = None
 ) -> Tensor:
     """Return a 3rd order tensor that fuses first ⊗ second into a fused index.
-    
+
     For Abelian groups, creates a single block per charge combination.
     For generic groups (e.g., SU(2)), creates multiple blocks corresponding
     to different fusion channels, with intertwiner (Bridge) handling Clebsch-Gordan
@@ -146,7 +146,8 @@ def isometry(
     device:
         Device for the tensor blocks. If None, defaults to `torch.get_default_device()`.
     itags:
-        Optional tuple of tags for the three tensor indices. Defaults to `("_init_", "_init_", "_init_")`.
+        Optional tuple of tags for the three tensor indices.
+        Defaults to `("_init_", "_init_", "_init_")`.
     fused_direction:
         Optional direction for the fused index. Defaults to the dual of `first`.
 
@@ -171,10 +172,10 @@ def isometry(
     if device is None:
         device = torch.get_default_device()
     device = torch.device(device)
-    
+
     # Normalize dtype for device compatibility (e.g., MPS doesn't support float64)
     dtype = normalize_dtype_for_device(dtype, device)
-    
+
     # Determine orientation of the fused index; default to the dual of `first`.
     default_dir = first.direction.reverse()
     direction = fused_direction if fused_direction is not None else default_dir
@@ -182,12 +183,13 @@ def isometry(
     if itags is None:
         itags = ("_init_", "_init_", "_init_")
 
+    offsets: dict[Charge, int] = {sector.charge: 0 for sector in fused.sectors}
+    blocks: dict[BlockKey, torch.Tensor] = {}
+    dim_fused_map = fused.sector_dim_map()
+
     # Branch between Abelian and non-Abelian groups
     if group.is_abelian:
         # Abelian case: original implementation
-        offsets: Dict[Charge, int] = {sector.charge: 0 for sector in fused.sectors}
-        blocks: Dict[tuple[Charge, Charge, Charge], torch.Tensor] = {}
-        dim_fused_map = fused.sector_dim_map()
 
         for sa in first.sectors:
             qa = sa.charge
@@ -195,15 +197,15 @@ def isometry(
             for sb in second.sectors:
                 qb = sb.charge
                 db = sb.dim
-                
+
                 # Compute fused charge in a direction-aware way (matching combine_indices logic)
                 # Charges being fused (IN) contribute as-is, already fused (OUT) contribute dual
                 contrib_a = qa if first.direction == Direction.IN else group.dual(qa)
                 contrib_b = qb if second.direction == Direction.IN else group.dual(qb)
-                total_contrib = group.fuse_unique(contrib_a, contrib_b)
+                total_contrib = group.fuse_unique(contrib_a, contrib_b)  # type: ignore[attr-defined]
                 # Fused index: dual when direction is IN
                 qf = group.dual(total_contrib) if direction == Direction.IN else total_contrib
-                
+
                 fused_dim = dim_fused_map[qf]
                 offset = offsets[qf]
                 arr = torch.zeros((da, db, fused_dim), dtype=dtype, device=device)
@@ -221,13 +223,10 @@ def isometry(
                 raise RuntimeError("Fusion tensor construction mismatch")
 
         return Tensor(indices=(first, second, fused), itags=itags, data=blocks, dtype=dtype)
-    
+
     else:
         # Generic (non-Abelian) case: multi-channel fusion with intertwiner
-        offsets: Dict[Charge, int] = {sector.charge: 0 for sector in fused.sectors}
-        blocks: Dict[tuple[Charge, Charge, Charge], torch.Tensor] = {}
-        intw: Dict[tuple[Charge, Charge, Charge], dg.Bridge] = {}
-        dim_fused_map = fused.sector_dim_map()
+        intw: dict[BlockKey, dg.Bridge] = {}
 
         for sa in first.sectors:
             qa = sa.charge
@@ -235,21 +234,21 @@ def isometry(
             for sb in second.sectors:
                 qb = sb.charge
                 db = sb.dim
-                
+
                 # Compute fused charges using direction-aware contributions
                 contrib_a = qa if first.direction == Direction.IN else group.dual(qa)
                 contrib_b = qb if second.direction == Direction.IN else group.dual(qb)
-                
+
                 # Generic (non-Abelian) case: get all fusion channels
-                total_contribs = group.fuse_channels(contrib_a, contrib_b)
-                
+                total_contribs = group.fuse_channels(contrib_a, contrib_b)  # type: ignore[attr-defined]
+
                 for total_contrib in total_contribs:
                     # Apply direction transformation to get fused charge
                     qf = group.dual(total_contrib) if direction == Direction.IN else total_contrib
-                    
+
                     fused_dim = dim_fused_map[qf]
                     offset = offsets[qf]
-                    
+
                     # Reduced tensor: identity-like structure with trailing dimension
                     arr = torch.zeros((da, db, fused_dim, 1), dtype=dtype, device=device)
                     for i in range(da):
@@ -257,15 +256,17 @@ def isometry(
                         cols = slice(base, base + db)
                         arr[i, :, cols, 0] = torch.eye(db, dtype=dtype, device=device)
                     blocks[(qa, qb, qf)] = arr
-                    
+
                     # Create Bridge for CG fusion
                     directions = [first.direction, second.direction, direction]
-                    bridge = dg.Bridge.from_block(group, (qa, qb, qf), directions, dtype=dtype, device=device)
-                    
+                    bridge = dg.Bridge.from_block(
+                        group, (qa, qb, qf), directions, dtype=dtype, device=device
+                    )
+
                     # Apply normalization: weights = √(irrep_dim) of fused charge
                     irrep_dimension = group.irrep_dim(qf)
                     bridge.weights[0, 0] = torch.sqrt(torch.tensor(irrep_dimension, dtype=dtype))
-                    
+
                     intw[(qa, qb, qf)] = bridge
                     offsets[qf] = offset + da * db
 
@@ -274,15 +275,17 @@ def isometry(
             if offset != dim_fused_map[q]:
                 raise RuntimeError("Fusion tensor construction mismatch")
 
-        return Tensor(indices=(first, second, fused), itags=itags, data=blocks, intw=intw, dtype=dtype)
+        return Tensor(
+            indices=(first, second, fused), itags=itags, data=blocks, intw=intw, dtype=dtype
+        )
 
 
 def isometry_n(
     indices: Sequence[Index],
     *, # keyword-only parameters
     dtype: torch.dtype = torch.float64,
-    device: Optional[torch.device] = None,
-    itags: Optional[Sequence[str]] = None,
+    device: torch.device | None = None,
+    itags: Sequence[str] | None = None,
     direction: Direction = Direction.OUT
 ) -> Tensor:
     """Return an (n+1)th order tensor that fuses n indices into a single fused index.

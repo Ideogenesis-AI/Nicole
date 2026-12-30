@@ -60,29 +60,26 @@ Serialized dict schema (version 1):
 
 from __future__ import annotations
 
-from typing import Dict, Optional, Union
-
 import torch
+
+# isort: off
+from .symmetry import SymmetryGroup, U1Group, Z2Group, SU2Group, ProductGroup
+# isort: on
 
 from .blocks import BlockKey
 from .index import Index
 from .tensor import Tensor
 from .typing import Direction, Sector
-from .symmetry import SymmetryGroup
-from .symmetry import U1Group, Z2Group
-from .symmetry import SU2Group
-from .symmetry import ProductGroup
-
 
 # --- Group helpers ---
 
-_GROUP_TO_TYPE: Dict[type, str] = {
+_GROUP_TO_TYPE: dict[type, str] = {
     U1Group: "U1",
     Z2Group: "Z2",
     SU2Group: "SU2",
 }
 
-_TYPE_TO_GROUP: Dict[str, type] = {
+_TYPE_TO_GROUP: dict[str, type] = {
     "U1": U1Group,
     "Z2": Z2Group,
     "SU2": SU2Group,
@@ -152,7 +149,7 @@ def serialize(tensor: Tensor) -> dict:
     """
     data_list = [{"key": k, "value": v} for k, v in tensor.data.items()]
 
-    intw_list: Optional[list] = None
+    intw_list: list | None = None
     if tensor.intw is not None:
         from .symmetry import delegate as dg
         intw_list = []
@@ -172,7 +169,7 @@ def serialize(tensor: Tensor) -> dict:
     }
 
 
-def deserialize(data: dict, device: Union[str, torch.device] = "cpu") -> Tensor:
+def deserialize(data: dict, device: str | torch.device = "cpu") -> Tensor:
     """Reconstruct a Tensor from a dict previously produced by `serialize`.
 
     Parameters
@@ -204,7 +201,7 @@ def deserialize(data: dict, device: Union[str, torch.device] = "cpu") -> Tensor:
     itags = tuple(data["itags"])
     label: str = data["label"]
 
-    block_data: Dict[BlockKey, torch.Tensor] = {
+    block_data: dict[BlockKey, torch.Tensor] = {
         entry["key"]: entry["value"].to(device=device, dtype=dtype)
         for entry in data["data"]
     }

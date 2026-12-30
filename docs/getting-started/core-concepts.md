@@ -182,7 +182,7 @@ tensor = Tensor.random([idx1, idx2, idx3], itags=["i", "j", "k"])
 print(tensor.itags)  # ('i', 'j', 'k')
 
 # Useful for automatic contraction
-result = contract(A, B)  # Automatically contracts on matching tags
+C = contract(A, B)  # Automatically contracts on matching tags
 ```
 
 ## Next Steps

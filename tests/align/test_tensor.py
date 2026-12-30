@@ -38,13 +38,13 @@ import io
 import math
 import pickle
 import re
+from collections.abc import Callable
 from types import ModuleType
-from typing import Any, Callable, List
+from typing import Any
 
 import pytest
 import torch
-from hypothesis import given, settings
-from hypothesis import strategies as st
+from hypothesis import given, settings, strategies as st
 
 from .harness import assert_bitwise_equal, assert_same_outcome, on_both
 from .strategies import IndexSpec, Spec, build_index, directions, seeds, specs
@@ -113,7 +113,7 @@ def neutral(spec: Spec) -> Any:
 
 
 @st.composite
-def families(draw: Callable, min_size: int = 2, max_size: int = 3) -> List[IndexSpec]:
+def families(draw: Callable, min_size: int = 2, max_size: int = 3) -> list[IndexSpec]:
     """Indices of one group, as many as drawn between the bounds, that admit blocks.
 
     The second index carries the charges of the first, of dimensions of its own, in the
@@ -138,7 +138,7 @@ def families(draw: Callable, min_size: int = 2, max_size: int = 3) -> List[Index
 
 
 def random_tensor(
-    nicole: ModuleType, family: List[IndexSpec], seed: int, dtype: torch.dtype = torch.float64
+    nicole: ModuleType, family: list[IndexSpec], seed: int, dtype: torch.dtype = torch.float64
 ) -> Any:
     """The random tensor of a family, tagged by position."""
     indices = [build_index(nicole, spec) for spec in family]
@@ -310,10 +310,11 @@ def test_sum_promotes_as_torch(left):
 
         def recipe(nicole):
             total = nicole.Tensor.from_scalar(1, dtype=left) + nicole.Tensor.from_scalar(
-                1, dtype=right
+                1, dtype=right  # noqa: B023
             )
             return total.dtype, total.item()
 
+        # `assert_same_outcome` invokes `recipe` synchronously inside this iteration.
         assert_same_outcome(recipe)
 
 
@@ -472,8 +473,9 @@ def test_sum_and_difference(family, seed_a, seed_b, dtype_a, dtype_b):
         def recipe(nicole):
             a = random_tensor(nicole, family, seed_a, dtype_a)
             b = random_tensor(nicole, family, seed_b, dtype_b)
-            return operation(a, b)
+            return operation(a, b)  # noqa: B023
 
+        # `assert_same` invokes `recipe` synchronously inside this iteration.
         assert_same(recipe, ordered=False)
 
 
@@ -499,7 +501,10 @@ def test_sum_with_itself(family, seed):
 def test_scaling(family, seed, dtype, factor):
     """The product with a number, its quotient, and the negation agree."""
     for operation in (lambda t: t * factor, lambda t: factor * t, lambda t: -t):
-        assert_same(lambda nicole: operation(random_tensor(nicole, family, seed, dtype)))
+        # `assert_same` invokes the lambda synchronously inside this iteration.
+        assert_same(
+            lambda nicole: operation(random_tensor(nicole, family, seed, dtype))  # noqa: B023
+        )
     if factor != 0:
         assert_same(lambda nicole: random_tensor(nicole, family, seed, dtype) / factor)
 

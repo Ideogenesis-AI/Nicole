@@ -2,7 +2,7 @@
 # The Rust engine links the libtorch inside the `torch` package, and the `tch`
 # crate accepts exactly one release of it, so that release must be present at
 # build time.
-requires = ["maturin>=1.0,<2.0", "torch==2.15.0"]
+requires = ["maturin>=1.9.2,<2.0", "torch==2.15.0"]
 build-backend = "maturin"
 
 [tool.maturin]
@@ -30,11 +30,12 @@ exclude = ["**/__pycache__/**", "**/.DS_Store"]
 
 [project]
 name = "nicole"
-version = "0.6.3"
+version = "0.6.4"
 description = "Nicole: a symmetry-aware tensor library"
 readme = { file = "README.md", content-type = "text/markdown" }
 requires-python = ">=3.11"
-license = { file = "LICENSE" }
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
 authors = [{ name = "Changkai Zhang", email = "c.zhang@ideogenesis.ai" }]
 maintainers = [{ name = "Ideogenesis AI", email = "developer@ideogenesis.ai" }]
 keywords = ["tensor", "symmetry", "quantum", "pytorch", "block-sparse",
@@ -42,7 +43,6 @@ keywords = ["tensor", "symmetry", "quantum", "pytorch", "block-sparse",
 classifiers = [
   "Development Status :: 4 - Beta",
   "Intended Audience :: Science/Research",
-  "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
@@ -51,8 +51,10 @@ classifiers = [
   "Programming Language :: Python :: 3.15",
   "Programming Language :: Rust",
   "Topic :: Scientific/Engineering :: Physics",
+  "Typing :: Typed",
 ]
 dependencies = [
+  # Needed by `torch.from_numpy` when converting Clebsch-Gordan arrays from `yuzuha`.
   "numpy>=2.0",
   "torch>=2.5",
   "yuzuha>=0.3",
@@ -61,20 +63,22 @@ dependencies = [
 [project.urls]
 Homepage = "https://github.com/Ideogenesis-AI/Nicole"
 Documentation = "https://ideogenesis-ai.github.io/Nicole"
+Changelog = "https://ideogenesis-ai.github.io/Nicole/getting-started/changelog/"
 Repository = "https://github.com/Ideogenesis-AI/Nicole"
 Issues = "https://github.com/Ideogenesis-AI/Nicole/issues"
 
-[project.optional-dependencies]
+[dependency-groups]
 test = [
   "pytest>=7.0",
   "hypothesis>=6.0",
-  "pytest-cov>=7.1.0",
+  "pytest-cov>=7.1",
   "pytest-benchmark>=4.0",
 ]
 
+# Pin linter and type-checker versions so lint rules and checks stay reproducible.
 lint = [
-  "ruff>=0.6",
-  "mypy>=1.8",
+  "ruff==0.17.8",
+  "mypy==2.5.0",
 ]
 
 docs = [
@@ -88,7 +92,8 @@ docs = [
 ]
 
 [tool.pytest.ini_options]
-addopts = "-q"
+addopts = "-q --strict-markers --strict-config"
+xfail_strict = true
 testpaths = ["tests"]
 markers = [
   "proto_only: needs prototype internals or prototype-only capabilities; skipped on the Rust engine",
@@ -98,21 +103,39 @@ markers = [
 source = ["src/nicole"]
 branch = true
 
+[tool.coverage.report]
+exclude_also = ["if TYPE_CHECKING:", "@overload"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py311"
 
+[tool.ruff.lint]
+# Enforce the 100-character line limit (E501), and catch trailing whitespace
+# (W291/W293) and quote style (Q) since `ruff format` is optional.
+extend-select = ["E501", "W291", "W293", "Q"]
+# Keep `int | float | complex` explicit in scalar parameter annotations so
+# mkdocstrings renders real inputs clearly alongside `Tensor.item()`'s return.
+ignore = ["PYI041"]
+
+[tool.ruff.lint.isort]
+combine-as-imports = true
+
 [tool.ruff.lint.per-file-ignores]
-# The dispatcher binds its public names at runtime from the active engine. The
-# imports under TYPE_CHECKING exist for static analyzers only (TC004), and
-# `__all__` follows the prototype's order instead of the alphabet (RUF022).
+# The dispatcher binds its public names at runtime from the active engine, so
+# the imports under TYPE_CHECKING exist for static analyzers only (TC004).
+# `__all__` in the package entry points is grouped logically instead of
+# alphabetically (RUF022).
 "src/nicole/__init__.py" = ["TC004", "RUF022"]
+"src/nicole/proto/__init__.py" = ["RUF022"]
+"src/nicole/proto/symmetry/__init__.py" = ["RUF022"]
 
 [tool.mypy]
 python_version = "3.11"
+files = ["src"]
 check_untyped_defs = true
-disallow_untyped_defs = false
 warn_unused_ignores = true
 warn_redundant_casts = true
 warn_unreachable = true
-show_error_codes = true
+strict_equality = true
+enable_error_code = ["ignore-without-code"]

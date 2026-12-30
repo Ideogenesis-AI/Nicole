@@ -101,9 +101,9 @@ spin_one = Index(
 A = Tensor.random([spin_one, spin_one.flip()], itags=["i", "mid"], seed=1)
 B = Tensor.random([spin_one, spin_one.flip()], itags=["mid", "j"], seed=2)
 
-result = contract(A, B)
+C = contract(A, B)
 print(f"A:\n{A}\n")
-print(f"A @ B:\n{result}")
+print(f"A @ B:\n{C}")
 ```
 
 ## SVD Decomposition
@@ -139,7 +139,7 @@ print(f"Available operators: {list(Op.keys())}\n")
 
 # The spin operator S is a rank-1 spherical tensor
 # It stores the reduced tensor element (Wigner-Eckart theorem)
-print(f"S operator (reduced tensor element):\n{Op['S']}")
+print(f"S operator (reduced tensor element):\n{Op["S"]}")
 ```
 
 With SU(2) symmetry, there is only one independent spin operator `S` (the spherical tensor), compared to three separate operators (`Sp`, `Sm`, `Sz`) needed for the explicit U(1) case. Nicole uses the Wigner–Eckart theorem to reconstruct full tensor elements on the fly.

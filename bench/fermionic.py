@@ -40,13 +40,11 @@ which can be used to verify convergence.
 """
 
 import time
-from typing import Tuple
 
 import numpy as np
-
-from nicole import identity, isometry, diag
-from nicole import einsum, load_space
 from nicole.decomp import eig
+
+from nicole import diag, einsum, identity, isometry, load_space
 
 
 def disptime(msg):
@@ -87,7 +85,7 @@ def iter_diag_ferm(
     t: float = 1.0,
     symmetry: str = "U1",
     verbose: bool = True,
-) -> Tuple[np.ndarray, np.ndarray, list]:
+) -> tuple[np.ndarray, np.ndarray, list]:
     """Run iterative diagonalization for the free fermion tight-binding chain.
 
     Parameters
@@ -147,8 +145,6 @@ def iter_diag_ferm(
     if symmetry not in ("U1", "Z2"):
         raise ValueError(f"Unsupported symmetry '{symmetry}'. Use 'U1' or 'Z2'.")
 
-    tol = Nkeep * 100 * np.finfo(float).eps
-
     # Get local fermionic space and operators
     Spc, Op = load_space("Ferm", symmetry)
     F = Op["F"]       # Annihilation operator: (bra, ket, aux)
@@ -167,6 +163,7 @@ def iter_diag_ferm(
 
     Eg = np.zeros(N)
     bond_index = None
+    Hprev = None
     Fprev = None   # Accumulated annihilation operator on the left-block edge
     mps = []
 
@@ -179,7 +176,7 @@ def iter_diag_ferm(
             # First iteration: sandwich zero Hamiltonian with A0
             # Anow.conj()[a,b,r], H0[r,s], Anow[a,c,s] → Hnow[b,c]
             Anow = A0
-            Hnow = einsum('abr,rs,acs->bc', Anow.conj(), H0, Anow)
+            Hnow = einsum("abr,rs,acs->bc", Anow.conj(), H0, Anow)
 
         else:
             # Add new site: isometry (left, phys, right) → permute to (left, right, phys)
@@ -188,7 +185,7 @@ def iter_diag_ferm(
 
             # Sandwich previous Hamiltonian with Anow
             # Hprev[a,c], Anow[c,d,r], Anow.conj()[a,b,r] → Hnow[b,d]
-            Hnow = einsum('ac,cdr,abr->bd', Hprev, Anow, Anow.conj())
+            Hnow = einsum("ac,cdr,abr->bd", Hprev, Anow, Anow.conj())
 
             # Hopping term: -t (F†_prev F_now + F†_now F_prev)
             # Hopping term: F†_now = Fnow.conj().permute([2,1,0]) → Fn_dag[o,s,r]
@@ -196,7 +193,7 @@ def iter_diag_ferm(
             Fn_dag = Fnow.conj().permute([2, 1, 0])
 
             # Fn_dag[o,s,r], Anow[c,d,r], Fprev[a,c,o], Anow.conj()[a,b,s] → HFF[b,d]
-            HFF = einsum('osr,cdr,aco,abs->bd', Fn_dag, Anow, Fprev, Anow.conj())
+            HFF = einsum("osr,cdr,aco,abs->bd", Fn_dag, Anow, Fprev, Anow.conj())
 
             # Add Hermitian conjugate (= F†_prev ⊗ F_now) and scale
             HFF = (HFF + HFF.conj().transpose()) * (-t)
@@ -219,7 +216,7 @@ def iter_diag_ferm(
         Eg[itN - 1] = np.min(all_eigvals)
 
         # Anow[a,b,r], V[b,c] → AK[a,c,r] = (left, right_new, phys)
-        AK = einsum('abr,bc->acr', Anow, V)
+        AK = einsum("abr,bc->acr", Anow, V)
         mps.append(AK.clone())
 
         bond_index = V.indices[1]
@@ -227,7 +224,7 @@ def iter_diag_ferm(
 
         # Accumulate annihilation operator on the new right edge for the next step
         # AK[a,c,s], Fnow[r,s,o], AK.conj()[a,b,r] → Fprev[b,c,o] = (right_conj, right, op)
-        Fprev = einsum('acs,rso,abr->bco', AK, Fnow, AK.conj())
+        Fprev = einsum("acs,rso,abr->bco", AK, Fnow, AK.conj())
 
         if verbose:
             NK = AK.indices[0].dim
