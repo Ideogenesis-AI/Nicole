@@ -57,7 +57,7 @@ dependencies = [
   # Needed by `torch.from_numpy` when converting Clebsch-Gordan arrays from `yuzuha`.
   "numpy>=2.0",
   "torch>=2.5",
-  "yuzuha>=0.3",
+  "yuzuha>=0.3.1",
 ]
 
 [project.urls]
