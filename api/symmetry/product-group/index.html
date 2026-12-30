@@ -3913,7 +3913,7 @@
 
     <div class="doc doc-contents first">
             <p class="doc doc-class-bases">
-              Bases: <code><span title="nicole.proto.symmetry.base.SymmetryGroup">SymmetryGroup</span></code></p>
+              Bases: <code><span title="nicole.proto.symmetry.base.SymmetryGroup">SymmetryGroup</span>[<span title="tuple">tuple</span>[<span title="typing.Any">Any</span>, ...]]</code></p>
 
 
 
@@ -3938,7 +3938,7 @@ If a UnitaryGroup is present, it must be the last component.</p>
           <tr class="doc-section-item">
             <td><code><span title="nicole.ProductGroup.components">components</span></code></td>
             <td>
-                  <code><span title="typing.Tuple">Tuple</span>[<span title="nicole.proto.symmetry.base.SymmetryGroup">SymmetryGroup</span>, ...]</code>
+                  <code><span title="tuple">tuple</span>[<span title="nicole.proto.symmetry.base.SymmetryGroup">SymmetryGroup</span>, ...]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -3991,7 +3991,7 @@ instances and at most one UnitaryGroup instance (placed at the end).</p>
                 <code>components</code>
             </td>
             <td>
-                  <code><span title="typing.Sequence">Sequence</span>[<span title="nicole.proto.symmetry.base.SymmetryGroup">SymmetryGroup</span>]</code>
+                  <code><span title="collections.abc.Sequence">Sequence</span>[<span title="nicole.proto.symmetry.base.SymmetryGroup">SymmetryGroup</span>]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -4096,7 +4096,7 @@ UnitaryGroup not at the last position.</p>
   </span>
 
 <a href="#nicole.ProductGroup.neutral" class="headerlink" title="Permanent link">&para;</a></h4>
-<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">neutral</span><span class="p">:</span> <span class="n">Tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">neutral</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span>
 </span></code></pre></div>
 
     <div class="doc doc-contents ">
@@ -4144,7 +4144,7 @@ If it contains a UnitaryGroup component, it is non-Abelian.</p>
 
 
 <a href="#nicole.ProductGroup.irrep_dim" class="headerlink" title="Permanent link">&para;</a></h4>
-<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">irrep_dim</span><span class="p">(</span><span class="n">q</span><span class="p">:</span> <span class="n">Tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="o">...</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">int</span>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">irrep_dim</span><span class="p">(</span><span class="n">q</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="o">...</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">int</span>
 </span></code></pre></div>
 
     <div class="doc doc-contents ">
@@ -4170,7 +4170,7 @@ irrep dimensions.</p>
                 <code>q</code>
             </td>
             <td>
-                  <code><span title="typing.Tuple">Tuple</span>[<span title="typing.Any">Any</span>, ...]</code>
+                  <code><span title="tuple">tuple</span>[<span title="typing.Any">Any</span>, ...]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -4220,7 +4220,7 @@ irrep dimensions.</p>
 
 
 <a href="#nicole.ProductGroup.dual" class="headerlink" title="Permanent link">&para;</a></h4>
-<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">dual</span><span class="p">(</span><span class="n">q</span><span class="p">:</span> <span class="n">Tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="o">...</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">dual</span><span class="p">(</span><span class="n">q</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="o">...</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span>
 </span></code></pre></div>
 
     <div class="doc doc-contents ">
@@ -4244,7 +4244,7 @@ irrep dimensions.</p>
                 <code>q</code>
             </td>
             <td>
-                  <code><span title="typing.Tuple">Tuple</span>[<span title="typing.Any">Any</span>, ...]</code>
+                  <code><span title="tuple">tuple</span>[<span title="typing.Any">Any</span>, ...]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -4270,7 +4270,7 @@ irrep dimensions.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code><span title="typing.Tuple">Tuple</span></code>
+                  <code><span title="Tuple">Tuple</span></code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -4294,7 +4294,7 @@ irrep dimensions.</p>
 
 
 <a href="#nicole.ProductGroup.fuse_unique" class="headerlink" title="Permanent link">&para;</a></h4>
-<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">fuse_unique</span><span class="p">(</span><span class="o">*</span><span class="n">qs</span><span class="p">:</span> <span class="n">Tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="o">...</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">fuse_unique</span><span class="p">(</span><span class="o">*</span><span class="n">qs</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="o">...</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span>
 </span></code></pre></div>
 
     <div class="doc doc-contents ">
@@ -4320,7 +4320,7 @@ For ProductGroups containing a UnitaryGroup, use <code>fuse_channels</code> inst
                 <code>*qs</code>
             </td>
             <td>
-                  <code><span title="typing.Tuple">Tuple</span>[<span title="typing.Any">Any</span>, ...]</code>
+                  <code><span title="tuple">tuple</span>[<span title="typing.Any">Any</span>, ...]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -4346,7 +4346,7 @@ For ProductGroups containing a UnitaryGroup, use <code>fuse_channels</code> inst
       <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code><span title="typing.Tuple">Tuple</span></code>
+                  <code><span title="Tuple">Tuple</span></code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -4400,7 +4400,7 @@ For ProductGroups containing a UnitaryGroup, use <code>fuse_channels</code> inst
 
 
 <a href="#nicole.ProductGroup.fuse_channels" class="headerlink" title="Permanent link">&para;</a></h4>
-<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">fuse_channels</span><span class="p">(</span><span class="o">*</span><span class="n">qs</span><span class="p">:</span> <span class="n">Tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="o">...</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Tuple</span><span class="p">[</span><span class="n">Tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="o">...</span><span class="p">],</span> <span class="o">...</span><span class="p">]</span>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">fuse_channels</span><span class="p">(</span><span class="o">*</span><span class="n">qs</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="o">...</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="o">...</span><span class="p">],</span> <span class="o">...</span><span class="p">]</span>
 </span></code></pre></div>
 
     <div class="doc doc-contents ">
@@ -4427,7 +4427,7 @@ multiple channels corresponding to the UnitaryGroup's fusion outcomes.</p>
                 <code>*qs</code>
             </td>
             <td>
-                  <code><span title="typing.Tuple">Tuple</span>[<span title="typing.Any">Any</span>, ...]</code>
+                  <code><span title="tuple">tuple</span>[<span title="typing.Any">Any</span>, ...]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -4453,7 +4453,7 @@ multiple channels corresponding to the UnitaryGroup's fusion outcomes.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code><span title="typing.Tuple">Tuple</span>[<span title="typing.Tuple">Tuple</span>[<span title="typing.Any">Any</span>, ...], ...]</code>
+                  <code><span title="tuple">tuple</span>[<span title="tuple">tuple</span>[<span title="typing.Any">Any</span>, ...], ...]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -4495,7 +4495,7 @@ the fusion tree structure.</p>
 
 
 <a href="#nicole.ProductGroup.equal" class="headerlink" title="Permanent link">&para;</a></h4>
-<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">equal</span><span class="p">(</span><span class="n">a</span><span class="p">:</span> <span class="n">Tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="o">...</span><span class="p">],</span> <span class="n">b</span><span class="p">:</span> <span class="n">Tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="o">...</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">bool</span>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">equal</span><span class="p">(</span><span class="n">a</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="o">...</span><span class="p">],</span> <span class="n">b</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="o">...</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">bool</span>
 </span></code></pre></div>
 
     <div class="doc doc-contents ">
@@ -4519,7 +4519,7 @@ the fusion tree structure.</p>
                 <code>a</code>
             </td>
             <td>
-                  <code><span title="typing.Tuple">Tuple</span>[<span title="typing.Any">Any</span>, ...]</code>
+                  <code><span title="tuple">tuple</span>[<span title="typing.Any">Any</span>, ...]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -4535,7 +4535,7 @@ the fusion tree structure.</p>
                 <code>b</code>
             </td>
             <td>
-                  <code><span title="typing.Tuple">Tuple</span>[<span title="typing.Any">Any</span>, ...]</code>
+                  <code><span title="tuple">tuple</span>[<span title="typing.Any">Any</span>, ...]</code>
             </td>
             <td>
               <div class="doc-md-description">
